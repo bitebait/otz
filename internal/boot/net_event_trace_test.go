@@ -200,7 +200,9 @@ func (w *observedGameFixture) loginWithParams(name string, params testclient.Gam
 	}
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(w.port))
 	params.Account, params.Password, params.Character = account, "pw", name
-	params.Timeout = 3 * time.Second
+	if params.Timeout <= 0 {
+		params.Timeout = 3 * time.Second
+	}
 	params.Items = func(cid uint16) testclient.ItemKind {
 		it := s.Items.ByClientID(int32(cid))
 		return testclient.ItemKind{
@@ -213,7 +215,7 @@ func (w *observedGameFixture) loginWithParams(name string, params testclient.Gam
 		t.Fatalf("login for %s: %v", name, err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	e, err := c.Wait(func(e testclient.Event) bool { return e.Op == 0x64 || e.Op == 0x14 || e.Op == 0x16 }, 3*time.Second)
+	e, err := c.Wait(func(e testclient.Event) bool { return e.Op == 0x64 || e.Op == 0x14 || e.Op == 0x16 }, params.Timeout)
 	if err != nil {
 		t.Fatalf("map of %s: %v", name, err)
 	}

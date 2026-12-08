@@ -20,6 +20,7 @@ import (
 	"github.com/bitebait/otz/internal/enums"
 	"github.com/bitebait/otz/internal/persist"
 	"github.com/bitebait/otz/internal/position"
+	"github.com/bitebait/otz/internal/server/servertest"
 	"github.com/bitebait/otz/internal/testclient"
 	"github.com/bitebait/otz/internal/tools"
 	"github.com/bitebait/otz/internal/world"
@@ -40,8 +41,9 @@ func TestBcryptPasswordAllowsLoginAndWorldEntry860(t *testing.T) {
 				place:           placeObservedGameCharacters(levelEightKnight, levelEightKnight, nil, nil),
 				login:           []string{},
 			})
+			wait := servertest.FailureWait(t)
 			addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(int(w.s.Config.Number(config.LoginPort))))
-			reply, err := testclient.Login(addr, testclient.LoginParams{Account: "tester", Password: "pw", Timeout: 3 * time.Second})
+			reply, err := testclient.Login(addr, testclient.LoginParams{Account: "tester", Password: "pw", Timeout: wait})
 			if err != nil || reply.Refusal != nil || len(reply.Chars) == 0 {
 				t.Fatalf("8.60 character list: %+v, %v", reply, err)
 			}
@@ -56,7 +58,7 @@ func TestBcryptPasswordAllowsLoginAndWorldEntry860(t *testing.T) {
 			if !matches {
 				t.Fatal("unexpected stored credential after character list")
 			}
-			w.login("Alice")
+			w.loginWithParams("Alice", testclient.GameParams{Timeout: wait})
 		})
 	}
 }
