@@ -1,0 +1,98 @@
+# Docker Compose 2.24.1 or later. Copy .env.example to .env before starting.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  otz:
+    build: .
+    command: ["--config=/etc/otz/config.lua"]
+    restart: unless-stopped
+    stop_grace_period: 5m
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    logging: *logging
+    environment:
+      OTZ_PUBLIC_IP: ${OTZ_PUBLIC_IP:?Set OTZ_PUBLIC_IP in .env}
+      OTZ_DB_PASSWORD: ${OTZ_DB_PASSWORD:?Set OTZ_DB_PASSWORD in .env}
+      OTZ_LOGIN_PORT: ${OTZ_LOGIN_PORT:-7171}
+      OTZ_GAME_PORT: ${OTZ_GAME_PORT:-7172}
+      GOMEMLIMIT: ${OTZ_GOMEMLIMIT:-768MiB}
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    ports:
+      - "${OTZ_LOGIN_PORT:-7171}:${OTZ_LOGIN_PORT:-7171}/tcp"
+      - "${OTZ_GAME_PORT:-7172}:${OTZ_GAME_PORT:-7172}/tcp"
+    networks: [backend, public]
+    configs:
+      - source: site_config
+        target: /etc/otz/site.lua
+      - source: production_config
+        target: /etc/otz/production.lua
+      - source: container_config
+        target: /etc/otz/config.lua
+    volumes:
+      - otz_state:/data
+      - type: bind
+        source: ./data
+        target: /data/data
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./mods
+        target: /data/mods
+        read_only: true
+        bind:
+          create_host_path: false
+
+  mariadb:
+    image: mariadb:11
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --innodb-buffer-pool-size=${MARIADB_BUFFER_POOL:-192M}
+      - --innodb-flush-log-at-trx-commit=1
+      - --max-connections=${MARIADB_MAX_CONNECTIONS:-40}
+    environment:
+      MARIADB_DATABASE: forgottenserver
+      MARIADB_USER: otz
+      MARIADB_PASSWORD: ${OTZ_DB_PASSWORD:?Set OTZ_DB_PASSWORD in .env}
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - type: bind
+        source: ./schemas/mysql.sql
+        target: /docker-entrypoint-initdb.d/01-otz.sql
+        read_only: true
+        bind:
+          create_host_path: false
+
+networks:
+  backend:
+    internal: true
+  public: {}
+
+volumes:
+  otz_state: {}
+  mariadb_data: {}
+
+configs:
+  site_config:
+    file: ${OTZ_CONFIG_FILE:-./config.lua.dist}
+  production_config:
+    file: ${OTZ_PRODUCTION_CONFIG:-./deploy/config.production.lua}
+  container_config:
+    file: ./deploy/docker-config.lua

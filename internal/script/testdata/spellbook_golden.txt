@@ -1,0 +1,67 @@
+Spells for Level 5
+  exori 15 - Spell 15 : 35
+
+Spells for Level 10
+  exori 23 - Spell 23 : 43
+  exori 55 - Spell 55 : 75
+  exori 36 - Spell 36 : 7%
+
+Spells for Level 15
+  exori 10 - Spell 10 : 30
+  exori 30 - Spell 30 : 50
+  exori 20 - Spell 20 : 7%
+  exori 35 - Spell 35 : 55
+  exori 52 - Spell 52 : 7%
+  exori 0 - Spell 0 : 7%
+  exori 4 - Spell 4 : 7%
+
+Spells for Level 20
+  exori 31 - Spell 31 : 51
+  exori 22 - Spell 22 : 42
+  exori 1 - Spell 1 : 21
+  exori 47 - Spell 47 : 67
+  exori 45 - Spell 45 : 65
+  exori 12 - Spell 12 : 7%
+  exori 13 - Spell 13 : 33
+  exori 50 - Spell 50 : 70
+
+Spells for Level 25
+  exori 51 - Spell 51 : 71
+  exori 5 - Spell 5 : 25
+  exori 3 - Spell 3 : 23
+  exori 24 - Spell 24 : 7%
+  exori 8 - Spell 8 : 7%
+  exori 58 - Spell 58 : 78
+  exori 48 - Spell 48 : 7%
+  exori 2 - Spell 2 : 22
+
+Spells for Level 30
+  exori 49 - Spell 49 : 69
+  exori 44 - Spell 44 : 7%
+  exori 41 - Spell 41 : 61
+  exori 57 - Spell 57 : 77
+  exori 26 - Spell 26 : 46
+  exori 18 - Spell 18 : 38
+  exori 21 - Spell 21 : 41
+  exori 25 - Spell 25 : 45
+  exori 28 - Spell 28 : 7%
+
+Spells for Level 35
+  exori 34 - Spell 34 : 54
+  exori 17 - Spell 17 : 37
+  exori 53 - Spell 53 : 73
+  exori 56 - Spell 56 : 7%
+  exori 7 - Spell 7 : 27
+  exori 42 - Spell 42 : 62
+
+Spells for Level 40
+  exori 6 - Spell 6 : 26
+  exori 9 - Spell 9 : 29
+  exori 11 - Spell 11 : 31
+  exori 29 - Spell 29 : 49
+  exori 19 - Spell 19 : 39
+  exori 37 - Spell 37 : 57
+  exori 14 - Spell 14 : 34
+  exori 39 - Spell 39 : 59
+  exori 27 - Spell 27 : 47
+  exori 59 - Spell 59 : 79

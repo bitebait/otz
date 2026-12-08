@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="OTZ">
+  <rect width="128" height="128" rx="22" fill="#111317"/>
+  <g transform="translate(15.84, 51.12) scale(0.56)" fill="#FAFAFA">
+    <path fill-rule="evenodd" d="M23 0 A23 23 0 1 0 23 46 A23 23 0 1 0 23 0 Z M23 9.5 A13.5 13.5 0 1 1 23 36.5 A13.5 13.5 0 1 1 23 9.5 Z"/>
+    <path d="M55 0 H99 V9.5 H82 V46 H72 V9.5 H55 Z"/>
+    <path d="M107 0 H151 V8.8 L121.5 36.5 H151 V46 H107 V37.2 L136.5 9.5 H107 Z"/>
+    <rect x="160" y="34" width="12" height="12" fill="#00ADD8"/>
+  </g>
+</svg>

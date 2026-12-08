@@ -1,0 +1,19 @@
+* text=auto eol=lf
+*.[bB][aA][tT] text eol=crlf
+
+*.[oO][tT][bB] binary !eol
+*.[oO][tT][bB][mM] binary !eol
+*.[sS][pP][rR] binary !eol
+*.[dD][aA][tT] binary !eol
+*.[pP][iI][cC] binary !eol
+*.[pP][nN][gG] binary !eol
+*.[gG][iI][fF] binary !eol
+*.[jJ][pP][gG] binary !eol
+*.[jJ][pP][eE][gG] binary !eol
+*.[wW][eE][bB][pP] binary !eol
+*.[bB][mM][pP] binary !eol
+*.[iI][cC][oO] binary !eol
+*.[sS][yY][sS][oO] binary !eol
+*.[gG][zZ] binary !eol
+*.[zZ][iI][pP] binary !eol
+*.[eE][xX][eE] binary !eol

@@ -1,0 +1,99 @@
+# Migrate a TFS 0.4 or OTX2 server to OTZ
+
+**English** · [Español](../es/MIGRATION.md) · [Português](../pt-BR/MIGRATION.md)
+
+OTZ follows TFS 0.4 (`r3777` as API reference, with four tested revisions in [Compatibility](COMPATIBILITY.md#tfs-04-datapacks)). Test your datapack and database on a **copy** before switching a live server, and review [inherited fixes](COMPATIBILITY.md#inherited-tfs-04-fixes).
+
+For OTX2, bring a copy of the original database schema and the datapack. Review [what has been tested](COMPATIBILITY.md#otx2-and-tfs-037) before moving live data.
+
+## Migration overview
+
+1. **Copy.** Stop the game server and pause website writes. Back up the database, `config.lua`, `data/`, and `mods/`, then restore them to a separate test environment.
+2. **Check.** Point `sqlType` and the credentials in `config.lua` at the copy, then run `./otz --check --config config.lua`. Fix the errors and read the warnings.
+3. **Start and test.** Run `./otz --config config.lua`, log in with an 8.60 client, save, stop, and restart, and test your website.
+
+> **Import `schemas/mysql.sql` and `schemas/sqlite.sql` only into a new, empty database.** They create the tables and the initial account `1`.
+
+## Prepare and validate a copy
+
+1. Stop game and website writes and take a consistent backup of the database, configuration, datapack, and mods. For SQLite, complete any pending recovery or WAL checkpoint at the source before taking a standalone database copy.
+2. Restore that backup into staging. Use the staging folder as the working directory and keep `config.lua`, `data/`, and `mods/` where OTZ expects them. Keep the map together with its house and spawn files. Use an empty `mods/` directory if your server uses no mods. Start from your existing configuration and compare it with `config.lua.dist`. Review any local Lua extensions your datapack relies on.
+3. Set up the test database using the settings below. From the test directory, run `./otz --check --config config.lua` (`.\otz.exe --check --config config.lua` in PowerShell) to check the copy before starting it. Review the warnings, even if the check passes. A missing table can belong to an optional Lua feature or website add-on. The report gives the file and line when available.
+
+   Linux file paths are case-sensitive, so when moving a datapack from Windows, match the capitalization in XML and script references to the files on disk, just as with TFS 0.4. Run `./otz --check` before starting and correct any paths it reports as missing in the copy.
+
+4. Start the copy with `./otz --config config.lua`. OTZ automatically runs its essential checks, then normal startup may apply database migrations. Keep the test database and credentials separate from production. Test login and character creation, then save, stop, and restart to make sure inventory, depot, houses, and guild data persist. If you run an account website, test registration, login, password changes, and any store and house features you use.
+
+`--check` checks the syntax of Lua libraries in `data/lib/` and scripts registered in XML without running them. It reports syntax errors with the file and line number. It reads the database without changing it or opening server ports. It runs `config.lua`, so use a trusted configuration file. The exit code is `0` when there are no errors, even if warnings appear, or `1` if the check finds errors or cannot write the report.
+
+When you are ready to switch, stop the game server and pause website writes again. Take a fresh backup, restore it to the new server, and check it before letting players in. To roll back, stop OTZ, restore the previous database and configuration, and start the old server with the binary you kept. Plan ahead for progress made after the switch.
+
+## Database settings
+
+- **SQLite.** Set `sqlType = "sqlite"` and point `sqlFile` at the copied database. The service needs write access to the file and its directory. Create a new database with `./otz --init-sqlite` only when you start from zero.
+- **MySQL 8 or MariaDB 11.** Set `sqlType = "mysql"` and configure `sqlHost`, `sqlPort`, `sqlDatabase`, `sqlUser`, and `sqlPass`. Keep strict SQL mode enabled. The original TFS schemas are in [Fir3element/3777](https://github.com/Fir3element/3777/tree/29eb7a67e6994950687967f5afb69c39b04dd622/schemas).
+
+On Linux, `sqlHost = "localhost"` (or empty) uses the socket from `MYSQL_UNIX_PORT` when set, or the socket that exists among `/run/mysqld/mysqld.sock`, `/var/run/mysqld/mysqld.sock`, and `/tmp/mysql.sock`, checked in that order. For TCP, use `sqlHost = "127.0.0.1"` or the database address. On Windows, `localhost` and an empty value use TCP at `127.0.0.1`. In Docker, use the database service name. With TCP, the port comes from `sqlPort`, from `MYSQL_TCP_PORT` when `sqlPort` is `0`, or defaults to `3306`.
+
+Keep strict mode while validating. `--check` shows `@@SESSION.sql_mode` in alphabetical order and warns when `max_allowed_packet` is below 16,776,192 bytes with house storage on.
+
+## Passwords
+
+Keep your existing password mode while testing the migration. The diagnostic warns when an unknown `encryptionType` falls back to `plain` or when a hash change is incompatible. Startup can convert plaintext passwords to hashes. Before reopening registrations, make sure your account website uses the same mode and salt format. Test password changes separately. Try website signup, a password reset, and login with an existing account.
+
+To adopt `bcrypt`, see [Operations](OPERATIONS.md#passwords).
+
+## Native and opt-in features
+
+Features from TFS 0.3.7 and OTX2 and OTZ's own controls stay off until you add the key to `config.lua`, except stock features such as Cast spectator mode. Go through this list and enable only what your server needs.
+
+| Feature | Keys | State |
+|---|---|---|
+| Cast (spectator mode) | `enableCast` | On by default. Optional extras: `castMaxViewers`, `castExpBonusPercent`, `castStableModeration`. |
+| AutoLoot | `autoLootEnabled`, `autoLootMoneyIds`, `autoLootMaxItems`, `autoLootMaxItemsPremium`, `autoLootStorageKey` | Off. |
+| Abbreviated damage and absorption cap | `modifyDamageInK`, `useMaxAbsorbAll`, `maxAbsorbPercent` | Off. |
+| Monsters walking over fields | `monsterWalkFields` | Off. Enable only if your datapack expects this behavior. |
+| Monsters crossing fields (OTX2 style) | `monstersCanWalkInFields` | Off by default. Lets monsters step on a field when ignoring field damage (if allowed by their field flags or after taking a hit); OTX2 sets this to `true`. |
+| Password format | `encryptionType`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | `plain` in `config.lua.dist`. Change it only after your website supports the format. |
+| Account Manager and protections | `accountManager`, `accountManagerMaxAccountsPerIP`, `accountManagerWindowSeconds`, `maxPacketsPerSecond`, `maxConnectionsPerIP`, `proxyProtocol` | Account Manager is on in `config.lua.dist` and `deploy/config.production.lua`. Registration limits and network controls are configured separately (see [Operations](OPERATIONS.md#production-profile)). |
+| Extra tables | Tables that your scripts or website query | `--check` scans literal SQL in recognized Lua `db` calls for missing tables. It can miss table names built at runtime. Add any required tables from your datapack's own schema. |
+
+For an existing SQLite database, import only the extra SQL supplied by your datapack, for example `sqlite3 yourdatabase.s3db < schemas/extra.sqlite.sql`. Never reapply `schemas/sqlite.sql` to a database that already contains data.
+
+See `config.lua.dist` for examples. Use `./otz --check --config config.lua` to review your changes before restarting.
+
+## Client text encoding
+
+`config.lua.dist` defaults to `clientEncoding = "latin1"` for official 8.60 clients (converting UTF-8 display text and accented names to ISO-8859-1). If an existing `config.lua` omits the key, OTZ keeps `"raw"` for legacy Latin-1 datapacks or UTF-8 OTClient servers.
+`WARN encoding` flags text that may display incorrectly. See [Text encoding](COMPATIBILITY.md#text-encoding).
+
+## Account websites
+
+Automatic account creators (AACs) manage accounts and related features through a website. Compatibility tests covered selected SQL flows and the 8.60 server on MySQL 8.0.46 and MariaDB 11.8.10 with `STRICT_TRANS_TABLES`. Validate PHP pages, HTTP sessions, and forms in your environment.
+
+| AAC | Result and what to validate |
+|---|---|
+| MyAAC 1.9.7 with Gesior Shop System 8.1 | Registration, login, shop, experience ranking, and bans passed. Reading houses through the AAC and ownership transfer through the server's native auction passed in separate checks. Test bids through the website and the guild war routes in your environment. |
+| Gesior2012 for TFS 0.4 rev. 3703+ | The supplied MySQL and SQLite schemas include `accounts.salt`. Login worked with SHA-1 of the salt followed by the password. For new accounts, check that Gesior supplies an integer for `accounts.email_new_time`, a column added by its installer. An empty string caused error `1366` in strict mode. The character page needs PHP's `bcmath` extension for `bcdiv()`. A cloned character with `players.save=0` received the online shop item, but it persisted only after saving was enabled on the copy. |
+| Znote AAC, `TFS_03` profile, salt disabled | Registration, login, ranking, and bans passed. The shop delivered inside the protection zone, as the AAC's Lua does. The war list reads `guild_wars` using `guild_id`, `enemy_id`, `begin`, and `end`. The house list filters by `houses.town`. Match Znote's town IDs and starting positions to the map before creating characters. |
+
+Tested revisions: [Gesior2012](https://github.com/gesior/Gesior2012/tree/7178c39480d3de2199b1cfd3096612810b3bae30), [MyAAC](https://github.com/slawkens/myaac/tree/1ba781664b83a180eb1567a75f1bedfd396145ef), [Gesior Shop System](https://github.com/slawkens/myaac-plugins/tree/eea15e74e334cd3ad076410ef1ae7bf83fb4b985/gesior-shop-system), and [Znote AAC](https://github.com/Znote/ZnoteAAC/tree/dbc1e14ea7826942ebbc14b6671db860ccd059f2). See the [technical reference matrix](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md) in the GitHub repository for detailed compatibility notes.
+
+## Troubleshooting
+
+Eight problems you may run into when moving a server:
+
+| # | Symptom | Cause | Fix |
+|---|---|---|---|
+| 1 | The database connection fails, or reaches the wrong server, with `sqlHost = "localhost"` | On Linux, `localhost` selects a Unix socket, not TCP. On Windows it uses TCP at `127.0.0.1`. Inside Docker it is the container itself. | For TCP use `sqlHost = "127.0.0.1"` and the right `sqlPort`. In Docker Compose use the database service name (`mariadb`). |
+| 2 | Registration or login on the website fails, or the database reports a missing column (`1054 / 42S22`) | The AAC's expected schema or password algorithm may differ from the active database or server settings. OTZ's supplied schemas include `accounts.salt`. | Check the active database, especially if you imported an older schema. Compare it with the AAC's installer on a **copy** and match `encryptionType` to the AAC's algorithm. See [Account websites](#account-websites). |
+| 3 | `--check` reports a `mods directory` error | OTZ looks for a `mods/` directory in the working directory. | Create an empty `mods/` directory, or copy your own. |
+| 4 | `--check` reports an `items OTB` error, or startup stops with `Unable to load items (OTB)!` | `data/items/items.otb` is missing, is in another folder, or comes from a different revision than `items.xml`. | Copy `items.otb` and `items.xml` together from your datapack into `<dataDirectory>items/`, and confirm `dataDirectory` in `config.lua`. |
+| 5 | The map is not found | OTZ opens `mapName` from `world/` in the working directory, or from `world/` inside `dataDirectory`. | Place the `.otbm` file and its house and spawn files in one of those folders and confirm `mapName`. |
+| 6 | After starting, clients on other machines cannot connect or cannot enter the world | `TFS_FORCE_LOOPBACK=1` is set. The server then listens and advertises only `127.0.0.1`. This variable is for testing a copy of production safely on one machine. | Unset it (`unset TFS_FORCE_LOOPBACK`, or in PowerShell `Remove-Item Env:TFS_FORCE_LOOPBACK`) to accept outside connections. Never keep it in production. |
+| 7 | Clients cannot reach the server from outside, or hang at the character list | Ports `7171` (login) or `7172` (game) are blocked by the system firewall, the cloud firewall, or the router, or `ip` is wrong. | Allow TCP `7171` and `7172`, forward them on the router, and set `ip` to the public address. Never open `3306`. |
+| 8 | The server refuses to start with `proxyTrustedCIDRs: at least one prefix is required with proxyProtocol enabled`, or all players appear to come from one IP | `proxyProtocol = true` needs the proxy's addresses. Without it behind a proxy, the per-IP limits see the proxy's address. | Enable `proxyProtocol` only behind a trusted proxy that sends PROXY protocol v1/v2, and list its addresses in `proxyTrustedCIDRs`. See [Operations](OPERATIONS.md#network-and-firewall). |
+
+If OTZ quarantines a house or cannot load its items after an edit to the map or `items.otb`, check the startup log for the house ID and the cause. Restore the house tile or item definition, or repair the affected records on a copy of the database, then restart and check that the items load.
+
+For problems with a download or a local test, see [Installation](INSTALL.md).

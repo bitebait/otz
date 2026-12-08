@@ -1,0 +1,17 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Private reporting
+    url: https://github.com/bitebait/otz/security
+    about: Report security vulnerabilities or code of conduct concerns privately.
+  - name: Project overview
+    url: https://github.com/bitebait/otz/blob/main/README.md
+    about: Read the project overview and find the guides in your language.
+  - name: Installation guide
+    url: https://github.com/bitebait/otz/blob/main/docs/en/INSTALL.md
+    about: Download or build OTZ, configure it, and test your first login.
+  - name: Migration guide
+    url: https://github.com/bitebait/otz/blob/main/docs/en/MIGRATION.md
+    about: Prepare and verify a migration using a copy of your server data.
+  - name: Compatibility guide
+    url: https://github.com/bitebait/otz/blob/main/docs/en/COMPATIBILITY.md
+    about: Check which revisions, configurations, and workflows have been tested.

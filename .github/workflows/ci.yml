@@ -1,0 +1,224 @@
+name: CI
+
+on:
+  pull_request:
+    paths-ignore: ['**/*.md']
+  push:
+    branches: [master, main]
+    tags: ['v*']
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Fir3element/3777
+          ref: 29eb7a67e6994950687967f5afb69c39b04dd622
+          path: reference/3777
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check module dependencies
+        run: go mod tidy -diff
+      - name: Check gopher-lua module dependencies
+        working-directory: third_party/gopher-lua
+        run: go mod tidy -diff
+      - run: go vet ./...
+      - name: Run Staticcheck
+        run: |
+          GOBIN="$RUNNER_TEMP" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          "$RUNNER_TEMP/staticcheck" ./...
+      - name: Check compatibility against r3777
+        run: make compat SHELL=/bin/bash '.SHELLFLAGS=-e -o pipefail -c'
+
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check for known vulnerabilities
+        run: |
+          GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          "$RUNNER_TEMP/govulncheck" ./...
+
+  boot-tests:
+    name: Boot tests (${{ matrix.os }}, ${{ matrix.mode }}, shard ${{ matrix.shard }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        mode: [standard, assertions, race]
+        exclude:
+          - {os: windows-latest, mode: assertions}
+          - {os: windows-latest, mode: race}
+          - {os: macos-latest, mode: assertions}
+          - {os: macos-latest, mode: race}
+    env:
+      CGO_ENABLED: ${{ matrix.mode == 'race' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Fir3element/3777
+          ref: 29eb7a67e6994950687967f5afb69c39b04dd622
+          path: reference/3777
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test one boot shard
+        shell: bash
+        env:
+          BOOT_MODE: ${{ matrix.mode }}
+          BOOT_SHARD: ${{ matrix.shard }}
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            # The arena map and its datapack must be on the same drive.
+            temp=$(mktemp -d "$(cygpath -u "$GITHUB_WORKSPACE")/.boot.XXXXXXXX")
+            TMP=$(cygpath -w "$temp")
+            export TMP TEMP="$TMP"
+          else
+            temp=$(mktemp -d "$RUNNER_TEMP/boot.XXXXXXXX")
+          fi
+          trap 'rm -rf -- "$temp"' EXIT
+          flags=()
+          case "$BOOT_MODE" in
+            assertions) flags=(-tags=tfsassert) ;;
+            race) flags=(-race) ;;
+          esac
+          bin="$temp/boot.test.exe"
+          go test "${flags[@]}" -c -o "$bin" ./internal/boot
+          cd internal/boot
+          inventory=$("$bin" -test.list '^(Test|Example|Fuzz)')
+          selector=$(awk -v shard="$BOOT_SHARD" '
+            /^(Test|Example|Fuzz)[[:alnum:]_]+$/ {
+              # Keep the weapon catalogs apart without dropping any seed cases.
+              if ($0 == "TestDatapackRodsDispatchWithEquippedWeaponRequirements860") slot = 0
+              else if ($0 == "TestDatapackSwordsDispatchAndAffectTargets860") slot = 1
+              else slot = (n++) % 4
+              if (slot == shard) {
+                printf "%s%s", sep, $0
+                sep = "|"
+              }
+            }
+          ' <<<"$inventory")
+          test -n "$selector"
+          "$bin" -test.v -test.timeout=12m -test.run "^($selector)$"
+
+  tests:
+    name: Tests (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: standard, os: ubuntu-latest, flags: '', cgo: '0'}
+          - {name: assertions, os: ubuntu-latest, flags: '-tags=tfsassert', cgo: '0'}
+          - {name: race detector, os: ubuntu-latest, flags: '-race', cgo: '1'}
+          - {name: Windows, os: windows-latest, flags: '', cgo: '0'}
+          - {name: macOS, os: macos-latest, flags: '', cgo: '0'}
+    env:
+      CGO_ENABLED: ${{ matrix.cgo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Fir3element/3777
+          ref: 29eb7a67e6994950687967f5afb69c39b04dd622
+          path: reference/3777
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        id: setup-go
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            third_party/gopher-lua/go.mod
+      - name: Test packages outside boot
+        shell: bash
+        run: |
+          packages=$(go list ./...)
+          selected=()
+          while IFS= read -r package; do
+            case "$package" in
+              ''|*/internal/boot) ;;
+              *) selected+=("$package") ;;
+            esac
+          done <<<"$packages"
+          test "${#selected[@]}" -gt 0
+          go test ${{ matrix.flags }} -timeout=12m "${selected[@]}"
+      - name: Check the Windows build script
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' && matrix.os == 'windows-latest' }}
+        run: .\build.bat
+      - name: Check the macOS build script
+        if: ${{ !cancelled() && steps.setup-go.outcome == 'success' && matrix.os == 'macos-latest' }}
+        run: ./build.sh
+
+  builds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Compile for Linux, macOS, and Windows
+        shell: bash
+        run: |
+          build_dir=$(mktemp -d "$RUNNER_TEMP/otz.XXXXXXXX")
+          trap 'rm -rf -- "$build_dir"' EXIT
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            GOOS=${target%/*} GOARCH=${target#*/} make build-stripped BIN="$build_dir/otz-${target/\//-}"
+          done
+
+          export OTZ_PREFLIGHT_DB="$build_dir/preflight.sqlite"
+          python3 - "$OTZ_PREFLIGHT_DB" <<'PY'
+          import sqlite3
+          import sys
+          from pathlib import Path
+
+          database = sqlite3.connect(sys.argv[1])
+          with database:
+              database.executescript(Path("schemas/sqlite.sql").read_text(encoding="utf-8"))
+          database.close()
+          PY
+          cat >"$build_dir/config.lua" <<'LUA'
+          dofile("config.lua.dist")
+          sqlType = "sqlite"
+          sqlFile = assert(os.getenv("OTZ_PREFLIGHT_DB"))
+          LUA
+          "$build_dir/otz-linux-amd64" --check --config "$build_dir/config.lua"

@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a problem you can reproduce in OTZ.
+body:
+  - type: input
+    id: version
+    attributes:
+      label: OTZ version or commit
+      placeholder: Output of otz --version, or the commit you built
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: OS, database, client and datapack versions
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the relevant settings and describe what happened and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output
+      description: Remove passwords, tokens and personal information before sharing.

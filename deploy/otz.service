@@ -1,0 +1,22 @@
+[Unit]
+Description=OTZ OpenTibia server
+After=network.target
+
+[Service]
+Type=simple
+User=otz
+Group=otz
+StateDirectory=otz
+WorkingDirectory=/var/lib/otz
+ExecStart=/usr/local/bin/otz --config=/etc/otz/config.lua
+KillSignal=SIGTERM
+TimeoutStopSec=300s
+LimitNOFILE=65535
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

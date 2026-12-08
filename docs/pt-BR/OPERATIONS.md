@@ -1,0 +1,203 @@
+# Operar o OTZ
+
+[English](../en/OPERATIONS.md) · [Español](../es/OPERATIONS.md) · **Português**
+
+Veja como rodar o OTZ numa VPS com Docker Compose ou systemd. Os arquivos do Compose e da pasta `deploy/` ficam no repositório. Para testar na sua máquina, siga o guia de [instalação](INSTALL.md).
+
+## Perfil de produção
+
+Os ajustes de `deploy/config.production.lua` não alteram seu mapa, seu banco nem o IP anunciado aos jogadores. O Docker Compose aplica esses ajustes depois do `config.lua`. Fora do Docker, copie para o final do `config.lua` as opções que quiser usar. Os comentários do arquivo explicam quando usar cada uma.
+
+| Área | Opções | Para que serve |
+|---|---|---|
+| Rede e login | `maxPacketsPerSecond`, `maxConnectionsPerIP`, `maxConnections`, `firstPacketTimeoutMs`, `readTimeoutMs`, `writeTimeoutMs`, `loginBlockSameProtocol` | Limita pacotes por sessão, conexões por IP e total, e define os prazos de conexão. Aumente `maxConnectionsPerIP` se jogadores compartilham um IP público. |
+| Account Manager | `accountManager`, `accountManagerMaxAccountsPerIP`, `accountManagerWindowSeconds` | O perfil mantém o Account Manager do jogo ligado (`accountManager = true`), com limite padrão de 5 novas contas por IP a cada hora. |
+| Nomes e aparência | `reservedNamePatterns`, `forbiddenNames`, `deletePlayersWithMonsterName`, `enforceOutfitColorMax`, `inviteExhaustMs` | Protege nomes reservados, recusa nomes de monstros, rejeita cores de outfit inválidas e limita a frequência de convites de party. |
+| Itens por tile | `tileLimit`, `protectionTileLimit`, `houseTileLimit` | Limita os itens por tile, inclusive em zona de proteção e em casas. |
+| Senhas | `encryptionType = "bcrypt"`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | Grava senhas novas com `bcrypt` e atualiza as antigas quando o jogador entra. |
+| Observabilidade | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | Métricas em loopback e registro de callbacks Lua e ciclos do jogo lentos. |
+| PROXY protocol | `proxyProtocol`, `proxyTrustedCIDRs` | Bloco comentado: ative só atrás de um proxy confiável. |
+
+O modo espectador do Cast vem ligado por padrão. As opções extras do Cast, o AutoLoot, o filtro de anúncios e outras opções de jogo ficam comentados no `config.lua.dist`.
+
+### Senhas
+
+Antes de ativar `bcrypt` numa base existente, confirme que o seu AAC aceita o formato e que a coluna `accounts.password` comporta 60 caracteres. Faça backup. Voltar para um servidor antigo depois de gravar senhas `bcrypt` exige restaurar as senhas anteriores ou redefinir as convertidas.
+
+O servidor lê o modo de hash anterior em `server_config.encryption`. Se ele estiver ausente, informe o modo anterior em `bcryptLegacyType` antes de ativar `bcryptUpgradeOnLogin`.
+
+Ao iniciar, o OTZ confere a configuração, os caminhos e o banco. Para revisar mudanças antes de reiniciar, rode `./otz --check --config config.lua` na pasta do servidor. A checagem completa é opcional e roda sem abrir portas nem alterar o banco.
+
+## Limites de conexão e admissão
+
+Configure estes controles opcionais no `config.lua` ou no perfil de produção. Teste as mudanças numa cópia antes de abrir as portas.
+
+- `maxPacketsPerSecond` limita os pacotes completos do cliente por sessão. O servidor fecha a sessão que ultrapassa o limite.
+- `maxConnectionsPerIP` e `maxConnections` limitam as conexões simultâneas em todas as portas. O servidor reserva uma vaga antes da conexão inicial e libera a vaga quando ela fecha. Considere os jogadores que compartilham um IP público.
+- `firstPacketTimeoutMs` cobre o primeiro pacote completo, incluindo o cabeçalho PROXY quando usado. `readTimeoutMs` e `writeTimeoutMs` definem os prazos de leitura e escrita seguintes.
+- Com `proxyProtocol` ativo, `proxyTrustedCIDRs` define quais proxies podem informar o IP do cliente usado nos limites de conexão e banimentos. Teste o login pelo proxy antes de abrir o servidor.
+- Limite tentativas de login e aplique a cota do Account Manager se permitir criação de contas dentro do jogo. Veja as opções em `deploy/config.production.lua` e as instruções sobre senhas.
+
+Esses limites valem depois que o tráfego chega ao servidor. Se precisar proteger a rede do servidor, use a filtragem do provedor.
+
+## Docker Compose (VPS)
+
+Use Docker Compose 2.24.1 ou mais recente. No primeiro teste, use uma cópia do arquivo do Compose que publique as portas de login e jogo só na própria VPS (loopback).
+
+### Passo a passo
+
+Mantenha as duas portas TCP (login e jogo) em loopback (`127.0.0.1`) ou bloqueadas no firewall de rede até trocar a senha da [conta inicial](#conta-inicial-e-contas-de-jogadores), bloqueá-la ou removê-la.
+
+```bash
+umask 077
+cp .env.example .env
+```
+
+Para o teste local, defina `OTZ_PUBLIC_IP=127.0.0.1` e `OTZ_DB_PASSWORD` no `.env`. Conecte o cliente a `127.0.0.1`.
+
+Copie `docker-compose.yml` para `docker-compose.loopback.yml` e adicione `127.0.0.1:` na frente das duas portas de `otz`:
+
+```yaml
+    ports:
+      - "127.0.0.1:${OTZ_LOGIN_PORT:-7171}:${OTZ_LOGIN_PORT:-7171}/tcp"
+      - "127.0.0.1:${OTZ_GAME_PORT:-7172}:${OTZ_GAME_PORT:-7172}/tcp"
+```
+
+Confira com `docker compose config` que ambas aparecem com `host_ip: 127.0.0.1` antes de subir:
+
+```bash
+export COMPOSE_FILE=docker-compose.loopback.yml
+docker compose config | grep -E "host_ip|published"
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail=100
+```
+
+Mantenha `COMPOSE_FILE` definido durante o teste. Depois de proteger a conta inicial, coloque seu IP público em `OTZ_PUBLIC_IP` no `.env`, aplique as regras de firewall para `OTZ_LOGIN_PORT` e `OTZ_GAME_PORT` e rode `unset COMPOSE_FILE` seguido de `docker compose up -d` para aplicar a mudança com o arquivo original.
+
+No `.env`:
+
+| Variável | Para que serve |
+|---|---|
+| `OTZ_PUBLIC_IP` | Endereço anunciado aos clientes (obrigatório). Use `127.0.0.1` no teste local. |
+| `OTZ_DB_PASSWORD` | Senha do usuário do banco (obrigatória). Entre aspas simples se tiver caracteres especiais. |
+| `OTZ_LOGIN_PORT`, `OTZ_GAME_PORT` | Portas publicadas e anunciadas ao cliente (padrão `7171` e `7172`). |
+| `OTZ_CONFIG_FILE` | Arquivo de configuração base. Padrão: `./config.lua.dist`. Para personalizar, copie-o para `config.lua` e defina `OTZ_CONFIG_FILE=./config.lua`. |
+| `OTZ_PRODUCTION_CONFIG` | Caminho opcional para um perfil de produção personalizado. Faça uma cópia de `./deploy/config.production.lua` e indique o caminho da cópia nessa variável do `.env`. |
+| `OTZ_GOMEMLIMIT`, `MARIADB_BUFFER_POOL`, `MARIADB_MAX_CONNECTIONS` | Memória do Go e do MariaDB (veja a tabela abaixo). |
+
+Os arquivos de configuração e o datapack personalizados precisam ser legíveis pelo UID `65532` do container.
+
+### O que o Compose configura
+
+**Container do OTZ**
+- Carrega a configuração base e depois o perfil de produção indicado por `${OTZ_PRODUCTION_CONFIG:-./deploy/config.production.lua}`. Define o IP público, as portas e a conexão com o banco (`mariadb:3306`) no `/etc/otz/config.lua` dentro do container. Monta `./data` e `./mods` só para leitura.
+- Reinicia sozinho (`restart: unless-stopped`). O Compose aguarda até 5 minutos no desligamento (`stop_grace_period: 5m`).
+- Executa sem root (usuário `65532`), numa imagem mínima, com limite de arquivos abertos em `65535`.
+- Rotaciona os logs (`max-size: 20m`, `max-file: 5`).
+- Publica só as portas de login e de jogo. A porta de métricas não é publicada.
+
+**Container do MariaDB 11**
+- Fica numa rede interna isolada. A porta `3306` **não** é publicada.
+- Importa `schemas/mysql.sql` ao preparar um volume vazio. O `healthcheck` faz o OTZ esperar o banco responder antes de subir.
+- Usa `innodb_flush_log_at_trx_commit=1` para gravar imediatamente no disco as transações confirmadas; mudanças do mundo ainda em memória entram no ciclo de salvamento do OTZ. Ajuste os limites de memória e conexões no `.env` se precisar.
+
+### Checagem opcional antes de abrir as portas
+
+```bash
+docker compose run --rm otz --check --config=/etc/otz/config.lua
+```
+
+O Compose roda as checagens essenciais ao subir o OTZ. Para conferir a configuração à parte, use o comando acima. O `docker compose run` substitui o comando do serviço, então mantenha `--config=/etc/otz/config.lua` para usar a configuração do container.
+
+### Conta inicial e contas de jogadores
+
+Quando o Docker Compose inicializa um volume vazio do MariaDB, o schema cria a conta **Account Manager**. Para um teste local, entre num cliente 8.60 com o número de conta `1` e a senha `1` e selecione **Account Manager** para criar sua conta e seu personagem. Desativar `accountManager` não remove a conta `1`.
+
+### Usar um site de contas externo (AAC)
+
+Veja a tabela de [sites de contas testados](MIGRATION.md#sites-de-contas-aac) e o [exemplo completo com MyAAC](INSTALL.md#usar-com-um-site-de-contas-externo-aac).
+
+- Use o banco do OTZ com `schemas/mysql.sql` e dê ao AAC um usuário próprio em `mariadb:3306`. No arquivo Compose do AAC, declare a rede do OTZ com `external: true` e `name: <projeto>_backend` (use o nome real do projeto Compose do OTZ) e conecte o serviço do AAC a essa rede.
+- Mantenha a porta `3306` fechada ao público e sirva o site em HTTPS.
+- Copie `deploy/config.production.lua` (por exemplo, para `deploy/config.site.lua`), aponte `OTZ_PRODUCTION_CONFIG` no `.env` e aplique os mesmos ajustes do exemplo de [Instalação](INSTALL.md#usar-com-um-site-de-contas-externo-aac): `accountManager = false` e `encryptionType` alinhado ao site (mantendo `bcrypt` quando suportado). Troque a senha ou remova a conta `1`/`1`.
+- Consulte o status em `otz` pela porta `OTZ_LOGIN_PORT` (padrão `7171`). Use um intervalo de consulta igual ou maior que o `statusTimeout` do OTZ (300 segundos por padrão).
+- Monte `./data` só para leitura para o site ler itens, vocações e stages, e alinhe os `town_id` ao seu mapa.
+
+### Memória por tamanho de VPS
+
+Pontos de partida para um datapack pequeno, os mesmos do `.env.example`. Deixe folga para o sistema e para o mapa.
+
+| RAM da VPS | `OTZ_GOMEMLIMIT` | `MARIADB_BUFFER_POOL` | `MARIADB_MAX_CONNECTIONS` |
+|---|---|---|---|
+| 2 GB | `768MiB` | `192M` | `40` |
+| 4 GB | `2048MiB` | `384M` | `60` |
+| 8 GB | `4096MiB` | `768M` | `100` |
+
+Os benchmarks locais medem o servidor na própria máquina. Para saber se uma VPS suporta a carga do seu servidor, faça as medições nela com seu datapack e a carga de jogadores esperada.
+
+`GOMEMLIMIT` é uma meta do coletor de lixo do Go, não um teto rígido: parte da memória fica fora do heap. Meça o pico do servidor e do banco depois de carregar o seu mapa, durante salvamentos e cobrança de aluguel, e ajuste a partir daí.
+
+### Operação
+
+| Tarefa | Comando |
+|---|---|
+| Ver o estado | `docker compose ps` |
+| Ver os logs | `docker compose logs --tail=100` |
+| Parar com salvamento completo | `docker compose stop` (espera até 5 minutos) |
+| Atualizar | Baixe as alterações, gere novamente o arquivo de loopback se ainda o usar e rode `docker compose up -d --build`. |
+
+Espere o servidor parar antes de copiar os dados ou trocar o container. Para atualizar, faça um backup primeiro e confira se dá para restaurá-lo. Mantenha o volume do banco.
+
+## Linux sem Docker (systemd)
+
+Se instalar o OTZ sem Docker, use uma conta comum dedicada ao servidor (sem root nem `sudo` para iniciar o OTZ).
+
+1. Crie um usuário comum para o servidor (por exemplo, `otz`) e uma pasta de trabalho de uso exclusivo, com `config.lua`, `data/`, `mods/` e o banco.
+2. Instale o executável em `/usr/local/bin/` para usar a unidade de exemplo.
+3. Use `deploy/otz.service`, ajustando usuário, pasta de trabalho e caminhos (por padrão: usuário `otz`, `/var/lib/otz` e `/etc/otz/config.lua`). Ela traz `LimitNOFILE=65535`, `TimeoutStopSec=300s` e `Restart=on-failure`, além de opções de isolamento (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`).
+4. Para conferir a configuração antes de ativar o serviço, você pode rodar `otz --check --config=/etc/otz/config.lua` com o usuário do serviço, na pasta de trabalho dele. Ative e inicie o serviço com `systemctl enable --now otz`.
+
+O `TimeoutStopSec=300s` dá tempo ao salvamento. Nunca encerre o servidor com `kill -9`.
+
+## Rede e firewall
+
+- Libere para a internet apenas as portas de jogo (`7171`, `7172`) e o acesso administrativo (SSH por chave).
+- **Nunca** exponha `3306` (banco) nem a porta de métricas.
+- Mantenha `TFS_FORCE_LOOPBACK` desligado em produção. Ele serve só para testes locais.
+- Atrás de um proxy ou de uma proteção anti-DDoS que use PROXY protocol v1/v2, ative `proxyProtocol = true` e liste os endereços do proxy em `proxyTrustedCIDRs`. Sem lista de confiança, o servidor se recusa a iniciar com `proxyProtocol` ligado. Conexões encaminhadas não acessam serviços restritos a loopback.
+
+## Backup
+
+O `deploy/backup-safe.sh` precisa de Bash, GNU coreutils e uma pasta de destino que já exista e permita gravação. Instale `sqlite3` para backups de SQLite ou `mariadb` e `mariadb-dump` (ou `mysqldump`) para MariaDB.
+
+A conta do MariaDB definida no arquivo de opções precisa do privilégio `RELOAD` para obter o bloqueio e de acesso às tabelas, views, eventos, triggers SQL e rotinas do backup. O backup online exige tabelas InnoDB.
+
+Se você repetir os comandos abaixo no mesmo dia, eles substituem o backup anterior do mesmo banco.
+
+```bash
+deploy/backup-safe.sh sqlite  /var/lib/otz/theforgottenserver.s3db   /backups/otz-$(date +%F).s3db
+deploy/backup-safe.sh mariadb /etc/otz/backup.cnf forgottenserver /backups/otz-$(date +%F).sql
+```
+
+Passe o arquivo de opções do cliente (`.cnf`) logo após `mariadb` para manter a senha fora da linha de comando. Agende a rotina (cron ou timer do systemd), guarde cópias fora da VPS e teste a restauração de tempos em tempos. Faça backup também da configuração, do mapa, do datapack e dos mods. Após cada teste de restauração, confira o login, o inventário, o depot e o estado das casas.
+
+## Monitoramento
+
+Defina `metricsListen = "127.0.0.1:9090"` para ligar o servidor HTTP interno:
+
+- `GET /healthz` informa se o servidor está respondendo. Use para monitorar na própria máquina.
+- `GET /metrics`: métricas no formato Prometheus.
+- `pprof` (diagnóstico de CPU e memória) só existe com `enablePprof = true`, em endereço de loopback. Deixe desligado, salvo em investigações pontuais.
+
+`deploy/grafana-dashboard.json` traz um painel de exemplo para o Grafana. `slowScriptThresholdMs` e `slowTickThresholdMs` registram no log scripts Lua e ciclos do jogo que passem do limite em milissegundos.
+
+No Docker Compose, a porta de métricas não é publicada. Numa instalação nativa, consulte as métricas de fora da VPS por um túnel SSH (`ssh -L 9090:127.0.0.1:9090 usuario@vps`) em vez de abrir a porta.
+
+## Desligamento
+
+Com `SIGTERM` ou `Ctrl+C`, o OTZ conclui as tarefas aceitas e salva jogadores, casas e o mundo antes de sair com código `0` em caso de sucesso ou `1` se o salvamento falhar. Espere o processo terminar e confirme no log que o salvamento foi concluído antes de copiar o banco.
+
+## Relatos de segurança
+
+Relate suspeitas de vulnerabilidade em privado conforme [SECURITY.md](../../SECURITY.md).

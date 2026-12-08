@@ -1,0 +1,997 @@
+{
+  "Source": "8ec052319de06b51ab9b28e09cbda8644f5faf1443e0293e27948b5037e523ac",
+  "Reads": {
+    "CONDITION_PARAM_STAT_MAGICPOINTS": [
+      "CONDITION_PARAM_STAT_MAGICLEVEL"
+    ],
+    "CONDITION_PARAM_STAT_MAGICPOINTSPERCENT": [
+      "CONDITION_PARAM_STAT_MAGICLEVELPERCENT"
+    ],
+    "CONDITION_PARAM_STAT_MAXHITPOINTS": [
+      "CONDITION_PARAM_STAT_MAXHEALTH"
+    ],
+    "CONDITION_PARAM_STAT_MAXHITPOINTSPERCENT": [
+      "CONDITION_PARAM_STAT_MAXHEALTHPERCENT"
+    ],
+    "CONDITION_PARAM_STAT_MAXMANAPOINTS": [
+      "CONDITION_PARAM_STAT_MAXMANA"
+    ],
+    "CONDITION_PARAM_STAT_MAXMANAPOINTSPERCENT": [
+      "CONDITION_PARAM_STAT_MAXMANAPERCENT"
+    ],
+    "CONDITION_PARAM_STAT_SOULPOINTS": [
+      "CONDITION_PARAM_STAT_SOUL"
+    ],
+    "CONDITION_PARAM_STAT_SOULPOINTSPERCENT": [
+      "CONDITION_PARAM_STAT_SOULPERCENT"
+    ],
+    "CONST_ANI_LAST": [
+      "CONST_ANI_CAKE"
+    ],
+    "CONST_ME_LAST": [
+      "CONST_ME_DRAGONHEAD"
+    ],
+    "CONST_SLOT_HEAD": [
+      "CONST_SLOT_FIRST"
+    ],
+    "CONST_SLOT_LAST": [
+      "CONST_SLOT_AMMO"
+    ],
+    "MESSAGE_LAST": [
+      "MESSAGE_STATUS_CONSOLE_BLUE"
+    ],
+    "MESSAGE_STATUS_CONSOLE_RED": [
+      "MESSAGE_FIRST"
+    ],
+    "Result.create": [
+      "Result.getID",
+      "Result.getQuery",
+      "Result.setID",
+      "Result.setQuery",
+      "db",
+      "db.storeQuery"
+    ],
+    "Result.free": [
+      "Result.getID",
+      "Result.setID",
+      "Result.setQuery",
+      "error",
+      "result",
+      "result.free"
+    ],
+    "Result.getDataInt": [
+      "Result.getID",
+      "error",
+      "result",
+      "result.getDataInt"
+    ],
+    "Result.getDataLong": [
+      "Result.getID",
+      "error",
+      "result",
+      "result.getDataLong"
+    ],
+    "Result.getDataStream": [
+      "Result.getID",
+      "error",
+      "result",
+      "result.getDataStream"
+    ],
+    "Result.getDataString": [
+      "Result.getID",
+      "error",
+      "result",
+      "result.getDataString"
+    ],
+    "Result.getID": [],
+    "Result.getQuery": [],
+    "Result.getRows": [
+      "Result.create",
+      "Result.free",
+      "Result.getID",
+      "Result.getQuery",
+      "Result.next",
+      "error"
+    ],
+    "Result.next": [
+      "Result.getID",
+      "error",
+      "result",
+      "result.next"
+    ],
+    "Result.numRows": [
+      "Result.create",
+      "Result.free",
+      "Result.getID",
+      "Result.getQuery",
+      "Result.next",
+      "error"
+    ],
+    "Result.setID": [],
+    "Result.setQuery": [],
+    "SHIELD_LAST": [
+      "SHIELD_YELLOW_NOSHAREDEXP"
+    ],
+    "SKILLS": [
+      "SKILL_NAMES"
+    ],
+    "SKULL_LAST": [
+      "SKULL_BLACK"
+    ],
+    "TALKTYPE_CHANNEL_R1": [
+      "TALKTYPE_CHANNEL_RN"
+    ],
+    "TALKTYPE_CHANNEL_R2": [
+      "TALKTYPE_CHANNEL_RA"
+    ],
+    "TALKTYPE_LAST": [
+      "TALKTYPE_MONSTER_YELL"
+    ],
+    "TALKTYPE_ORANGE_1": [
+      "TALKTYPE_MONSTER"
+    ],
+    "TALKTYPE_ORANGE_2": [
+      "TALKTYPE_MONSTER_YELL"
+    ],
+    "TALKTYPE_SAY": [
+      "TALKTYPE_FIRST"
+    ],
+    "broadcastMessage": [
+      "MESSAGE_FIRST",
+      "MESSAGE_LAST",
+      "MESSAGE_STATUS_WARNING",
+      "MESSAGE_TYPES",
+      "doPlayerSendTextMessage",
+      "getPlayersOnline",
+      "ipairs",
+      "print",
+      "type"
+    ],
+    "choose": [
+      "math",
+      "math.random",
+      "table",
+      "table.maxn"
+    ],
+    "cleanHouse": [
+      "doCleanHouse"
+    ],
+    "cleanMap": [
+      "doCleanMap"
+    ],
+    "convertIPToInt": [
+      "bit",
+      "bit.ubor",
+      "bit.ulshift",
+      "tonumber"
+    ],
+    "convertIntToIP": [
+      "bit",
+      "bit.uband",
+      "bit.urshift"
+    ],
+    "createClass": [
+      "baseClass",
+      "pairs",
+      "setmetatable"
+    ],
+    "createThread": [
+      "coroutine",
+      "coroutine.create",
+      "loadstring",
+      "print",
+      "runThread",
+      "type"
+    ],
+    "creatureGetPosition": [
+      "getThingPosition"
+    ],
+    "db.executeQuery": [
+      "db.query"
+    ],
+    "db.getResult": [
+      "Result",
+      "Result.create",
+      "Result.new",
+      "type"
+    ],
+    "db.stringComparison": [
+      "db.stringComparer"
+    ],
+    "db.stringComparisonOperator": [
+      "db.stringComparer"
+    ],
+    "db.updateQueryLimitOperator": [
+      "db.updateLimiter"
+    ],
+    "doAddMapMark": [
+      "doPlayerAddMapMark"
+    ],
+    "doAreaCombatCondition": [
+      "doCombatAreaCondition"
+    ],
+    "doAreaCombatDispel": [
+      "doCombatAreaDispel"
+    ],
+    "doAreaCombatHealth": [
+      "doCombatAreaHealth"
+    ],
+    "doAreaCombatMana": [
+      "doCombatAreaMana"
+    ],
+    "doBroadcastMessage": [
+      "MESSAGE_FIRST",
+      "MESSAGE_LAST",
+      "MESSAGE_STATUS_WARNING",
+      "MESSAGE_TYPES",
+      "doPlayerSendTextMessage",
+      "getPlayersOnline",
+      "ipairs",
+      "print",
+      "type"
+    ],
+    "doChangeTypeItem": [
+      "doTransformItem",
+      "getThing"
+    ],
+    "doComparePositions": [],
+    "doConvertIntegerToIp": [
+      "bit",
+      "bit.uband",
+      "bit.urshift"
+    ],
+    "doConvertIpToInteger": [
+      "bit",
+      "bit.ubor",
+      "bit.ulshift",
+      "tonumber"
+    ],
+    "doCopyItem": [
+      "doAddContainerItemEx",
+      "doCopyItem",
+      "doCreateItemEx",
+      "doItemSetAttribute",
+      "getContainerItem",
+      "getContainerSize",
+      "getItemAttribute",
+      "getThing",
+      "ipairs",
+      "isContainer",
+      "type"
+    ],
+    "doCreatureSetLookDir": [
+      "doCreatureSetLookDirection"
+    ],
+    "doMutePlayer": [
+      "CONDITION_MUTED",
+      "CONDITION_PARAM_TICKS",
+      "createConditionObject",
+      "doAddCondition",
+      "setConditionParam"
+    ],
+    "doNumberFormat": [
+      "ret",
+      "string",
+      "string.gsub"
+    ],
+    "doPlayerAddAddons": [
+      "doPlayerAddOutfit",
+      "femaleOutfits",
+      "maleOutfits",
+      "table",
+      "table.maxn"
+    ],
+    "doPlayerAddExp": [
+      "doPlayerAddExperience"
+    ],
+    "doPlayerAddLevel": [
+      "doPlayerAddExperience",
+      "getExperienceForLevel",
+      "getPlayerExperience",
+      "getPlayerLevel"
+    ],
+    "doPlayerAddMagLevel": [
+      "doPlayerAddSpentMana",
+      "getConfigInfo",
+      "getPlayerMagLevel",
+      "getPlayerRequiredMana",
+      "getPlayerSpentMana"
+    ],
+    "doPlayerAddMana": [
+      "doCreatureAddMana"
+    ],
+    "doPlayerAddSkill": [
+      "SKILL__LEVEL",
+      "SKILL__MAGLEVEL",
+      "doPlayerAddLevel",
+      "doPlayerAddMagLevel",
+      "doPlayerAddSkillTry",
+      "getConfigInfo",
+      "getPlayerRequiredSkillTries",
+      "getPlayerSkillLevel",
+      "getPlayerSkillTries"
+    ],
+    "doPlayerAddStamina": [
+      "doPlayerSetStamina",
+      "getPlayerStamina"
+    ],
+    "doPlayerBroadcastMessage": [
+      "PLAYERFLAG_CANBROADCAST",
+      "TALKTYPE_BROADCAST",
+      "TALKTYPE_FIRST",
+      "TALKTYPE_LAST",
+      "TALKTYPE_TYPES",
+      "doCreatureSay",
+      "getCreatureName",
+      "getPlayerFlagValue",
+      "getPlayersOnline",
+      "ipairs",
+      "print",
+      "type"
+    ],
+    "doPlayerBuyItem": [
+      "doPlayerGiveItem",
+      "doPlayerRemoveMoney"
+    ],
+    "doPlayerBuyItemContainer": [
+      "doPlayerGiveItemContainer",
+      "doPlayerRemoveMoney"
+    ],
+    "doPlayerDepositAllMoney": [
+      "doPlayerDepositMoney",
+      "getPlayerMoney"
+    ],
+    "doPlayerDepositMoney": [
+      "doPlayerRemoveMoney",
+      "doPlayerSetBalance",
+      "getBooleanFromString",
+      "getConfigInfo",
+      "getPlayerBalance"
+    ],
+    "doPlayerGiveItem": [
+      "RETURNVALUE_NOERROR",
+      "doCreateItemEx",
+      "doPlayerAddItemEx",
+      "isItemStackable"
+    ],
+    "doPlayerGiveItemContainer": [
+      "RETURNVALUE_NOERROR",
+      "doAddContainerItem",
+      "doCreateItemEx",
+      "doPlayerAddItemEx",
+      "getContainerCapById"
+    ],
+    "doPlayerRemOutfit": [
+      "doPlayerRemoveOutfit"
+    ],
+    "doPlayerRemovePremiumDays": [
+      "doPlayerAddPremiumDays"
+    ],
+    "doPlayerResetIdleTime": [
+      "doPlayerSetIdleTime"
+    ],
+    "doPlayerSay": [
+      "doCreatureSay"
+    ],
+    "doPlayerSellItem": [
+      "doPlayerAddMoney",
+      "doPlayerTakeItem",
+      "error",
+      "getPlayerName"
+    ],
+    "doPlayerSetExperienceRate": [
+      "SKILL__LEVEL",
+      "doPlayerSetRate"
+    ],
+    "doPlayerSetMagicRate": [
+      "SKILL__MAGLEVEL",
+      "doPlayerSetRate"
+    ],
+    "doPlayerSetNoMove": [
+      "doCreatureSetNoMove"
+    ],
+    "doPlayerSetSkillRate": [
+      "doPlayerSetRate"
+    ],
+    "doPlayerSetStorageValue": [
+      "doCreatureSetStorage"
+    ],
+    "doPlayerTakeItem": [
+      "doPlayerRemoveItem",
+      "getPlayerItemCount"
+    ],
+    "doPlayerTransferAllMoneyTo": [
+      "doPlayerTransferMoneyTo",
+      "getPlayerBalance"
+    ],
+    "doPlayerWithdrawAllMoney": [
+      "doPlayerWithdrawMoney",
+      "getPlayerBalance"
+    ],
+    "doPlayerWithdrawMoney": [
+      "doPlayerAddMoney",
+      "doPlayerSetBalance",
+      "getBooleanFromString",
+      "getConfigInfo",
+      "getPlayerBalance"
+    ],
+    "doRemoveThing": [
+      "doRemoveCreature",
+      "doRemoveItem",
+      "isCreature"
+    ],
+    "doRevertIp": [
+      "table",
+      "table.concat"
+    ],
+    "doSendTutorial": [
+      "doPlayerSendTutorial"
+    ],
+    "doSetCreatureDropLoot": [
+      "doCreatureSetDropLoot"
+    ],
+    "doSetItemText": [
+      "doItemSetAttribute",
+      "getThing",
+      "tonumber",
+      "tostring"
+    ],
+    "doShutdown": [
+      "GAMESTATE_SHUTDOWN",
+      "doSetGameState"
+    ],
+    "doSummonCreature": [
+      "doCreateMonster",
+      "doCreateNpc"
+    ],
+    "doWriteLogFile": [
+      "io",
+      "io.open",
+      "os",
+      "os.date"
+    ],
+    "executeRaid": [
+      "doExecuteRaid"
+    ],
+    "getAccountNumberByName": [
+      "getAccountIdByName"
+    ],
+    "getAccountNumberByPlayerName": [
+      "getAccountIdByName"
+    ],
+    "getArea": [
+      "table",
+      "table.insert"
+    ],
+    "getArticle": [],
+    "getBooleanFromString": [
+      "string",
+      "string.lower",
+      "tonumber",
+      "tostring",
+      "type"
+    ],
+    "getConfigInfo": [
+      "getConfigValue"
+    ],
+    "getContainerCapById": [
+      "getItemInfo"
+    ],
+    "getCreatureLookDir": [
+      "getCreatureLookDirection"
+    ],
+    "getCreatureLookPosition": [
+      "getCreatureLookDirection",
+      "getPosByDir",
+      "getThingPos"
+    ],
+    "getCreaturePos": [
+      "getThingPosition"
+    ],
+    "getCreaturePosition": [
+      "getThingPosition"
+    ],
+    "getCreatureSkull": [
+      "getCreatureSkullType"
+    ],
+    "getDepotId": [
+      "getItemAttribute"
+    ],
+    "getDirectionTo": [
+      "EAST",
+      "NORTH",
+      "NORTHEAST",
+      "NORTHWEST",
+      "SOUTH",
+      "SOUTHEAST",
+      "SOUTHWEST",
+      "WEST"
+    ],
+    "getDistanceBetween": [
+      "math",
+      "math.abs",
+      "math.max"
+    ],
+    "getExperienceForLevel": [],
+    "getFluidSourceType": [
+      "getItemInfo"
+    ],
+    "getGlobalStorageValue": [
+      "getStorage"
+    ],
+    "getHouseBedsCount": [
+      "getHouseInfo",
+      "table",
+      "table.maxn"
+    ],
+    "getHouseDoorsCount": [
+      "getHouseInfo",
+      "table",
+      "table.maxn"
+    ],
+    "getHouseEntry": [
+      "getHouseInfo"
+    ],
+    "getHouseName": [
+      "getHouseInfo"
+    ],
+    "getHouseOwner": [
+      "getHouseInfo"
+    ],
+    "getHousePrice": [
+      "getHouseInfo"
+    ],
+    "getHouseRent": [
+      "getHouseInfo"
+    ],
+    "getHouseTilesCount": [
+      "getHouseInfo",
+      "table",
+      "table.maxn"
+    ],
+    "getHouseTown": [
+      "getHouseInfo"
+    ],
+    "getIPByName": [
+      "getIpByName"
+    ],
+    "getIPByPlayerName": [
+      "getIpByName"
+    ],
+    "getItemArticle": [
+      "getItemDescriptions"
+    ],
+    "getItemArticleById": [
+      "getItemDescriptionsById"
+    ],
+    "getItemDate": [
+      "getItemDescriptions"
+    ],
+    "getItemDescriptions": [
+      "getItemAttribute",
+      "getItemInfo",
+      "getThing"
+    ],
+    "getItemDescriptionsById": [
+      "getItemInfo"
+    ],
+    "getItemLevelDoor": [
+      "getItemInfo"
+    ],
+    "getItemName": [
+      "getItemDescriptions"
+    ],
+    "getItemNameById": [
+      "getItemDescriptionsById"
+    ],
+    "getItemPluralName": [
+      "getItemDescriptions"
+    ],
+    "getItemPluralNameById": [
+      "getItemDescriptionsById"
+    ],
+    "getItemRWInfo": [
+      "getItemInfo",
+      "getThing"
+    ],
+    "getItemSpecialDescription": [
+      "getItemDescriptions"
+    ],
+    "getItemText": [
+      "getItemDescriptions"
+    ],
+    "getItemWeaponType": [
+      "getItemInfo",
+      "getThing"
+    ],
+    "getItemWeightById": [
+      "getItemInfo",
+      "print"
+    ],
+    "getItemWriter": [
+      "getItemDescriptions"
+    ],
+    "getMonsterAttackSpells": [
+      "getMonsterInfo"
+    ],
+    "getMonsterHealingSpells": [
+      "getMonsterInfo"
+    ],
+    "getMonsterLootList": [
+      "getMonsterInfo"
+    ],
+    "getMonsterSummonList": [
+      "getMonsterInfo"
+    ],
+    "getMonthDayEnding": [],
+    "getMonthString": [
+      "os",
+      "os.date",
+      "os.time"
+    ],
+    "getOnlinePlayers": [
+      "getCreatureName",
+      "getPlayersOnline",
+      "ipairs",
+      "table",
+      "table.insert"
+    ],
+    "getPartyLeader": [
+      "getPartyMembers",
+      "type"
+    ],
+    "getPlayerByName": [
+      "getCreatureByName",
+      "isPlayer"
+    ],
+    "getPlayerGroupName": [
+      "getGroupInfo",
+      "getPlayerGroupId"
+    ],
+    "getPlayerLastLoginSaved": [
+      "getPlayerLastLogin"
+    ],
+    "getPlayerLookDir": [
+      "getCreatureLookDirection"
+    ],
+    "getPlayerLookDirection": [
+      "getCreatureLookDirection"
+    ],
+    "getPlayerLookPos": [
+      "getCreatureLookDirection",
+      "getPosByDir",
+      "getThingPos"
+    ],
+    "getPlayerMana": [
+      "getCreatureMana"
+    ],
+    "getPlayerMasterPos": [
+      "getPlayerTown",
+      "getTownTemplePosition"
+    ],
+    "getPlayerMaxMana": [
+      "getCreatureMaxMana"
+    ],
+    "getPlayerName": [
+      "getCreatureName"
+    ],
+    "getPlayerNoMove": [
+      "getCreatureNoMove"
+    ],
+    "getPlayerPosition": [
+      "getThingPosition"
+    ],
+    "getPlayerSkill": [
+      "getPlayerSkillLevel"
+    ],
+    "getPlayerSkullType": [
+      "getCreatureSkullType"
+    ],
+    "getPlayerStorageValue": [
+      "getCreatureStorage"
+    ],
+    "getPlayerVocationName": [
+      "getPlayerVocation",
+      "getVocationInfo"
+    ],
+    "getPlayersByAccountNumber": [
+      "getPlayersByAccountId"
+    ],
+    "getPlayersByIP": [
+      "getPlayersByIp"
+    ],
+    "getPlayersByIPNumber": [
+      "getPlayersByIp"
+    ],
+    "getPosByDir": [
+      "EAST",
+      "NORTH",
+      "NORTHEAST",
+      "NORTHWEST",
+      "SOUTH",
+      "SOUTHEAST",
+      "SOUTHWEST",
+      "WEST"
+    ],
+    "getPositionByDirection": [
+      "EAST",
+      "NORTH",
+      "NORTHEAST",
+      "NORTHWEST",
+      "SOUTH",
+      "SOUTHEAST",
+      "SOUTHWEST",
+      "WEST"
+    ],
+    "getPromotedVocation": [
+      "getVocationInfo"
+    ],
+    "getThingPos": [
+      "getThingPosition"
+    ],
+    "getThingfromPos": [
+      "getThingFromPos"
+    ],
+    "getTibiaTime": [
+      "getWorldTime"
+    ],
+    "getTileHouseInfo": [
+      "getHouseFromPos"
+    ],
+    "getTilePzInfo": [
+      "getTileInfo"
+    ],
+    "getTileZoneInfo": [
+      "getTileInfo"
+    ],
+    "getWaypointsList": [
+      "getWaypointList"
+    ],
+    "hasClient": [
+      "hasPlayerClient"
+    ],
+    "hasCondition": [
+      "getCreatureCondition"
+    ],
+    "hasProperty": [
+      "hasItemProperty"
+    ],
+    "isCorpse": [
+      "getItemInfo",
+      "getThing"
+    ],
+    "isDruid": [
+      "getPlayerVocation",
+      "isInArray"
+    ],
+    "isInArea": [],
+    "isInArray": [
+      "ipairs",
+      "type"
+    ],
+    "isInParty": [
+      "getPartyMembers",
+      "type"
+    ],
+    "isInRange": [],
+    "isItemContainer": [
+      "ITEM_GROUP_CONTAINER",
+      "getItemInfo"
+    ],
+    "isItemDoor": [
+      "ITEM_TYPE_DOOR",
+      "getItemInfo"
+    ],
+    "isItemFluidContainer": [
+      "ITEM_GROUP_FLUID",
+      "getItemInfo"
+    ],
+    "isItemMovable": [
+      "getItemInfo"
+    ],
+    "isItemMoveable": [
+      "getItemInfo"
+    ],
+    "isItemRune": [
+      "ITEM_TYPE_RUNE",
+      "getItemInfo"
+    ],
+    "isItemStackable": [
+      "getItemInfo"
+    ],
+    "isKnight": [
+      "getPlayerVocation",
+      "isInArray"
+    ],
+    "isMonster": [
+      "AUTOID_MONSTERS",
+      "AUTOID_NPCS",
+      "isCreature"
+    ],
+    "isMoveable": [
+      "isMovable"
+    ],
+    "isNpc": [
+      "AUTOID_NPCS",
+      "isCreature"
+    ],
+    "isNumber": [
+      "tonumber"
+    ],
+    "isNumeric": [
+      "tonumber"
+    ],
+    "isPaladin": [
+      "getPlayerVocation",
+      "isInArray"
+    ],
+    "isPlayer": [
+      "AUTOID_MONSTERS",
+      "AUTOID_PLAYERS",
+      "isCreature"
+    ],
+    "isPlayerGhost": [
+      "CONDITION_GAMEMASTER",
+      "GAMEMASTER_INVISIBLE",
+      "PLAYERFLAG_CANNOTBESEEN",
+      "getCreatureCondition",
+      "getPlayerFlagValue",
+      "isPlayer"
+    ],
+    "isPremium": [
+      "getBooleanFromString",
+      "getConfigValue",
+      "getPlayerPremiumDays",
+      "isPlayer"
+    ],
+    "isPrivateChannel": [
+      "CHANNEL_PRIVATE"
+    ],
+    "isRookie": [
+      "getPlayerVocation",
+      "isInArray"
+    ],
+    "isSorcerer": [
+      "getPlayerVocation",
+      "isInArray"
+    ],
+    "mayNotMove": [
+      "doCreatureSetNoMove"
+    ],
+    "pay": [
+      "doPlayerRemoveMoney"
+    ],
+    "playerExists": [
+      "getPlayerGUIDByName"
+    ],
+    "playerLearnInstantSpell": [
+      "doPlayerLearnInstantSpell"
+    ],
+    "print": [
+      "std.cout"
+    ],
+    "queryTileAddThing": [
+      "doTileQueryAdd"
+    ],
+    "runThread": [
+      "addEvent",
+      "continueThread",
+      "coroutine",
+      "coroutine.resume",
+      "coroutine.status"
+    ],
+    "saveData": [
+      "saveServer"
+    ],
+    "savePlayers": [
+      "saveServer"
+    ],
+    "saveServer": [
+      "doSaveServer"
+    ],
+    "setAttackFormula": [
+      "setCombatFormula"
+    ],
+    "setGlobalStorageValue": [
+      "doSetStorage"
+    ],
+    "setHealingFormula": [
+      "setCombatFormula"
+    ],
+    "setPlayerBalance": [
+      "doPlayerSetBalance"
+    ],
+    "setPlayerGroupId": [
+      "doPlayerSetGroupId"
+    ],
+    "setPlayerPartner": [
+      "doPlayerSetPartner"
+    ],
+    "setPlayerPromotionLevel": [
+      "doPlayerSetPromotionLevel"
+    ],
+    "setPlayerStamina": [
+      "doPlayerSetStamina"
+    ],
+    "setPlayerStorageValue": [
+      "doCreatureSetStorage"
+    ],
+    "shutdown": [
+      "GAMESTATE_SHUTDOWN",
+      "doSetGameState"
+    ],
+    "string.expand": [
+      "_G",
+      "string",
+      "string.gsub"
+    ],
+    "string.explode": [
+      "isInArray",
+      "string",
+      "string.find",
+      "table",
+      "table.insert",
+      "tostring",
+      "type"
+    ],
+    "string.split": [
+      "table",
+      "table.insert"
+    ],
+    "string.timediff": [
+      "ipairs",
+      "math",
+      "math.floor",
+      "table",
+      "table.insert",
+      "table.maxn"
+    ],
+    "string.trim": [],
+    "table.append": [
+      "table.insert"
+    ],
+    "table.contains": [
+      "pairs"
+    ],
+    "table.count": [
+      "pairs"
+    ],
+    "table.countElements": [
+      "pairs"
+    ],
+    "table.empty": [
+      "next"
+    ],
+    "table.find": [
+      "pairs"
+    ],
+    "table.getCombinations": [
+      "i"
+    ],
+    "table.getPos": [
+      "pairs"
+    ],
+    "table.isStrIn": [
+      "pairs"
+    ],
+    "table.serialize": [
+      "error",
+      "getmetatable",
+      "pairs",
+      "string",
+      "string.format",
+      "table",
+      "table.append",
+      "table.find",
+      "table.serialize",
+      "tostring",
+      "type"
+    ],
+    "table.unserialize": [
+      "loadstring"
+    ],
+    "wait": [
+      "coroutine.yield"
+    ]
+  }
+}

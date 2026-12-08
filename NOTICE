@@ -1,0 +1,43 @@
+OTZ
+Licensed under the GNU General Public License, version 3 or any later version
+(SPDX: GPL-3.0-or-later). See LICENSE.
+
+Based on The Forgotten Server 0.4 revision 3777 by the OpenTibia and
+The Forgotten Server contributors. Thanks to Fir3element and contributors
+for maintaining the reference source used for this port. The starter datapack
+includes server data from that revision and an original map. See data/README.md.
+Reference: https://github.com/Fir3element/3777/tree/29eb7a67e6994950687967f5afb69c39b04dd622
+
+OTZ is an independent community project. It is unaffiliated with and
+unendorsed by CipSoft GmbH. Tibia is a registered trademark of CipSoft GmbH.
+This project does not distribute the official client, graphics, or maps.
+
+Third-party modules in go.mod retain their upstream licenses and copyrights.
+
+Module                              Version                              License
+filippo.io/edwards25519              v1.2.0                               BSD-3-Clause
+github.com/dustin/go-humanize       v1.0.1                               MIT
+github.com/go-sql-driver/mysql      v1.10.1                              MPL-2.0
+github.com/google/uuid              v1.6.0                               BSD-3-Clause
+github.com/mattn/go-isatty           v0.0.24                              MIT
+github.com/ncruces/go-strftime       v1.0.0                               MIT
+github.com/remyoudompheng/bigfft     v0.0.0-20230129092748-24d4a6f8daec  BSD-3-Clause
+github.com/yuin/gopher-lua           v1.1.2                               MIT
+golang.org/x/crypto                 v0.58.0                              BSD-3-Clause
+golang.org/x/sys                    v0.49.0                              BSD-3-Clause
+modernc.org/libc                    v1.77.1                              BSD-3-Clause
+modernc.org/mathutil                v1.7.1                               BSD-3-Clause
+modernc.org/memory                  v1.12.1                              BSD-3-Clause
+modernc.org/sqlite                  v1.60.1                              BSD-3-Clause
+
+The Go standard library is BSD-3-Clause. The SQLite C engine translated by
+modernc.org/sqlite is in the public domain. The libc module includes additional
+notices for Go, musl libc, go-netdb, and NixOS/nixpkgs in LICENSE-3RD-PARTY.md.
+
+The Go MySQL Driver source is available under MPL-2.0 at its pinned version.
+MPL-2.0 section 3.3 permits combination with GPL-licensed code in a Larger Work.
+https://github.com/go-sql-driver/mysql/tree/v1.10.1
+
+The patched GopherLua source, MIT license, and patch summary are in
+third_party/gopher-lua. Keep the upstream licenses and notices with distributed
+copies of these components.

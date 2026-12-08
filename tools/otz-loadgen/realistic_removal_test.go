@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/bitebait/otz/internal/enums"
+	"github.com/bitebait/otz/internal/netmsg"
+	"github.com/bitebait/otz/internal/position"
+	"github.com/bitebait/otz/internal/server"
+	"github.com/bitebait/otz/internal/server/servertest"
+	"github.com/bitebait/otz/internal/testclient"
+)
+
+type failWriteConn struct {
+	net.Conn
+	fail   atomic.Bool
+	writes atomic.Int32
+}
+
+func (c *failWriteConn) Write(p []byte) (int, error) {
+	if c.fail.Load() {
+		c.writes.Add(1)
+		return 0, &net.OpError{Op: "write", Net: "tcp", Err: syscall.EPIPE}
+	}
+	return c.Conn.Write(p)
+}
+
+type tapConn struct {
+	net.Conn
+	mu    sync.Mutex
+	armed bool
+	done  chan struct{}
+}
+
+func (c *tapConn) arm() <-chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.done = make(chan struct{})
+	c.armed = true
+	return c.done
+}
+
+func (c *tapConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	c.mu.Lock()
+	if c.armed && err == nil && n > 0 {
+		c.armed = false
+		close(c.done)
+	}
+	c.mu.Unlock()
+	return n, err
+}
+
+type tapListener struct {
+	net.Listener
+	conn atomic.Pointer[tapConn]
+}
+
+func (l *tapListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	wrapped := &tapConn{Conn: c}
+	l.conn.Store(wrapped)
+	return wrapped, nil
+}
+
+type removalSession struct {
+	p       *realPlayer
+	logouts atomic.Int32
+	logout  chan struct{}
+	game    atomic.Pointer[server.Conn]
+	client  atomic.Pointer[failWriteConn]
+	server  *tapListener
+}
+
+func (s *removalSession) push(t *testing.T, write func(*netmsg.OutputMessage)) {
+	t.Helper()
+	c := s.game.Load()
+	tap := s.server.conn.Load()
+	if c == nil || tap == nil {
+		t.Fatal("game connection is not up")
+	}
+	done := tap.arm()
+	o := netmsg.GetOutputMessage()
+	write(o)
+	if !c.Send(o) {
+		t.Fatal("frame was not queued")
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("frame was not written")
+	}
+}
+
+func (s *removalSession) queueBeforeRemoval(t *testing.T, n int) {
+	t.Helper()
+	for range n {
+		s.push(t, func(o *netmsg.OutputMessage) {
+			o.PutU8(0xB4)
+			o.PutU8(byte(enums.MSG_STATUS_CONSOLE_BLUE))
+			o.PutString("queued")
+		})
+	}
+	s.push(t, func(o *netmsg.OutputMessage) { o.PutU8(0x28) })
+}
+
+func (s *removalSession) grant(n int) {
+	for range n {
+		s.p.r.pacer.grants <- struct{}{}
+	}
+}
+
+func startRemovalSession(t *testing.T) *removalSession {
+	t.Helper()
+	netw := servertest.New()
+	listen := func() net.Listener {
+		t.Helper()
+		ln, err := netw.Listen(netip.MustParseAddr("127.0.0.1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ln.Close() })
+		return ln
+	}
+	loginLn := listen()
+	gameBase := listen()
+	gameLn := &tapListener{Listener: gameBase}
+	s := &removalSession{server: gameLn, logout: make(chan struct{}, 1)}
+	lp := loginLn.Addr().(*net.TCPAddr).Port
+	gp := gameLn.Addr().(*net.TCPAddr).Port
+	gameAddr := gameLn.Addr().String()
+	a := account{name: "removal-account", password: "removal-password", character: "Removal Hunter"}
+	m := server.NewManager(server.Options{Listen: func(addr netip.AddrPort) (net.Listener, error) {
+		if int(addr.Port()) == lp {
+			return loginLn, nil
+		}
+		return gameLn, nil
+	}})
+	t.Cleanup(func() { m.Stop(); m.Wait() })
+	err := m.Add(server.Service{ID: 0x01, Checksum: true, New: func(*server.Conn) server.Protocol {
+		return &wireFixture{first: func(c *server.Conn, msg *netmsg.NetworkMessage) {
+			if !fixtureKey(c, msg, 16) || msg.GetString() != a.name || msg.GetString() != a.password {
+				c.Abort()
+				return
+			}
+			put(c, func(o *netmsg.OutputMessage) {
+				o.PutU8(0x14)
+				o.PutString("1\nfixture")
+				o.PutU8(0x64)
+				o.PutU8(1)
+				o.PutString(a.character)
+				o.PutString("fixture")
+				o.PutU32(0x0100007F)
+				o.PutU16(uint16(gp))
+				o.PutU16(0)
+			})
+			c.Close()
+		}}
+	}}, uint16(lp), []netip.Addr{netip.MustParseAddr("127.0.0.1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = m.Add(server.Service{ID: 0x0A, Checksum: true, SingleSocket: true, New: func(*server.Conn) server.Protocol {
+		return &wireFixture{
+			connect: func(c *server.Conn) {
+				c.EnableChecksum()
+				put(c, func(o *netmsg.OutputMessage) { o.PutU8(0x1F); o.PutU32(0); o.PutU8(0) })
+			},
+			first: func(c *server.Conn, msg *netmsg.NetworkMessage) {
+				if !fixtureKey(c, msg, 4) || msg.GetU8() != 0 || msg.GetString() != a.name ||
+					msg.GetString() != a.character || msg.GetString() != a.password {
+					c.Abort()
+					return
+				}
+				s.game.Store(c)
+				put(c, func(o *netmsg.OutputMessage) { fixtureMap(o, position.New(100, 100, 7)) })
+			},
+			packet: func(c *server.Conn, msg *netmsg.NetworkMessage) {
+				if msg.GetU8() == 0x14 {
+					s.logouts.Add(1)
+					select {
+					case s.logout <- struct{}{}:
+					default:
+					}
+				}
+			},
+		}
+	}}, uint16(gp), []netip.Addr{netip.MustParseAddr("127.0.0.1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := realisticFixturePlayer(t, loginLn.Addr().String(), a, realisticCatalog(t))
+	p.profile = hunter
+	p.r.pacer.ctx = testclient.WithConnDial(t.Context(), func(addr string, src net.IP) (net.Conn, error) {
+		c, err := netw.Dial(addr, src)
+		if err != nil || addr != gameAddr {
+			return c, err
+		}
+		w := &failWriteConn{Conn: c}
+		s.client.Store(w)
+		return w, nil
+	})
+	p.r.pacer.grants = make(chan struct{}, 8)
+	s.p = p
+	s.grant(2)
+	p.login()
+	if p.game == nil {
+		t.Fatalf("login failed: %v", p.r.result.Failures)
+	}
+	t.Cleanup(func() {
+		if p.game != nil {
+			_ = p.game.Close()
+		}
+	})
+	return s
+}
+
+func TestLogoutRetryReadsRemovalBeforeWrite(t *testing.T) {
+	s := startRemovalSession(t)
+	p := s.p
+	p.game.V.Containers[bagWindow] = &testclient.Container{Items: []testclient.Item{{ClientID: 300, Count: 2}}}
+	p.checkHunter("idle", "", nil)
+	if err := p.game.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	p.hunterLogoutAt = time.Now().Add(-time.Second)
+	select {
+	case <-s.logout:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first logout was not received")
+	}
+	if s.logouts.Load() != 1 {
+		t.Fatalf("logouts=%d", s.logouts.Load())
+	}
+	s.push(t, func(o *netmsg.OutputMessage) { o.PutU8(0x28) })
+	p.disconnect("logout")
+	if s.logouts.Load() != 1 || p.game != nil || !p.dead || p.r.result.Actions["death"].Confirmed != 1 || p.r.result.Losses != 0 {
+		t.Fatalf("retry wrote or skipped death: logouts=%d dead=%v losses=%d actions=%v failures=%v",
+			s.logouts.Load(), p.dead, p.r.result.Losses, p.r.result.Actions["death"], p.r.result.Failures)
+	}
+	s.grant(2)
+	p.login()
+	if p.game == nil || p.dead || p.r.result.Actions["return"].Confirmed != 1 {
+		t.Fatalf("relogin: game=%v dead=%v return=%v failures=%v",
+			p.game != nil, p.dead, p.r.result.Actions["return"], p.r.result.Failures)
+	}
+	p.hunterBaseline()
+	p.checkHunter("idle", "unexpected carried stock change", nil)
+	report := p.r.finishReport(context.Background(), false)
+	l := report.Conservation
+	if report.Losses != 0 || report.Failures["unexpected_disconnect"] != 0 || l.HunterMismatch != 0 ||
+		len(l.Mismatches) != 0 || l.MismatchesOmitted != 0 || l.DeathGold != 2 ||
+		report.Actions["death"].Confirmed != 1 || report.Actions["return"].Confirmed != 1 {
+		t.Fatalf("relogin ledger: losses=%d mismatches=%d gold=%d actions=%v failures=%v",
+			report.Losses, len(l.Mismatches), l.DeathGold, report.Actions, report.Failures)
+	}
+}
+
+func TestRemovalBehindLongBacklogIsDeath(t *testing.T) {
+	// The removal is past the first buffered frames, on both read paths.
+	const framesBeforeRemoval = 33
+	t.Run("logout retry", func(t *testing.T) {
+		s := startRemovalSession(t)
+		p := s.p
+		if err := p.game.Logout(); err != nil {
+			t.Fatal(err)
+		}
+		p.hunterLogoutAt = time.Now().Add(-time.Second)
+		select {
+		case <-s.logout:
+		case <-time.After(2 * time.Second):
+			t.Fatal("first logout was not received")
+		}
+		s.queueBeforeRemoval(t, framesBeforeRemoval)
+		p.disconnect("logout")
+		if s.logouts.Load() != 1 || !p.dead || p.r.result.Losses != 0 ||
+			p.r.result.Actions["death"].Confirmed != 1 || p.r.result.Failures["unexpected_disconnect"] != 0 {
+			t.Fatalf("retry wrote or skipped death: logouts=%d dead=%v losses=%d actions=%v failures=%v",
+				s.logouts.Load(), p.dead, p.r.result.Losses, p.r.result.Actions["death"], p.r.result.Failures)
+		}
+	})
+	t.Run("write error", func(t *testing.T) {
+		s := startRemovalSession(t)
+		p := s.p
+		client := s.client.Load()
+		if client == nil {
+			t.Fatal("client socket is not up")
+		}
+		client.fail.Store(true)
+		s.push(t, func(o *netmsg.OutputMessage) { o.PutU8(0x1E) })
+		s.queueBeforeRemoval(t, framesBeforeRemoval)
+		p.poll(time.Second, "idle")
+		op, _, ok := p.game.LastInput()
+		if !ok || op != 0x28 || !p.dead || client.writes.Load() != 1 || p.r.result.Losses != 0 ||
+			p.r.result.Failures["unexpected_disconnect"] != 0 || p.r.result.Actions["death"].Confirmed != 1 {
+			t.Fatalf("pong: op=%#x dead=%v writes=%d losses=%d death=%v failures=%v",
+				op, p.dead, client.writes.Load(), p.r.result.Losses, p.r.result.Actions["death"], p.r.result.Failures)
+		}
+	})
+}
+
+func TestCloseWithoutRemovalIsUnexpectedDisconnect(t *testing.T) {
+	s := startRemovalSession(t)
+	p := s.p
+	op, at, ok := p.game.LastInput()
+	port := p.game.LocalPort()
+	if !ok || op == 0 || at.IsZero() || port == 0 {
+		t.Fatalf("session trace op=%#x at=%v port=%d", op, at, port)
+	}
+	serverConn := s.server.conn.Load()
+	if serverConn == nil {
+		t.Fatal("server socket is not up")
+	}
+	if err := serverConn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p.poll(time.Second, "idle")
+	report := p.r.finishReport(context.Background(), false)
+	if report.Losses != 1 || report.Failures["unexpected_disconnect"] != 1 || report.Actions["death"].Confirmed != 0 ||
+		len(report.FailureDetails) != 1 {
+		t.Fatalf("close: losses=%d actions=%v failures=%v details=%d",
+			report.Losses, report.Actions["death"], report.Failures, len(report.FailureDetails))
+	}
+	d := report.FailureDetails[0]
+	if d.Category != "unexpected_disconnect" || d.ErrorClass != "EOF" || d.Operation != "idle" ||
+		d.LastOpcode != int(op) || d.LocalPort != port || d.AtSeconds <= 0 || d.LastOpcodeAt <= 0 {
+		t.Fatalf("failure detail: %+v", d)
+	}
+}
+
+func TestPongFailureWithRemovalIsDeath(t *testing.T) {
+	s := startRemovalSession(t)
+	p := s.p
+	client := s.client.Load()
+	if client == nil {
+		t.Fatal("client socket is not up")
+	}
+	client.fail.Store(true)
+	s.push(t, func(o *netmsg.OutputMessage) {
+		o.PutU8(0x1E)
+		o.PutU8(0x28)
+	})
+	p.poll(time.Second, "idle")
+	op, _, ok := p.game.LastInput()
+	report := p.r.finishReport(context.Background(), false)
+	if !ok || op != 0x28 || !p.dead || client.writes.Load() == 0 || report.Losses != 0 ||
+		report.Failures["unexpected_disconnect"] != 0 || report.Actions["death"].Confirmed != 1 ||
+		len(report.FailureDetails) != 0 || len(report.Conservation.Mismatches) != 0 {
+		t.Fatalf("pong: op=%#x dead=%v writes=%d losses=%d death=%v failures=%v",
+			op, p.dead, client.writes.Load(), report.Losses, report.Actions["death"], report.Failures)
+	}
+}

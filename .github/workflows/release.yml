@@ -1,0 +1,184 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release version (vX.Y.Z, vX.Y.Z-beta.N, or vX.Y.Z-rc.N). Dispatch from main.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_type == 'tag' && github.ref_name || inputs.tag || 'manual' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - name: Select the release tag
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo 'Dispatch releases from the main branch.' >&2
+            exit 1
+          fi
+
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag=$GITHUB_REF_NAME
+            if [[ -n "$REQUESTED_TAG" && "$REQUESTED_TAG" != "$tag" ]]; then
+              echo 'The requested version must match the selected tag.' >&2
+              exit 1
+            fi
+          else
+            tag=$REQUESTED_TAG
+          fi
+
+          if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(beta|rc)\.[1-9][0-9]*)?$ ]]; then
+            echo 'Use vX.Y.Z, vX.Y.Z-beta.N, or vX.Y.Z-rc.N.' >&2
+            exit 1
+          fi
+          printf 'RELEASE_TAG=%s\n' "$tag" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Extract release notes from the changelog
+        run: |
+          if ! awk -v heading="## $RELEASE_TAG" '
+            { sub(/\r$/, "") }
+            /^## / {
+              if (found) exit
+              found = ($0 == heading ||
+                       (index($0, heading " — ") == 1 &&
+                        substr($0, length(heading " — ") + 1) ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/))
+              next
+            }
+            found { print }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md > "$RUNNER_TEMP/otz-release-notes.md"; then
+            echo "CHANGELOG.md must include a section for $RELEASE_TAG." >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Test before packaging
+        run: go test -timeout=8m ./...
+
+      - name: Build and package all five targets
+        run: |
+          release_dir="$RUNNER_TEMP/otz-release"
+          assets_dir="$release_dir/assets"
+          mkdir -p "$assets_dir"
+
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os=${target%/*}
+            arch=${target#*/}
+            platform=$os
+            binary=otz
+            case "$os" in
+              darwin) platform=macos ;;
+              windows) binary=otz.exe ;;
+            esac
+            name="otz-$RELEASE_TAG-$platform-$arch"
+            mkdir "$release_dir/$name"
+            git archive HEAD config.lua.dist data mods schemas LICENSE NOTICE \
+              README.md README.es.md README.pt-BR.md AGENTS.md CLAUDE.md docs \
+              go.mod CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md CHANGELOG.md \
+              third_party/gopher-lua/LICENSE third_party/gopher-lua/PATCHES.md \
+              scripts/compat/motivos.tsv |
+              tar -x -C "$release_dir/$name"
+            GOOS=$os GOARCH=$arch go build -trimpath \
+              -ldflags="-s -w -X github.com/bitebait/otz/internal/enums.SoftwareVersion=${RELEASE_TAG#v}" \
+              -o "$release_dir/$name/$binary" ./cmd/otz
+
+            if [[ "$os" == windows ]]; then
+              (cd "$release_dir" && zip -qr "$assets_dir/$name.zip" "$name")
+            else
+              tar -czf "$assets_dir/$name.tar.gz" -C "$release_dir" "$name"
+            fi
+          done
+
+          cd "$assets_dir"
+          sha256sum otz-*.tar.gz otz-*.zip > SHA256SUMS.txt
+
+      - name: Check the packaged datapack on Linux
+        run: |
+          release_dir="$RUNNER_TEMP/otz-release"
+          cd "$release_dir/otz-$RELEASE_TAG-linux-amd64"
+          export OTZ_PREFLIGHT_DB="$release_dir/preflight.sqlite"
+          ./otz --init-sqlite "$OTZ_PREFLIGHT_DB" >/dev/null
+          cat >"$release_dir/preflight.lua" <<'LUA'
+          dofile("config.lua.dist")
+          sqlType = "sqlite"
+          sqlFile = assert(os.getenv("OTZ_PREFLIGHT_DB"))
+          LUA
+          ./otz --check --config "$release_dir/preflight.lua"
+
+      - name: Verify packaged assets
+        run: |
+          cd "$RUNNER_TEMP/otz-release/assets"
+          sha256sum --check SHA256SUMS.txt
+
+      - uses: actions/attest-build-provenance@v3
+        if: github.event.repository.private == false && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+        with:
+          subject-path: ${{ runner.temp }}/otz-release/assets/*
+
+      - name: Publish GitHub Release
+        if: github.event.repository.private == false && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+        timeout-minutes: 10
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          ref="refs/tags/$RELEASE_TAG"
+          assets=("$RUNNER_TEMP"/otz-release/assets/*)
+
+          if git show-ref --verify --quiet "$ref"; then
+            previous=$(git rev-parse "$ref^{commit}")
+            if [[ "$previous" != "$commit" ]]; then
+              echo "$RELEASE_TAG already points to another commit." >&2
+              exit 1
+            fi
+          else
+            echo "The tag must exist; push the annotated tag first." >&2
+            exit 1
+          fi
+
+          visibility=(--latest=false)
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            visibility=(--prerelease --latest=false)
+          else
+            latest_stable=$(git ls-remote --tags --refs origin 'v*' |
+              sed -nE 's@^[[:xdigit:]]+[[:space:]]+refs/tags/(v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$@\1@p' |
+              sort -V | tail -n 1)
+            if [[ "$RELEASE_TAG" == "$latest_stable" ]]; then
+              visibility=(--latest)
+            fi
+          fi
+          gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag "${visibility[@]}" \
+            --notes-file "$RUNNER_TEMP/otz-release-notes.md"

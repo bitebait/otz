@@ -1,0 +1,99 @@
+# Install OTZ
+
+**English** · [Español](../es/INSTALL.md) · [Português](../pt-BR/INSTALL.md)
+
+Use your own 8.60 client for the first login.
+
+## Get the server
+
+Download the archive for your system from [GitHub Releases](https://github.com/bitebait/otz/releases/latest) and extract it to a folder you can write to. It contains the executable, `config.lua.dist`, the starter datapack, the mods folder, and the database schemas.
+
+| System | Archive suffix |
+|---|---|
+| Windows x86-64 | `windows-amd64.zip` |
+| Linux x86-64 or ARM64 | `linux-amd64.tar.gz` or `linux-arm64.tar.gz` |
+| macOS Intel or Apple silicon | `macos-amd64.tar.gz` or `macos-arm64.tar.gz` |
+
+### Verify a download
+
+Compare the archive's SHA-256 hash with its entry in `SHA256SUMS.txt`. Use `sha256sum -c SHA256SUMS.txt --ignore-missing` on Linux, `shasum -a 256 <archive>` on macOS, or `Get-FileHash -LiteralPath '<archive>' -Algorithm SHA256` in PowerShell. If the hash differs, download the archive again.
+
+Windows SmartScreen may flag the executable because it is unsigned. Keep SmartScreen on. If the release includes a build attestation, verify it with the [GitHub CLI](https://cli.github.com/): `gh attestation verify '<archive>' --repo bitebait/otz`.
+
+### Build from source
+
+Install Git and the Go version specified in [go.mod](../../go.mod), then clone the repository.
+
+```sh
+git clone https://github.com/bitebait/otz.git
+cd otz
+```
+
+| System | From the source root | Output |
+|---|---|---|
+| Linux or macOS | `./build.sh` or `make build` with Make installed | `./otz` |
+| Windows | `.\build.bat` | `.\otz.exe` |
+
+Both scripts show build progress and compile with CGO disabled. Double-clicking `build.bat` keeps the window open until you press a key.
+
+Windows builds include the OTZ icon, even with a direct `go build ./cmd/otz` from the source root. The Linux and macOS packages include the logo at `docs/assets/otz-mark.svg`.
+
+## Start with SQLite
+
+From the extracted folder or source root, run `./otz` as a regular user on Linux or macOS. On Windows, run `.\otz.exe` in PowerShell or double-click `otz.exe`. If startup fails in a window opened by double-clicking, OTZ waits for Enter so you can read the error.
+
+When you start without `--config`, OTZ copies `config.lua.dist` to `config.lua` if missing. The template uses the included datapack and local SQLite (`127.0.0.1`), and initializes a missing `theforgottenserver.s3db` from `schemas/sqlite.sql` without overwriting existing files. Keep the login and game ports private and follow the [quick start](../../README.md#quick-start) to log in with Account Manager (account `1`, password `1`).
+
+By default, `--init-sqlite` uses the `sqlFile` path in `config.lua` or falls back to `theforgottenserver.s3db`. To choose a different file, run `./otz --init-sqlite local.s3db` and set `sqlFile` to match before starting. The command refuses to overwrite an existing database.
+
+## Use MySQL or MariaDB
+
+For a fresh server, import `schemas/mysql.sql` into an empty database. If you don't have a `config.lua` yet, copy `config.lua.dist` to `config.lua`. Set `sqlType = "mysql"`, `sqlHost`, `sqlPort`, `sqlDatabase`, `sqlUser`, and `sqlPass` before starting. The schema creates triggers, so ask the database administrator to import it if binary logging requires elevated privileges. Run the server with a dedicated database user. Use the [migration guide](MIGRATION.md) for an existing database.
+
+## Use with an external account website (AAC)
+
+OTZ ships only the server engine and works with **external account websites** (tested with **MyAAC**, **Gesior2012**, and **Znote AAC**) sharing the same MySQL 8 or MariaDB 11 database (`schemas/mysql.sql`).
+
+### Example (OTZ + MyAAC on the same host)
+
+1. Import `schemas/mysql.sql` into an empty database and create a dedicated database user for OTZ (plus a separate user for the website if you want isolated privileges).
+2. In OTZ's `config.lua`, configure MySQL/MariaDB, turn off the in-game Account Manager, and align password hashing and status polling:
+
+```lua
+accountManager = false
+sqlType = "mysql"
+sqlHost = "127.0.0.1"
+sqlPort = 3306
+sqlUser = "otz"
+sqlPass = "<your_db_password>"
+sqlDatabase = "forgottenserver"
+encryptionType = "bcrypt"       -- match your AAC's password hash (for example, bcrypt or sha1)
+statusTimeout = 5 * 60 * 1000   -- 5 min; keep AAC status polling >= this value (or lower both)
+```
+
+3. In MyAAC's installer (or `config.local.php`), point `server_path` to your OTZ folder. By default, MyAAC reads `sql*`, `encryptionType`, and `data/` directly from `config.lua`, just like TFS 0.4:
+
+```php
+<?php
+$config['server_path'] = '/srv/otz/';
+$config['client'] = '860';
+$config['character_towns'] = [1]; // match the town_id values on your map
+```
+
+To use a **separate database user** for the website (or another host/hash), add `$config['database_overwrite'] = true;` along with `database_host`, `database_port`, `database_user`, `database_password`, `database_name`, and `database_encryption` (without `database_overwrite`, MyAAC ignores those fields and reads `config.lua`).
+
+MyAAC's **Create Character** copies a template from the `players` table for the chosen vocation (`Sorcerer Sample`, `Druid Sample`, `Paladin Sample`, and `Knight Sample` by default, with `Rook Sample` optional for vocation 0). Use the MyAAC installer to create the templates or create them manually if you imported the schema yourself, then set their names in **Admin Panel → Settings → Create Character** (this setting replaces the legacy option `$config['character_samples']`).
+
+4. Before opening to players: change or remove the initial `1`/`1` account in the database, run `./otz --check`, keep the site's status polling interval at or above `statusTimeout` (to avoid false offline notices), serve the website over HTTPS, and keep port `3306` closed to the public.
+
+See per-website notes in the [account websites table](MIGRATION.md#account-websites) and Docker Compose setup in the [operations guide](OPERATIONS.md#use-an-external-account-website-aac).
+
+## Check the configuration
+
+At startup, OTZ checks the `config.lua` keys, datapack and mods folders, item files, the map and the SQLite file. For MySQL or MariaDB, it also warns about a low `max_allowed_packet` when house storage is enabled. Startup messages tell you what to fix.
+
+For a read-only migration or CI check, use the optional `./otz --check` (`.\otz.exe --check`). It checks the syntax of Lua libraries in `data/lib/` and scripts registered in XML without running them. It also detects missing SQL tables and text encoding problems without opening ports, creating a configuration or database, or changing the database. Use `./otz --help` to see all options.
+
+If local login fails, verify that the server is online and the client targets port `7171`. If you are testing from another machine, check the advertised `ip` and allow only the required clients through your firewall on the login and game ports (`7171` and `7172` by default).
+
+See how to open the server to players and manage the initial account (account 1, password 1) in the [operations guide](OPERATIONS.md).

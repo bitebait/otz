@@ -1,0 +1,78 @@
+local function eq(actual, expected)
+    assert(actual == expected, "expected " .. tostring(expected) .. ", got " .. tostring(actual))
+end
+
+local function checkError(source, expected)
+    local chunk = assert(loadstring(source, "=m5-paridade"))
+    local observed
+    local ok, result = xpcall(chunk, function(err)
+        observed = err
+        return err
+    end)
+    eq(ok, false)
+    eq(observed, expected)
+    eq(result, observed)
+    local protected, message = pcall(chunk)
+    eq(protected, false)
+    eq(message, expected)
+end
+
+eq(string.format("%d|%.3f|%u|%x|%g", "010", "0x1.4", -1, 255, 12345.6789),
+    "10|1.250|18446744073709551615|ff|12345.7")
+eq(string.format("%#08x|%#.0o|%.0d|%5c|%-5c", 31, 0, 0, 0, 0), "0x00001f|0||    |")
+eq(string.format("%5.1s|%s", "\195\169", "a\0b"), "    \195|a")
+local long = string.rep("x", 99) .. "\0a"
+eq(string.format("%s", long), long)
+local quoted = string.format("[%q]", "a\0\nb")
+eq(assert(loadstring("return " .. quoted:sub(2, -2)))(), "a\0\nb")
+eq(string.format("%.0f|%.0f|%5.1f", 1.5, 2.5, -0.04), "2|2| -0.0")
+local nan = math.abs(0/0)
+eq(string.format("%+08f|%G|%f|%f", math.huge, -math.huge, nan, -nan), "    +inf|-INF|nan|-nan")
+eq(math.huge, 1/0)
+eq("010" + 1, 11)
+eq(" \v0x1.4\f" + 0, 1.25)
+eq(pcall(function() return "1_0" + 0 end), false)
+eq(pcall(function() return "0b10" + 0 end), false)
+
+local changed, replacements = string.gsub("hello world", "%f[%w]%w+", string.upper)
+eq(changed, "HELLO WORLD")
+eq(replacements, 2)
+eq(string.gsub(" a   b ", "%f[%a]", "|"), " |a   |b ")
+eq(string.find("ab", "%f[%a]", 2), nil)
+local start, stop = string.find("ab", "%f[%z]")
+eq(start, 3)
+eq(stop, 2)
+eq(string.match("ab", "a%f[%a]"), nil)
+checkError('return string.find("abc", "%fa")', "m5-paridade:1: missing '[' after '%f' in pattern")
+
+checkError('return string.format("%s", true)', "m5-paridade:1: bad argument #2 to 'format' (string expected, got boolean)")
+checkError('return ("%s"):format(true)', "m5-paridade:1: bad argument #1 to 'format' (string expected, got boolean)")
+checkError('return string.format("%d")', "m5-paridade:1: bad argument #2 to 'format' (no value)")
+checkError('return string.format("%100d", 1)', "m5-paridade:1: invalid format (width or precision too long)")
+checkError('return string.format("%------d", 1)', "m5-paridade:1: invalid format (repeated flags)")
+checkError('return string.format("%y", 1)', "m5-paridade:1: invalid option '%y' to 'format'")
+local nativeOK, nativeError = pcall(string.format, "%y", 1)
+eq(nativeOK, false)
+eq(nativeError, "invalid option '%y' to 'format'")
+
+checkError('local t; t.x = 1', "m5-paridade:1: attempt to index local 't' (a nil value)")
+checkError('do local t; t.x = 1 end', "m5-paridade:1: attempt to index local 't' (a nil value)")
+checkError('local function f(t) return t.x end; return f()', "m5-paridade:1: attempt to index local 't' (a nil value)")
+checkError('local t = {}; return t.x.y', "m5-paridade:1: attempt to index field 'x' (a nil value)")
+checkError('return m5_missing.x', "m5-paridade:1: attempt to index global 'm5_missing' (a nil value)")
+checkError('local t; local function f() return t.x end; return f()', "m5-paridade:1: attempt to index upvalue 't' (a nil value)")
+checkError('local t = {}; return (true or t.x).y', "m5-paridade:1: attempt to index a boolean value")
+checkError('error("=literal:1: unchanged", 0)', "=literal:1: unchanged")
+local marker = {}
+local ok, err = xpcall(function() error(marker, 0) end, function(e) return e end)
+eq(ok, false)
+eq(err, marker)
+
+eq(debug.traceback(nil), nil)
+eq(debug.traceback(marker), marker)
+eq(debug.traceback(123, 100):match("^([^\n]+)"), "123")
+eq(debug.traceback("", 100):match("^\n([^\n]+)"), "stack traceback:")
+local co = coroutine.create(function() coroutine.yield() end)
+assert(coroutine.resume(co))
+eq(debug.traceback(co, marker), marker)
+eq(debug.traceback(co, "thread", 0):match("^thread\n([^\n]+)"), "stack traceback:")

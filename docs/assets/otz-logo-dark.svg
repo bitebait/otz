@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 212 90" width="212" height="90" role="img" aria-label="OTZ — ENGINE · GO">
+  <g transform="translate(20, 14)" fill="#FAFAFA">
+    <path fill-rule="evenodd" d="M23 0 A23 23 0 1 0 23 46 A23 23 0 1 0 23 0 Z M23 9.5 A13.5 13.5 0 1 1 23 36.5 A13.5 13.5 0 1 1 23 9.5 Z"/>
+    <path d="M55 0 H99 V9.5 H82 V46 H72 V9.5 H55 Z"/>
+    <path d="M107 0 H151 V8.8 L121.5 36.5 H151 V46 H107 V37.2 L136.5 9.5 H107 Z"/>
+    <rect x="160" y="34" width="12" height="12" fill="#00ADD8"/>
+  </g>
+  <text x="22" y="77" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="500" letter-spacing="5.8" fill="#A1A1AA">ENGINE <tspan fill="#00ADD8" font-weight="700">·</tspan> GO</text>
+</svg>

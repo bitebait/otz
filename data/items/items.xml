@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<items>
+	<item id="351" name="dirt floor"/>
+	<item id="4526" name="grass"/>
+	<item id="1987" article="a" name="bag">
+		<attribute key="weight" value="800" />
+		<attribute key="containerSize" value="8" />
+		<attribute key="slotType" value="backpack" />
+	</item>
+	<item id="1988" article="a" name="backpack">
+		<attribute key="weight" value="1800" />
+		<attribute key="containerSize" value="20" />
+		<attribute key="slotType" value="backpack" />
+	</item>
+	<item id="2148" article="a" name="gold coin" plural="gold coins">
+		<attribute key="weight" value="10" />
+		<attribute key="worth" value="1" />
+	</item>
+	<item id="2152" article="a" name="platinum coin" plural="platinum coins">
+		<attribute key="weight" value="10" />
+		<attribute key="worth" value="100" />
+	</item>
+	<item id="2160" article="a" name="crystal coin" plural="crystal coins">
+		<attribute key="weight" value="10" />
+		<attribute key="worth" value="10000" />
+	</item>
+</items>

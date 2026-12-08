@@ -1,0 +1,45 @@
+# Changelog
+
+## v0.1.0
+
+Initial public release of **OTZ**, an OpenTibia 8.60 server engine written in pure Go (`CGO_ENABLED=0`) for TFS 0.4 datapacks (using `r3777` as the API and behavior reference). OTZ is under active development: it already runs tested TFS 0.4 datapacks, and integration with external account websites (AAC) has been validated, though real-world setups and custom scripts may still uncover issues — test on a copy before migrating a live server, and community testing, bug reports, and contributions are very welcome.
+
+- Download packages from [GitHub Releases](https://github.com/bitebait/otz/releases/tag/v0.1.0).
+- [Report issues on GitHub](https://github.com/bitebait/otz/issues) with the OTZ version, OS, datapack revision, database engine/version, and steps to reproduce. For security reports, follow [SECURITY.md](SECURITY.md).
+
+### Highlights
+
+- **Pure Go 8.60 engine with tracked TFS 0.4 coverage:** implements the 8.60 protocol, TFS 0.4 Lua API, combat, spells, monsters, NPCs, houses and auctions, guilds and wars, parties, trade, depot, mail, raids, and Cast in one static executable without a C++ build toolchain (`1,499` of `1,500` tracked `r3777` items implemented across `77` incoming and `139` outgoing opcodes, `54` Admin and Manager protocol messages and commands, `399` Lua API functions, `234` engine `config.lua` keys, and `31` SQL tables; only legacy `ProtocolHTTP` is absent). See [Compatibility](docs/en/COMPATIBILITY.md) and the [technical compatibility matrix](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md).
+- **Tested datapacks and external account websites:** validated end-to-end with `r3749`, `r3777`, `r3884`, and `r3973` datapacks on SQLite; `r3777` and `r3884` on MariaDB 11; and `r3884` on MySQL 8 (strict mode), alongside external AAC workflows with MyAAC (+ Gesior Shop System), Gesior2012, and Znote AAC.
+- **Transactional persistence and crash resilience:** commits trades, house sales, bank transfers, offline mail, and guild wars in atomic SQL transactions; rescues movable items from removed fixed house containers on startup (or quarantines corrupted records without deleting rows); runs mutable game state and Lua VMs on an ordered single-writer queue with panic recovery; and saves players, houses, and the world on clean shutdown (`SIGTERM`/`Ctrl+C`).
+- **Security and inherited TFS 0.4 fixes:** closes classic reference defects — Lua code injection, SQL escaping flaws, buffer overflows, malformed packet and map reads, non-atomic economy dupes, reload and divide-by-zero crashes, invisible-target and ghost-mode leaks, and broken `/attr` and `/reload` behavior — keeps Admin and Manager local-only, and adds opt-in `bcrypt` passwords with login upgrades (`bcryptUpgradeOnLogin`), trusted PROXY protocol v1/v2 (`proxyProtocol`, `proxyTrustedCIDRs`), per-IP/packet admission limits (`maxConnectionsPerIP`, `maxPacketsPerSecond`), and Account Manager registration quotas (`accountManagerMaxAccountsPerIP`). See [Inherited TFS 0.4 fixes](docs/en/COMPATIBILITY.md#inherited-tfs-04-fixes).
+- **Runtime efficiency:** OTZ runs on Go 1.27, streamlines movement between tiles, reads map viewports by chunk, and indexes instant spells. It sizes Lua combat and outfit tables to fit and updates network read deadlines less often during packet bursts.
+- **Open test and fuzzing suite:** modular Go packages verifiable from a clean clone with `go test ./...`, `-race` concurrency detection, `-tags=tfsassert`, `78` native Go fuzz targets across protocol parsers, map/item loaders, Lua, and persistence, and `make compat`.
+
+### Setup, diagnostics, and operations
+
+- **First run:** when started without `--config`, OTZ copies `config.lua.dist` to `config.lua` (`127.0.0.1` + SQLite) and initializes `theforgottenserver.s3db` automatically if missing, without overwriting existing files. Custom SQLite files use `--init-sqlite <file>`.
+- **Automatic startup checks and read-only `--check`:** startup validates configuration keys, paths, databases, and MySQL/MariaDB `max_allowed_packet` (when house storage is enabled). `./otz --check` validates Lua syntax across `data/lib/` and registered scripts, SQL tables referenced in Lua, and 8.60 text encoding without opening ports or writing to the database.
+- **Built-in observability and production deployment:** loopback `/healthz`, Prometheus `/metrics` (`metricsListen`), optional `pprof` (`enablePprof`), slow Lua callback (`slowScriptThresholdMs`) and slow game tick (`slowTickThresholdMs`) logging, a ready-to-use production config profile (`deploy/config.production.lua`), engine-only Docker Compose (`otz` + `mariadb`), a hardened `systemd` unit (`deploy/otz.service`), a Grafana dashboard, and an online backup script (`deploy/backup-safe.sh`). See [Operations](docs/en/OPERATIONS.md).
+- **Terminal banner, build progress, and Windows icon:** The startup banner shows the OTZ version, build, and platform. `./build.sh` and `.\build.bat` show build progress, and every Windows build includes the OTZ icon. Double-clicking `build.bat` keeps the result visible, and `otz.exe` pauses on startup error when opened by double-click.
+
+### Configuration and database
+
+- **SQLite, MySQL 8 Strict, and MariaDB 11:** ships ready-to-use schemas (including `accounts.salt`, SHA-1/256/512 `accounts.key`, and `guilds.balance`) with safe startup migrations for imported TFS 0.4 databases.
+- **Defaults and opt-in features:** `config.lua.dist` defaults to SQLite, `enableCast = true`, and `clientEncoding = "latin1"` for official 8.60 clients (omitting `clientEncoding` in an existing `config.lua` keeps `"raw"` to preserve legacy bytes). Selected TFS 0.3.7 and OTX2 options (AutoLoot, `monstersCanWalkInFields`, `monsterWalkFields`, abbreviated damage, absorption cap) stay opt-in in `config.lua`. See [Native and opt-in features](docs/en/MIGRATION.md#native-and-opt-in-features).
+
+### Behavior and compatibility notes
+
+- **Economy and payment integrity:** trades, house sales, bank transfers, offline mail, and guild wars commit atomically; `doPlayerRemoveMoney` checks selected coins before debiting; and NPC `buyitem` and `takemoney` validate and collect payment before delivering items or running subsequent actions (with safe refunds for undelivered items).
+- **House item rescue and quarantine:** on startup, movable items inside removed fixed containers are restored to their house tile or sent to the owner's depot; unresolvable or corrupted house data quarantines the house safely without dropping database rows.
+- **Game login character resolution:** during game login (`0x0A`), OTZ resolves a single active character belonging to the account and configured world before verifying credentials, rejecting deleted or ambiguous matches and pinning the resolved character GUID through admission and load (preserving the dedicated Account Manager path).
+- **Admin commands and Lua:** `/attr` argument order and bounds, `/reload mods` and `/reload all`, automatic `logs/talkactions/` creation, numeric `doSaveServer` masks, optional slot filters in condition helpers, and Cast spectator Lua helpers work as documented.
+- **Identity:** status replies, `/software`, and `--version` identify the server as `OTZ` (`dev` in local builds, release tag version in release builds) with protocol string `8.6`.
+
+### Known issues
+
+- While a logout save is pending, an NPC's think callback can treat the focused player as gone and log errors until the removal callback clears the focus. In NPC libraries, check `isCreature(cid)` before using `cid` and clear the focus if the player is unavailable.
+
+### Distribution
+
+- Automated GitHub Releases packages for Windows (`amd64`), Linux (`amd64`/`arm64`), and macOS (`amd64`/`arm64`) with `SHA256SUMS.txt` and GitHub Build Provenance attestations. On `macos-latest`, CI runs package tests and `build.sh`, with a separate job for `internal/boot`. The packaged binaries still need end-to-end testing on macOS.
