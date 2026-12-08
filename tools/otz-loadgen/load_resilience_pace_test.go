@@ -103,7 +103,7 @@ func TestIdleSessionsWaitForTheNextDialSlot(t *testing.T) {
 		maxConns:     4,
 		seed:         1,
 		timeout:      time.Second,
-		sources:      mustSources(t, 1, 0),
+		sources:      []net.IP{dialIP(t)},
 		dialInterval: 125 * time.Millisecond,
 	}, []account{{"a1", "pw", "c1"}})
 	e.newTimer = func(d time.Duration) (<-chan time.Time, func()) {
@@ -163,7 +163,7 @@ func TestCostlyOpsWaitsForTheNextDialSlot(t *testing.T) {
 		maxConns:     4,
 		seed:         1,
 		timeout:      time.Second,
-		sources:      mustSources(t, 1, 0),
+		sources:      []net.IP{dialIP(t)},
 		dialInterval: 125 * time.Millisecond,
 	}, []account{{"a1", "pw", "c1"}})
 	e.newTimer = func(d time.Duration) (<-chan time.Time, func()) {
@@ -231,12 +231,19 @@ func firstRefusedDial(t *testing.T, stamps []time.Time) int {
 	return -1
 }
 
+// dialIP is the generator's first source when this host can bind it.
+// A host that assigns only 127.0.0.1 cannot bind 127.0.0.2.
+func dialIP(t *testing.T) net.IP {
+	t.Helper()
+	return boundLoopback(mustSources(t, 1, 0)[0])
+}
+
 func dialAdmitted(t *testing.T, dec *dialDecision, ck *stampClock, addr string, at time.Time) bool {
 	t.Helper()
 	ck.set(at)
 	ch := dec.arm()
 	dialer := net.Dialer{
-		LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)},
+		LocalAddr: &net.TCPAddr{IP: dialIP(t)},
 		Timeout:   2 * time.Second,
 	}
 	conn, err := dialer.Dial("tcp4", addr)

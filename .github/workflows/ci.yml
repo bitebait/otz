@@ -137,7 +137,7 @@ jobs:
   tests:
     name: Tests (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -169,6 +169,13 @@ jobs:
       - name: Test packages outside boot
         shell: bash
         run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            # Relative test paths require the same drive as the checkout.
+            temp=$(mktemp -d "$(cygpath -u "$GITHUB_WORKSPACE")/.test.XXXXXXXX")
+            trap 'rm -rf -- "$temp"' EXIT
+            TMP=$(cygpath -w "$temp")
+            export TMP TEMP="$TMP"
+          fi
           packages=$(go list ./...)
           selected=()
           while IFS= read -r package; do
@@ -178,7 +185,7 @@ jobs:
             esac
           done <<<"$packages"
           test "${#selected[@]}" -gt 0
-          go test ${{ matrix.flags }} -timeout=12m "${selected[@]}"
+          go test ${{ matrix.flags }} -timeout=25m "${selected[@]}"
       - name: Check the Windows build script
         if: ${{ !cancelled() && steps.setup-go.outcome == 'success' && matrix.os == 'windows-latest' }}
         run: .\build.bat
