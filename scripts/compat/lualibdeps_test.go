@@ -15,6 +15,31 @@ import (
 
 var updateLuaLibDeps = flag.Bool("update-lua-lib-deps", false, "regenera a prova de leituras globais de data/lib")
 
+func TestLuaLibraryDigestIgnoresLineEndingStyle(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "data", "lib")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "probe.lua")
+	digest := func(source string) string {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(source), 0644); err != nil {
+			t.Fatal(err)
+		}
+		hash, err := luaLibDigest(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+	lf := digest("function probe()\n  return true\nend\n")
+	crlf := digest("function probe()\r\n  return true\r\nend\r\n")
+	if crlf != lf {
+		t.Fatalf("CRLF digest = %s, want LF digest %s", crlf, lf)
+	}
+}
+
 func TestLuaLibraryEvidence(t *testing.T) {
 	needSrc(t)
 	root := srcRoot()

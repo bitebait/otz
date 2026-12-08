@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
@@ -30,6 +31,7 @@ func luaLibDigest(root string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		src = bytes.ReplaceAll(src, []byte("\r\n"), []byte("\n"))
 		fmt.Fprintf(digest, "%s\x00%x\n", file, sha256.Sum256(src))
 	}
 	return fmt.Sprintf("%x", digest.Sum(nil)), nil
