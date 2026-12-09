@@ -205,9 +205,20 @@ func Main(args []string, stdin io.Reader, stdout io.Writer) (exitCode int) {
 	case cliExit:
 		return 0
 	case cliInvalid:
-		_, _ = fmt.Fprintln(stdout, "ERROR --check and --init-sqlite must be run separately.")
+		if cli.fixCase {
+			_, _ = fmt.Fprintln(stdout, "ERROR --fix-case requires --check and cannot be used with --init-sqlite.")
+		} else {
+			_, _ = fmt.Fprintln(stdout, "ERROR --check and --init-sqlite must be run separately.")
+		}
 		return 1
 	case cliCheck, cliInitSQLite:
+		if cli.fixCase {
+			if !caseFixTerminal(stdin, rawStdout) {
+				_, _ = fmt.Fprintln(stdout, "ERROR --check --fix-case requires an interactive Linux terminal.")
+				return 1
+			}
+			return preflightFixCase(context.Background(), cli.Overrides, stdin, stdout)
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		if cli.mode == cliCheck {

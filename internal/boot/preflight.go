@@ -43,6 +43,7 @@ type preflightFinding struct {
 
 type preflightReport struct {
 	groups [len(preflightGroups)][]preflightFinding
+	fixes  []caseFix
 }
 
 func (r *preflightReport) add(group int, level, detail string) {
@@ -76,6 +77,11 @@ func (r *preflightReport) write(out io.Writer) int {
 
 // PreflightCheck reports configuration and database readiness without starting the server.
 func PreflightCheck(ctx context.Context, ov config.Overrides, out io.Writer) int {
+	report := inspectPreflight(ctx, ov)
+	return report.write(out)
+}
+
+func inspectPreflight(ctx context.Context, ov config.Overrides) preflightReport {
 	var report preflightReport
 	cfg, err := config.LoadWith(config.DefaultFile, ov)
 	if err != nil {
@@ -83,7 +89,7 @@ func PreflightCheck(ctx context.Context, ov config.Overrides, out io.Writer) int
 		for i := checkPaths; i < len(preflightGroups); i++ {
 			report.add(i, "SKIP", "configuration unavailable")
 		}
-		return report.write(out)
+		return report
 	}
 
 	engine := strings.ToLower(cfg.String(config.SqlType))
@@ -100,7 +106,7 @@ func PreflightCheck(ctx context.Context, ov config.Overrides, out io.Writer) int
 	report.tables(dataDir, catalogSources, catalog)
 	report.encoding(cfg, catalogSources)
 	report.luaSyntax(dataDir, catalogSources)
-	return report.write(out)
+	return report
 }
 
 func (r *preflightReport) configDiagnostics(diagnostics []config.KeyDiagnostic, engine string) {
@@ -209,7 +215,14 @@ func (r *preflightReport) luaSyntax(dataDir string, badRoots map[string]error) {
 		modsDir = ""
 	}
 	for _, err := range script.CheckLuaSyntax(dataDir, modsDir) {
-		r.add(checkLua, "ERROR", err.Error())
+		detail := err.Error()
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			detail += r.suggestCase(dataDir, pathErr.Path, err)
+		} else if path, ok := missingLuaCasePath(err); ok {
+			detail += r.suggestCase(dataDir, path, fs.ErrNotExist)
+		}
+		r.add(checkLua, "ERROR", detail)
 	}
 }
 

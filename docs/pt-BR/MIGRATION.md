@@ -22,6 +22,9 @@ Se você vem do OTX2, separe uma cópia do schema original e do datapack. Confir
 
    O Linux distingue maiúsculas de minúsculas nos caminhos, por isso, ao migrar um datapack do Windows, confira se as referências nos XMLs e scripts têm a mesma grafia dos caminhos no disco, como no TFS 0.4. Antes de subir o servidor, rode `./otz --check` e corrija na cópia os caminhos que o relatório indicar como ausentes.
 
+   Em um terminal interativo no Linux, rode `./otz --check --fix-case` para ver os ajustes de maiúsculas e minúsculas nos nomes dos arquivos. O comando pede confirmação antes de renomear cada arquivo e repete a checagem ao final.
+   O comando ajusta apenas o nome do arquivo. Confira primeiro os nomes das pastas e aponte `dataDirectory` para um caminho sem links simbólicos, inclusive nas pastas acima do datapack.
+
 4. Suba a cópia com `./otz --config config.lua`. O OTZ faz as checagens essenciais automaticamente e, ao subir, pode rodar migrações no banco. Mantenha o banco e as credenciais de teste separados dos de produção. Teste o login e crie um personagem. Depois de salvar, parar e subir de novo, confira se o inventário, o depot, as casas e a guilda foram mantidos. Se você usa um site de contas, teste cadastro, login, troca de senha e os recursos de loja e casas que estiver usando.
 
 O `--check` confere a sintaxe das bibliotecas Lua em `data/lib/` e dos scripts registrados nos XMLs sem executá-los. Se houver um erro de sintaxe, o relatório aponta o arquivo e a linha. O comando consulta o banco em modo somente leitura e mantém as portas do servidor fechadas. Como o comando executa o `config.lua`, use apenas um arquivo de configuração confiável. O código de saída é `0` se não houver erros, mesmo com avisos, e `1` se a checagem encontrar erros ou não conseguir gravar o relatório.
