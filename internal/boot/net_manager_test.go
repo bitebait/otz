@@ -21,8 +21,11 @@ import (
 
 	"github.com/bitebait/otz/internal/config"
 	"github.com/bitebait/otz/internal/dispatch"
+	"github.com/bitebait/otz/internal/script"
 	"github.com/bitebait/otz/internal/server"
 	"github.com/bitebait/otz/internal/testclient"
+	"github.com/bitebait/otz/internal/textlog"
+	"github.com/bitebait/otz/internal/world"
 )
 
 type destinationAddrConn struct {
@@ -40,6 +43,28 @@ func (l externalDestinationListener) Accept() (net.Conn, error) {
 		return nil, err
 	}
 	return destinationAddrConn{Conn: c, local: &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: c.LocalAddr().(*net.TCPAddr).Port}}, nil
+}
+
+func TestManagerPortZeroIsDisabled(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.lua")
+	if err := os.WriteFile(path, []byte("managerPort = 0"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	logger := textlog.New(textlog.Options{Console: &out})
+	manager := server.NewManager(server.Options{Log: logger})
+	s := Server{
+		Config: cfg, Game: &world.Game{}, Scripts: &script.ScriptManager{},
+		Logger: logger, out: newConsole(&out),
+	}
+	s.bindManager(manager, func(server.Service, int32) { t.Error("registered a disabled service") }, func() {})
+	if got := out.String(); got != "> Manager protocol disabled (managerPort = 0).\n" || len(manager.Ports()) != 0 {
+		t.Fatalf("ports = %v, log = %q", manager.Ports(), got)
+	}
 }
 
 func TestManagerOutputReachesExternalDestination860(t *testing.T) {

@@ -308,6 +308,7 @@ A deviation is a deliberate difference from the original C++ to address a bug, c
 | D347 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 0 row(s) + family-wide policy |
 | D348 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
 | D360 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
+| D362 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
 | D6 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 5 row(s) |
 | D7 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 17 row(s) |
 | D9 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
@@ -2138,6 +2139,7 @@ Area: Data · Source: src/configmanager.cpp getGlobal{String,Number,Bool,Double}
 | D347 | deviation (robustness) | family-wide policy | In r3777, startupErrorMessage always calls getch() before exiting on any startup error (src/otserv.cpp:288), blocking non-interactive sessions. Go pauses on a non-zero exit only on Windows when attached to a standalone console (GetConsoleProcessList == 1), and exits immediately on Linux, macOS, or shared consoles. | src/otserv.cpp:288; internal/boot/run.go:196-200; internal/boot/terminal_windows.go:18-21 |
 | D348 | deviation (bug) | `logsDirectory` | In r3777, Logger::eFile calls fopen without creating parent directories (src/textlogger.cpp:60-64), and the reference datapack omits data/logs/talkactions, so logged talkactions (src/talkaction.cpp:280) silently drop writes. Go creates the talkactions subdirectory in Logger.Open, ensures parent directories exist in Logger.EFile, and rejects non-local log paths. | src/textlogger.cpp:60-64; src/talkaction.cpp:280; internal/textlog/logger.go:103,193,209 |
 | D360 | deviation (bug) | `statusTimeout` | The default per-IP status query interval is 5000 milliseconds so lists polling once a minute can report the server online. Explicit settings still apply. | reference/3777/config.lua.dist:103; src/configmanager.cpp:177; src/status.cpp:42; config.lua.dist:113; internal/config/specs.go:101; internal/protostatus/status.go:96-100; TestStatusTimeoutDefaultAndOverride |
+| D362 | deviation (bug) | `managerPort` | r3777 reports an error when managerPort is zero and disables the Manager protocol. OTZ reports the disabled protocol as an informational startup message. | src/server.h:128-132; src/otserv.cpp:704; src/configmanager.cpp:77-78; internal/boot/net.go:241-244; TestManagerPortZeroIsDisabled |
 
 | Key | Type | C++ default | Target (enum) | Read | In config.lua.dist | Enum uses outside configmanager | Area | Status |
 |---|---|---|---|---|---|---|---|---|
