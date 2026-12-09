@@ -20,6 +20,7 @@ type preflightPathFinding struct {
 }
 
 func (r *preflightReport) paths(cfg *config.Config, engine string) (map[string]error, error) {
+	data := cfg.String(config.DataDirectory)
 	var findings []preflightPathFinding
 	add := func(path, level, detail string) {
 		findings = append(findings, preflightPathFinding{filepath.ToSlash(path), level, detail})
@@ -27,11 +28,14 @@ func (r *preflightReport) paths(cfg *config.Config, engine string) (map[string]e
 	checkRead := func(path string, dir bool, description string) error {
 		err := preflightReadPath(path, dir)
 		if err != nil {
-			add(path, "ERROR", "cannot read "+description)
+			detail := "cannot read " + description
+			if !dir {
+				detail += r.suggestCase(data, path, err)
+			}
+			add(path, "ERROR", detail)
 		}
 		return err
 	}
-	data := cfg.String(config.DataDirectory)
 	badRoots := make(map[string]error)
 	dataErr := checkRead(data, true, "data directory")
 	if dataErr != nil {

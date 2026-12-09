@@ -49,10 +49,28 @@ func TestParseArgsHandlesOverridesAndHelp(t *testing.T) {
 	if _, ok := ParseArgs([]string{"--help"}, &out); ok || !strings.HasPrefix(out.String(), "Usage:\n  otz [options]\n") {
 		t.Errorf("--help: ok=%v out=%q", ok, out.String())
 	}
-	const checkHelp = "  --check                  Validate config, paths, and database (read-only) without starting.\n" +
-		"                           Startup already checks essentials; use --check for dry-runs and CI.\n"
+	const checkHelp = "  --check                  Check config, paths, database, and Lua without writing or starting.\n" +
+		"  --check --fix-case       Preview and confirm datapack filename changes (Linux terminal only).\n" +
+		"  --init-sqlite [FILE]      Create a new SQLite database from schemas/sqlite.sql.\n"
 	if strings.ContainsRune(out.String(), '\t') || !strings.Contains(out.String(), checkHelp) {
 		t.Errorf("--help has misaligned --check guidance:\n%s", &out)
+	}
+}
+
+func TestFixCaseRequiresCheckAndTerminal(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--fix-case"}, "requires --check"},
+		{[]string{"--check", "--fix-case", "--init-sqlite"}, "cannot be used with --init-sqlite"},
+		{[]string{"--fix-case", "--check"}, "requires an interactive Linux terminal"},
+		{[]string{"--check", "--fix-case"}, "requires an interactive Linux terminal"},
+	} {
+		var out strings.Builder
+		if code := Main(tc.args, strings.NewReader("yes\n"), &out); code != 1 || !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%v = exit %d, %q, want %q", tc.args, code, out.String(), tc.want)
+		}
 	}
 }
 

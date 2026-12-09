@@ -6,6 +6,8 @@
 - The `items.xml` loader reads TFS 0.4 `r3884` item type attributes `pickupable`, `text`, and `date`. It stores dates as unsigned 32-bit Unix seconds.
 - Startup reports bcrypt when it is selected in `encryptionType`.
 - Setting `managerPort = 0` disables the Manager protocol and produces an informational startup message.
+- On an interactive Linux terminal, `--check --fix-case` previews filename case corrections and asks before each rename.
+- CLI help describes the read-only checks and when to use `--init-sqlite`.
 
 ## v0.1.0 — 2026-12-08
 

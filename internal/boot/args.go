@@ -39,10 +39,10 @@ Network:
 Diagnostics and operation:
   -h, --help               Show this help.
   -v, --version            Show version, build, platform, and compatibility.
-  --check                  Validate config, paths, and database (read-only) without starting.
-                           Startup already checks essentials; use --check for dry-runs and CI.
+  --check                  Check config, paths, database, and Lua without writing or starting.
+  --check --fix-case       Preview and confirm datapack filename changes (Linux terminal only).
   --init-sqlite [FILE]      Create a new SQLite database from schemas/sqlite.sql.
-                           Uses sqlFile from the configuration or theforgottenserver.s3db.
+                           Defaults to sqlFile from config or theforgottenserver.s3db.
                            Bundled Account Manager: account 1, password 1.
   --no-color               Disable ANSI colors (also respects NO_COLOR).
   --runfile=FILE           Write the server process ID to a file while running.
@@ -68,6 +68,7 @@ type cliArgs struct {
 	config.Overrides
 	mode       cliMode
 	sqliteFile string
+	fixCase    bool
 }
 
 // ParseArgs mirrors argumentsHandler; missing values default to empty string.
@@ -91,6 +92,9 @@ func parseArgs(args []string, w io.Writer) cliArgs {
 			return cli
 		case "--check":
 			cli.setMode(cliCheck)
+			continue
+		case "--fix-case":
+			cli.fixCase = true
 			continue
 		case "--config", "--init-sqlite":
 			var value string
@@ -139,6 +143,9 @@ func parseArgs(args []string, w io.Writer) cliArgs {
 		case "--no-script":
 			cli.NoScript = true
 		}
+	}
+	if cli.fixCase && cli.mode != cliCheck {
+		cli.mode = cliInvalid
 	}
 	return cli
 }

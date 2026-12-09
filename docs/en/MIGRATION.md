@@ -22,6 +22,9 @@ For OTX2, bring a copy of the original database schema and the datapack. Review 
 
    Linux file paths are case-sensitive, so when moving a datapack from Windows, match the capitalization in XML and script references to the files on disk, just as with TFS 0.4. Run `./otz --check` before starting and correct any paths it reports as missing in the copy.
 
+   In an interactive Linux terminal, run `./otz --check --fix-case` to preview filename case corrections. The command asks for confirmation before renaming each file and runs the check again afterward.
+   It corrects only the filename. Verify directory names first and point `dataDirectory` to a path with no symbolic links in any component, including above the datapack.
+
 4. Start the copy with `./otz --config config.lua`. OTZ automatically runs its essential checks, then normal startup may apply database migrations. Keep the test database and credentials separate from production. Test login and character creation, then save, stop, and restart to make sure inventory, depot, houses, and guild data persist. If you run an account website, test registration, login, password changes, and any store and house features you use.
 
 `--check` checks the syntax of Lua libraries in `data/lib/` and scripts registered in XML without running them. It reports syntax errors with the file and line number. It reads the database without changing it or opening server ports. It runs `config.lua`, so use a trusted configuration file. The exit code is `0` when there are no errors, even if warnings appear, or `1` if the check finds errors or cannot write the report.
