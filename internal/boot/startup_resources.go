@@ -172,6 +172,10 @@ func (s *Server) writeRunfile() {
 }
 
 func (s *Server) logEncryption() {
+	if s.Config.AuthModern().Bcrypt {
+		s.out.line("> Using bcrypt encryption")
+		return
+	}
 	switch s.Config.Number(config.Encryption) {
 	case config.EncryptionMD5:
 		s.out.line("> Using MD5 encryption")

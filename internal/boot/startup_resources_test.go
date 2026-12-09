@@ -13,6 +13,42 @@ import (
 	"github.com/bitebait/otz/internal/config"
 )
 
+func TestStartupEncryptionLog(t *testing.T) {
+	for _, tc := range []struct {
+		configured, logged string
+		mode               int32
+	}{
+		{"plain", "plaintext", config.EncryptionPlain},
+		{"md5", "MD5", config.EncryptionMD5},
+		{"SHA1", "SHA1", config.EncryptionSHA1},
+		{"sha256", "SHA256", config.EncryptionSHA256},
+		{"sha512", "SHA512", config.EncryptionSHA512},
+		{"bcrypt", "bcrypt", config.EncryptionPlain},
+		{"BcRyPt", "bcrypt", config.EncryptionPlain},
+		{"unknown", "plaintext", config.EncryptionPlain},
+	} {
+		t.Run(tc.configured, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.lua")
+			if err := os.WriteFile(path, []byte("encryptionType = '"+tc.configured+"'"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := config.Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.Number(config.Encryption); got != tc.mode {
+				t.Fatalf("legacy encryption = %d, want %d", got, tc.mode)
+			}
+			var out strings.Builder
+			s := Server{Config: cfg, out: newConsole(&out)}
+			s.logEncryption()
+			if want := "> Using " + tc.logged + " encryption\n"; out.String() != want {
+				t.Errorf("log = %q, want %q", out.String(), want)
+			}
+		})
+	}
+}
+
 func TestLoadConfigInstallsDefaultTemplate(t *testing.T) {
 	const template = "sqlType = 'sqlite'\n"
 	const existing = "sqlType = 'mysql'\n"
