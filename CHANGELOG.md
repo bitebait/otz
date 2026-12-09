@@ -9,6 +9,7 @@
 - On an interactive Linux terminal, `--check --fix-case` previews filename case corrections and asks before each rename.
 - CLI help describes the read-only checks and when to use `--init-sqlite`.
 - The opt-in `/metrics` endpoint exposes `tfs_go_*` series for Go memory use, garbage collection cycles, and pause durations.
+- `make bench` includes the Lua packages and accepts `BENCH_COUNT` to set the number of runs per benchmark (five by default).
 
 ## v0.1.0 — 2026-12-08
 

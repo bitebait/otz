@@ -37,13 +37,25 @@ go test -tags=tfsassert ./internal/config
 
 ## Local benchmarks
 
-Run `make bench` from the repository root, or focus on one package.
+Run these commands from the repository root. The microbenchmarks use local fixtures and do not need a database server. `BENCH_COUNT` defaults to five runs per benchmark.
 
 ```sh
+make bench > before.txt
+make bench > after.txt
+benchstat before.txt after.txt
+
 go test -p 2 -timeout=2m -run='^$' -bench=. -benchmem -count=5 ./internal/dispatch
 ```
 
-Keep the machine, Go version, and runtime settings consistent across runs. Compare the saved outputs with `benchstat`. For measurements that boot the server, use a disposable database and loopback networking. Record the datapack, time to a successful login, peak memory, and save time for the scenario you measured.
+Run the two captures on the revisions you want to compare. Use the same machine, Go version, and runtime settings, and keep other workloads off the machine during each capture.
+
+For a server benchmark, start OTZ with a copy of your datapack and database on loopback. Set `metricsListen = "127.0.0.1:9090"` in the copy of `config.lua`. Create a test account and character for each session. In a local `accounts.csv` file, write the header `account,password,character` and add one row per character. Use the same roster and action seed for each run.
+
+```sh
+go run ./tools/otz-loadgen --realistic --login 127.0.0.1:7171 --data data --accounts accounts.csv --bots 1 --duration 60s --seed 1
+```
+
+While the server is running, have Prometheus scrape `http://127.0.0.1:9090/metrics` every second, or use `curl` to inspect a sample. Compare completed GC cycles, the pause histogram, heap size, and Go-managed memory alongside the login and action timings from the load generator. Record the revision, datapack, database, CPU, Go version, runtime settings, and scenario with each result.
 
 ## Comments, messages, and commits
 
