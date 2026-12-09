@@ -123,6 +123,9 @@ func (c *Creature) MaxHealth() int32 {
 	return c.healthMax
 }
 
+// BaseMaxHealth returns the unmodified hit point limit.
+func (c *Creature) BaseMaxHealth() int32 { return c.healthMax }
+
 // Mana returns the creature's current mana.
 func (c *Creature) Mana() int32 { return c.mana }
 
@@ -133,6 +136,9 @@ func (c *Creature) MaxMana() int32 {
 	}
 	return c.manaMax
 }
+
+// BaseMaxMana returns the unmodified mana limit.
+func (c *Creature) BaseMaxMana() int32 { return c.manaMax }
 
 // CurrentOutfit returns the outfit currently visible on the creature.
 func (c *Creature) CurrentOutfit() enums.Outfit { return c.currentOutfit }

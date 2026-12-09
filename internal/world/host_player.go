@@ -202,12 +202,20 @@ func (p *Player) MagLevel(ignoreBuffs bool) uint32 {
 	return p.MagicLevel()
 }
 
-// Lua skill IDs are uint32.
+// SkillLevel returns the unmodified skill level for a valid skill ID.
 func (p *Player) SkillLevel(id uint32) (uint32, bool) {
 	if id > uint32(enums.SKILL_LAST) {
 		return 0, false
 	}
 	return p.skills[id][SKILL_LEVEL], true
+}
+
+// SkillLevelWithModifiers returns the effective skill level for a valid skill ID.
+func (p *Player) SkillLevelWithModifiers(id uint32) (uint32, bool) {
+	if id > uint32(enums.SKILL_LAST) {
+		return 0, false
+	}
+	return uint32(p.skillLevel(enums.Skills(id))), true
 }
 
 // Lua item IDs narrow to uint16. A signed subtype of -1 matches any subtype.
