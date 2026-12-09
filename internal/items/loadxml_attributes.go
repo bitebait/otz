@@ -91,6 +91,10 @@ func (l *loader) applyXMLAttribute(it *ItemType, itemNode, an *tools.XMLNode, id
 		if v, ok := strv(); ok {
 			it.BlockPathFind = tools.BooleanString(v)
 		}
+	case "pickupable":
+		if v, ok := intv(); ok {
+			it.Pickupable = v != 0
+		}
 	case "allowpickupable":
 		if v, ok := intv(); ok {
 			it.AllowPickupable = v != 0
@@ -156,9 +160,17 @@ func (l *loader) applyXMLAttribute(it *ItemType, itemNode, an *tools.XMLNode, id
 		if v, ok := intv(); ok {
 			it.CanReadText = v != 0
 		}
+	case "text":
+		if v, ok := strv(); ok {
+			it.Text = v
+		}
 	case "author", "writer":
 		if v, ok := strv(); ok {
 			it.Writer = v
+		}
+	case "date":
+		if v, ok := intv(); ok {
+			it.Date = uint32(v)
 		}
 	case "maxtextlen", "maxtextlength":
 		if v, ok := intv(); ok {
