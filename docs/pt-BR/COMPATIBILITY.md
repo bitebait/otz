@@ -4,7 +4,7 @@
 
 O OTZ implementa o protocolo 8.60 e o modelo de servidor do TFS 0.4, usando `r3777` como código de referência para datapacks, `config.lua`, schemas SQL e API Lua. Para cobertura linha por linha e referências ao código original, consulte a [matriz técnica de compatibilidade](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md).
 
-No inventário atual, `1.499` de `1.500` itens mapeados do `r3777` estão implementados (`77` opcodes 8.60 de entrada e `139` de saída, `54` mensagens e comandos de Admin e Manager, `399` funções da API Lua da engine, `130` funções de `data/lib`, `93` prefixos de constantes, `234` chaves do `config.lua`, `234` registros XML e `31` tabelas SQL), com `0` itens pendentes e `0` parciais; o único item ausente é o `ProtocolHTTP` legado (já desativado na compilação padrão do `r3777`).
+O OTZ implementa `1.499` dos `1.500` itens mapeados do `r3777`. A lista inclui `77` opcodes 8.60 de entrada e `139` de saída, `54` mensagens e comandos de Admin e Manager, `399` funções da API Lua da engine, `130` funções de `data/lib`, `93` prefixos de constantes, `234` chaves do `config.lua`, `234` registros XML e `31` tabelas SQL. Só falta o antigo `ProtocolHTTP`, que já vinha desativado na compilação padrão do `r3777`. Não há itens pendentes nem parciais.
 
 ## Datapacks do TFS 0.4
 
