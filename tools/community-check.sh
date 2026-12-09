@@ -9,17 +9,6 @@ fi
 
 repo=$(git -C "$(dirname -- "$0")" rev-parse --show-toplevel) || exit 2
 commit=$(git -C "$repo" rev-parse --verify --end-of-options "$1^{commit}") || exit 2
-affinity=$(LC_ALL=C taskset -pc "$$") || exit 2
-IFS=, read -r first next _ <<< "${affinity##*: }"
-cpu=${first%%-*}
-if [[ $first == *-* ]]; then
-    test_cpus="$cpu,$((cpu + 1))"
-elif [[ -n $next ]]; then
-    test_cpus="$cpu,${next%%-*}"
-else
-    printf 'Community checks require at least two allowed CPUs.\n' >&2
-    exit 2
-fi
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/otz-community.XXXXXXXX") || exit 2
 cleanup() {
     if [[ -d "$scratch/module-cache" ]]; then
@@ -113,8 +102,8 @@ done
 step=4
 for module in "${modules[@]}"; do
     cd "$scratch/lf/$module" || exit 2
-    try taskset -c "$test_cpus" env GOMAXPROCS=2 go test -count=1 ./...
-    try taskset -c "$test_cpus" env GOMAXPROCS=2 go test -race -count=1 ./...
+    try env GOMAXPROCS=2 go test -p 2 -count=1 ./...
+    try env GOMAXPROCS=2 go test -p 2 -race -count=1 ./...
 done
 
 step=5
@@ -124,7 +113,7 @@ if checkout "$scratch/crlf" true; then
     try git ls-files --eol -- README.md build.sh build.bat config.lua.dist
     for module in "${modules[@]}"; do
         cd "$scratch/crlf/$module" || exit 2
-        try taskset -c "$test_cpus" env GOMAXPROCS=2 go test -count=1 ./...
+        try env GOMAXPROCS=2 go test -p 2 -count=1 ./...
     done
 fi
 

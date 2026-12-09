@@ -53,7 +53,8 @@ cp config.lua.dist config.lua
 ./otz --init-sqlite
 ./otz --check --config config.lua
 
-# Linux verification requires Bash, Git, taskset, timeout, and at least two CPUs in the allowed affinity set.
+# Verification requires Bash, Git, Make, Go, GNU timeout, and a C compiler for race tests.
+# Go tests use GOMAXPROCS=2 and -p 2 to limit concurrency.
 # It cross-builds five targets, runs tests in LF and core.autocrlf=true checkouts, and runs a smoke check.
 bash tools/community-check.sh HEAD
 ```
