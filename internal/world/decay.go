@@ -13,6 +13,7 @@ import (
 const (
 	decayInterval     = 1000 // Milliseconds per bucket.
 	decayBuckets      = 16
+	decayBatchSize    = 4096
 	decayShrinkMinCap = 1024
 )
 
@@ -71,14 +72,55 @@ func (g *Game) internalDecayItem(item *Item) {
 	}
 }
 
-// Items lose one rotation per pass until their remaining milliseconds select a final bucket.
+// Each visit subtracts one rotation until the remaining milliseconds select a final bucket.
 func (g *Game) checkDecay() {
+	if g.decayPending {
+		g.addEvent(schedulerMinTicks, g.checkDecay)
+		return
+	}
 	g.addEvent(decayInterval*time.Millisecond, g.checkDecay)
 	bucket := (g.lastBucket + 1) % decayBuckets
 	list := g.decayItems[bucket]
 	g.decayItems[bucket] = nil
-	keep := list[:0]
-	for _, item := range list {
+	g.continueDecay(bucket, list[:0], list)
+}
+
+func (g *Game) continueDecay(bucket int, keep, remaining []*Item) {
+	g.decayPending = false
+	for {
+		n := min(len(remaining), decayBatchSize)
+		keep = g.decayBatch(bucket, keep, remaining[:n])
+		remaining = remaining[n:]
+		g.lastBucket = bucket
+		if len(remaining) == 0 {
+			break
+		}
+		g.cleanup()
+		resume := func() { g.continueDecay(bucket, keep, remaining) }
+		// Yield to queued work before processing more items from the same bucket.
+		switch {
+		case g.sched != nil:
+			g.decayPending = g.sched.Post(resume)
+		case g.queue != nil:
+			g.decayPending = g.queue.Post(resume)
+		}
+		if g.decayPending {
+			return
+		}
+	}
+	if len(keep) == 0 {
+		keep = nil
+	}
+	g.decayItems[bucket] = append(keep, g.decayItems[bucket]...)
+	g.cleanup()
+	if items := g.decayItems[bucket]; cap(items) >= decayShrinkMinCap && len(items) <= cap(items)/4 {
+		g.decayItems[bucket] = slices.Clone(items)
+	}
+}
+
+func (g *Game) decayBatch(bucket int, keep, list []*Item) []*Item {
+	for i, item := range list {
+		list[i] = nil
 		if r := g.saves.rentRound; r != nil && r.commit != nil {
 			if d, ok := itemCyl(item); ok && g.rentIncludesCylinder(r.commit, d) {
 				next := (bucket + 1) % decayBuckets
@@ -108,17 +150,7 @@ func (g *Game) checkDecay() {
 		item.ext.decayRefs--
 		g.deferContainerRelease(item)
 	}
-	if len(keep) == 0 {
-		keep = nil
-	} else {
-		clear(list[len(keep):])
-	}
-	g.decayItems[bucket] = append(keep, g.decayItems[bucket]...)
-	g.lastBucket = bucket
-	g.cleanup()
-	if items := g.decayItems[bucket]; cap(items) >= decayShrinkMinCap && len(items) <= cap(items)/4 {
-		g.decayItems[bucket] = slices.Clone(items)
-	}
+	return keep
 }
 
 func (g *Game) deferContainerRelease(item *Item) {
