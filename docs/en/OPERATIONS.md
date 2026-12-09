@@ -123,7 +123,7 @@ See the [table of tested account websites](MIGRATION.md#account-websites) and th
 - Use the OTZ database with `schemas/mysql.sql` and give your AAC its own user at `mariadb:3306`. In the AAC Compose file declare the OTZ network with `external: true` and `name: <project>_backend` (use the actual OTZ Compose project name), then attach the AAC service to it.
 - Keep port `3306` closed to the public and serve the AAC over HTTPS.
 - Copy `deploy/config.production.lua` (for example, to `deploy/config.site.lua`), point `OTZ_PRODUCTION_CONFIG` to it in `.env`, and apply the same settings from [Install](INSTALL.md#use-with-an-external-account-website-aac): `accountManager = false` and `encryptionType` matched to your site (keeping `bcrypt` when supported). Change or remove account `1`/`1`.
-- Query `otz` on `OTZ_LOGIN_PORT` (default `7171`). Set the website polling interval to at least OTZ’s `statusTimeout` (300 seconds by default), or lower `statusTimeout` to `5000` in `config.lua` when registering on public server lists that poll port `7171` every minute (keeping per-IP flood protection active).
+- Query `otz` on `OTZ_LOGIN_PORT` (default `7171`). Set the website polling interval to at least OTZ’s `statusTimeout` (5 seconds by default). OTZ applies this limit per IP, so the default works with public lists that poll once a minute.
 - Mount `./data` read-only so the site can read items, vocations, and stages, and match `town_id` values to your map.
 
 ### Memory by VPS size

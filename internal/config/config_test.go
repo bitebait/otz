@@ -175,6 +175,29 @@ func TestDefaultsEmptyFile(t *testing.T) {
 	}
 }
 
+func TestStatusTimeoutDefaultAndOverride(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		path string
+		want int32
+	}{
+		{"distribution template", filepath.Join("..", "..", "config.lua.dist"), 5000},
+		{"omitted", writeCfg(t, ""), 5000},
+		{"explicit interval", writeCfg(t, "statusTimeout = 5 * 60 * 1000"), 300000},
+		{"disabled", writeCfg(t, "statusTimeout = 0"), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := Load(tc.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := c.Number(StatusqueryTimeout); got != tc.want {
+				t.Errorf("statusTimeout = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLuaTypeCoercion(t *testing.T) {
 	c, err := Load(writeCfg(t, `
 		accountManager = "no"          -- text without a truthy value

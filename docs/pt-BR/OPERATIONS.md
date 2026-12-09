@@ -123,7 +123,7 @@ Veja a tabela de [sites de contas testados](MIGRATION.md#sites-de-contas-aac) e 
 - Use o banco do OTZ com `schemas/mysql.sql` e dê ao AAC um usuário próprio em `mariadb:3306`. No arquivo Compose do AAC, declare a rede do OTZ com `external: true` e `name: <projeto>_backend` (use o nome real do projeto Compose do OTZ) e conecte o serviço do AAC a essa rede.
 - Mantenha a porta `3306` fechada ao público e sirva o site em HTTPS.
 - Copie `deploy/config.production.lua` (por exemplo, para `deploy/config.site.lua`), aponte `OTZ_PRODUCTION_CONFIG` no `.env` e aplique os mesmos ajustes do exemplo de [Instalação](INSTALL.md#usar-com-um-site-de-contas-externo-aac): `accountManager = false` e `encryptionType` alinhado ao site (mantendo `bcrypt` quando suportado). Troque a senha ou remova a conta `1`/`1`.
-- Consulte o status em `otz` pela porta `OTZ_LOGIN_PORT` (padrão `7171`). Use um intervalo de consulta igual ou maior que o `statusTimeout` do OTZ (300 segundos por padrão), ou reduza `statusTimeout` para `5000` no `config.lua` ao cadastrar em listas públicas que consultam a porta `7171` a cada minuto (mantendo a trava por IP).
+- Consulte o status em `otz` pela porta `OTZ_LOGIN_PORT` (padrão `7171`). Use um intervalo de consulta igual ou maior que o `statusTimeout` do OTZ (5 segundos por padrão). O OTZ aplica esse limite por IP, então o padrão funciona com listas públicas que consultam o status a cada minuto.
 - Monte `./data` só para leitura para o site ler itens, vocações e stages, e alinhe os `town_id` ao seu mapa.
 
 ### Memória por tamanho de VPS

@@ -1,6 +1,10 @@
 # Changelog
 
-## v0.1.0
+## Unreleased
+
+- Status queries now default to a 5-second interval per IP (`statusTimeout = 5000`), preventing false offline reports from server lists that poll once a minute. Explicit `statusTimeout` settings still apply.
+
+## v0.1.0 — 2026-12-08
 
 Initial public release of **OTZ**, an OpenTibia 8.60 server engine written in pure Go (`CGO_ENABLED=0`) for TFS 0.4 datapacks (using `r3777` as the API and behavior reference). OTZ is under active development: it already runs tested TFS 0.4 datapacks, and integration with external account websites (AAC) has been validated, though real-world setups and custom scripts may still uncover issues — test on a copy before migrating a live server, and community testing, bug reports, and contributions are very welcome.
 

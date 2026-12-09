@@ -98,7 +98,7 @@ var specs = []spec{
 	{kind: kBool, key: int(CleanMapAtGlobalsave), name: "cleanMapAtGlobalSave", once: false, defBool: true},
 	{kind: kBool, key: int(FreePremium), name: "freePremium", once: false, defBool: false},
 	{kind: kNumber, key: int(ProtectionLevel), name: "protectionLevel", once: false, defNum: 1},
-	{kind: kNumber, key: int(StatusqueryTimeout), name: "statusTimeout", once: false, defNum: 5 * 60 * 1000},
+	{kind: kNumber, key: int(StatusqueryTimeout), name: "statusTimeout", once: false, defNum: 5000},
 	{kind: kBool, key: int(BroadcastBanishments), name: "broadcastBanishments", once: false, defBool: true},
 	{kind: kBool, key: int(GenerateAccountNumber), name: "generateAccountNumber", once: false, defBool: true},
 	{kind: kBool, key: int(IngameGuildManagement), name: "ingameGuildManagement", once: false, defBool: true},
