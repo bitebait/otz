@@ -13,7 +13,7 @@ import (
 	"github.com/yuin/gopher-lua/parse"
 )
 
-var updateLuaLibDeps = flag.Bool("update-lua-lib-deps", false, "regenera a prova de leituras globais de data/lib")
+var updateLuaLibDeps = flag.Bool("update-lua-lib-deps", false, "regenerate the evidence of global reads in data/lib")
 
 func TestLuaLibraryDigestIgnoresLineEndingStyle(t *testing.T) {
 	root := t.TempDir()
