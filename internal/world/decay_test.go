@@ -16,6 +16,73 @@ import (
 	"github.com/bitebait/otz/internal/tools"
 )
 
+func TestDecayYieldsBetweenBatches(t *testing.T) {
+	catalog := loadItemXMLFixture(t, `<item id="4614" name="shallow water">
+		<attribute key="decayTo" value="4608"/>
+		<attribute key="duration" value="60"/>
+	</item>`)
+	g := NewGame(catalog, nil)
+	sched := &vsched{}
+	g.SetEventScheduler(sched)
+	add := func(duration int32) *Item {
+		it := mustItem(t, g, 4614, 1)
+		it.SetVirtualParent()
+		it.SetDuration(duration)
+		g.StartDecay(it)
+		return it
+	}
+	first := add(64000)
+	for range decayBatchSize - 2 {
+		add(16000)
+	}
+	lastOfFirstBatch := add(16000)
+	second := add(48000)
+	deferred := add(16000)
+	g.lastBucket = 1
+	g.cleanup()
+	g.lastBucket = 0
+
+	sched.Post(func() {
+		if !g.decayPending || g.lastBucket != 1 || lastOfFirstBatch.ext.decayRefs != 0 || deferred.ext.decayRefs != 1 {
+			t.Error("the queued task did not run between decay batches")
+		}
+		add(64000)
+		g.cleanup()
+	})
+	g.checkDecay()
+	sched.drain()
+	if g.decayPending || deferred.ext.decayRefs != 0 || deferred.Decaying() != DECAYING_FALSE {
+		t.Error("the queued remainder did not expire exactly once")
+	}
+	list := g.decayItems[1]
+	if len(list) != 3 || list[0] != first || list[1] != second || first.Duration() != 48000 || second.Duration() != 32000 || list[2].Duration() != 64000 {
+		t.Error("the wheel lost bucket order or elapsed time across passes")
+	}
+	if len(sched.evs) != 1 || sched.evs[0].due != decayInterval {
+		t.Error("a continuation changed the next bucket timer")
+	}
+}
+
+func TestDecayResumesClockAfterBatchPanic(t *testing.T) {
+	g := NewGame(nil, nil)
+	sched := &vsched{}
+	g.SetEventScheduler(sched)
+	g.lastBucket = 1
+	g.decayPending = true
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the malformed batch did not panic")
+			}
+		}()
+		g.continueDecay(1, nil, []*Item{nil})
+	}()
+	g.checkDecay()
+	if g.lastBucket != 2 || len(sched.evs) != 1 || sched.evs[0].due != decayInterval {
+		t.Error("the failed continuation blocked the next rotation")
+	}
+}
+
 func TestRingOfHealingEquipRegenerationAndDecay(t *testing.T) {
 	s, cl := ringScenario(t)
 	s.must(func() {

@@ -58,6 +58,7 @@ type Game struct {
 	toDecayItems []*Item
 	decayItems   [decayBuckets][]*Item
 	lastBucket   int
+	decayPending bool
 
 	removedContainers []*Item
 	mailOrigins       map[*Item]mailOrigin
