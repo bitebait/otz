@@ -1,0 +1,30 @@
+# HELP tfs_ready Whether the game services are ready.
+# TYPE tfs_ready gauge
+tfs_ready 1
+# HELP tfs_lua_slow_calls_total Slow Lua callback executions.
+# TYPE tfs_lua_slow_calls_total counter
+tfs_lua_slow_calls_total{type="actions"} 7
+tfs_lua_slow_calls_total{type="movements"} 0
+tfs_lua_slow_calls_total{type="creaturescripts"} 1
+tfs_lua_slow_calls_total{type="globalevents"} 0
+tfs_lua_slow_calls_total{type="spells"} 0
+tfs_lua_slow_calls_total{type="npc"} 0
+# HELP tfs_lua_slow_max_seconds Longest slow Lua callback in seconds.
+# TYPE tfs_lua_slow_max_seconds gauge
+tfs_lua_slow_max_seconds{type="actions"} 0.027000001
+tfs_lua_slow_max_seconds{type="movements"} 0
+tfs_lua_slow_max_seconds{type="creaturescripts"} 3
+tfs_lua_slow_max_seconds{type="globalevents"} 0
+tfs_lua_slow_max_seconds{type="spells"} 0
+tfs_lua_slow_max_seconds{type="npc"} 0
+# HELP tfs_dispatch_slow_ticks_total Slow dispatcher tasks.
+# TYPE tfs_dispatch_slow_ticks_total counter
+tfs_dispatch_slow_ticks_total 4
+# HELP tfs_dispatch_slow_max_seconds Longest slow dispatcher task in seconds.
+# TYPE tfs_dispatch_slow_max_seconds gauge
+tfs_dispatch_slow_max_seconds 1.15
+# HELP tfs_dispatch_recovered_panics_total Recovered panics inside the game dispatcher.
+# TYPE tfs_dispatch_recovered_panics_total counter
+tfs_dispatch_recovered_panics_total 2
+# HELP tfs_conn_close_total Decisions that closed a connection or dropped aged queued output, by protocol and reason.
+# TYPE tfs_conn_close_total counter

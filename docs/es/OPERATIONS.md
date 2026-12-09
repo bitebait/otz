@@ -136,9 +136,13 @@ Puntos de partida para un datapack pequeño, los mismos de `.env.example`. Deja 
 | 4 GB | `2048MiB` | `384M` | `60` |
 | 8 GB | `4096MiB` | `768M` | `100` |
 
-Las pruebas de rendimiento locales miden el servidor en el mismo equipo. Para saber qué capacidad necesitas, mide el rendimiento en la VPS que vas a usar, con tu datapack y la carga de jugadores prevista.
+### Ajustar el límite de memoria de Go
 
-`GOMEMLIMIT` es una meta del garbage collector de Go, no un tope rígido: parte de la memoria queda fuera del heap. Mide el pico del servidor y de la base después de cargar tu mapa, durante guardados y cobro de alquiler, y ajusta a partir de ahí.
+`GOMEMLIMIT` es un límite flexible para la memoria gestionada por Go. Reserva memoria aparte para la base de datos, el sistema operativo y la memoria que se asigna fuera de Go.
+
+1. Empieza con un límite que encaje en la memoria disponible. Con Compose, define `OTZ_GOMEMLIMIT` en `.env` y aplica el cambio con `docker compose up -d otz`. Con systemd, ejecuta `sudo systemctl edit otz`, añade `Environment=GOMEMLIMIT=768MiB` en `[Service]` y reinicia el servicio. Para una prueba en primer plano, ejecuta `GOMEMLIMIT=768MiB ./otz --config config.lua`. Los ejemplos usan los `768MiB` de la primera fila. Elige el valor que se ajuste a tu equipo.
+2. Mide en el equipo de destino con una copia de tu datapack y la carga de jugadores prevista. Incluye la carga del mapa, los guardados y el cobro de alquileres. Registra los picos de memoria del proceso o contenedor de OTZ y de la base de datos. Consulta [Monitoreo](#monitoreo) para comparar la memoria de Go, la frecuencia de recolección y los intervalos de pausas. Las [pruebas de rendimiento locales](../../CONTRIBUTING.md#local-benchmarks) explican cómo repetir la misma carga.
+3. Si el heap vivo se acerca al límite y el recolector actúa más a menudo o las pausas empeoran, sube el límite solo si queda memoria libre en el equipo. Si falta memoria, bájalo en pasos pequeños mientras quede margen por encima del heap vivo. Repite la misma prueba después de cada cambio. Si sigues sin margen, reduce el consumo de otros procesos o amplía la memoria disponible.
 
 ### Operación
 
@@ -192,6 +196,8 @@ Define `metricsListen = "127.0.0.1:9090"` para activar el servidor HTTP interno:
 - `GET /healthz` indica si el servidor responde. Úsalo para monitorizarlo en local.
 - `GET /metrics`: métricas en formato Prometheus.
 - `pprof` (diagnóstico de CPU y memoria) solo existe con `enablePprof = true`, en una dirección de loopback. Déjalo desactivado, salvo en investigaciones puntuales.
+
+En una instalación nativa, consulta las métricas en el equipo con `curl -fsS http://127.0.0.1:9090/metrics`. Compara `tfs_go_memory_managed_bytes` y `tfs_go_gc_heap_live_bytes` con el límite efectivo `tfs_go_gc_memory_limit_bytes`. Usa la tasa de `tfs_go_gc_cycles_total` para comparar la frecuencia de recolección. `tfs_go_gc_pause_seconds` publica recuentos acumulados por intervalo y el total para estimar percentiles. Go no proporciona la suma de las pausas de este histograma. Con Compose, el recolector de métricas debe compartir el espacio de red del contenedor de OTZ para consultar su puerto de loopback.
 
 `deploy/grafana-dashboard.json` incluye un panel de ejemplo para Grafana. `slowScriptThresholdMs` y `slowTickThresholdMs` registran en el log los scripts Lua y los ciclos del juego que superen el límite en milisegundos.
 
