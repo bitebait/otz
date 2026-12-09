@@ -11,7 +11,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -101,7 +100,7 @@ func TestBootMetricsConcurrentScrapesBeforeInit(t *testing.T) {
 
 	zeros := httptest.NewRecorder()
 	writeMetrics(zeros, false, metricsSnapshot{})
-	want := zeros.Body.String()
+	want, _, _ := strings.Cut(zeros.Body.String(), "# HELP tfs_go_")
 	var scrapes sync.WaitGroup
 	for range 16 {
 		scrapes.Go(func() {
@@ -112,7 +111,7 @@ func TestBootMetricsConcurrentScrapesBeforeInit(t *testing.T) {
 			}
 			defer res.Body.Close()
 			body, err := io.ReadAll(res.Body)
-			if err != nil || res.StatusCode != http.StatusOK || string(body) != want {
+			if err != nil || res.StatusCode != http.StatusOK || !strings.HasPrefix(string(body), want) {
 				t.Errorf("GET /metrics = %d, %v, body = %q, want 200 with zero metrics", res.StatusCode, err, body)
 			}
 		})
@@ -280,39 +279,13 @@ func TestMetricsPrometheusSnapshot(t *testing.T) {
 	if res.Code != http.StatusOK || res.Header().Get("Content-Type") != "text/plain; version=0.0.4; charset=utf-8" {
 		t.Fatalf("scrape response = %d, %v", res.Code, res.Header())
 	}
-	lines := strings.Split(res.Body.String(), "\n")
-	var families, samples []string
-	for _, line := range lines {
-		switch {
-		case strings.HasPrefix(line, "# HELP "):
-			families = append(families, strings.Fields(line)[2])
-		case !strings.HasPrefix(line, "#") && line != "":
-			samples = append(samples, line)
-		}
+	golden, err := os.ReadFile("testdata/metrics.prom")
+	if err != nil {
+		t.Fatal(err)
 	}
-	wantFamilies := []string{"tfs_ready", "tfs_lua_slow_calls_total", "tfs_lua_slow_max_seconds", "tfs_dispatch_slow_ticks_total", "tfs_dispatch_slow_max_seconds", "tfs_dispatch_recovered_panics_total", "tfs_conn_close_total"}
-	want := []string{
-		"tfs_ready 1",
-		`tfs_lua_slow_calls_total{type="actions"} 7`, `tfs_lua_slow_calls_total{type="movements"} 0`,
-		`tfs_lua_slow_calls_total{type="creaturescripts"} 1`, `tfs_lua_slow_calls_total{type="globalevents"} 0`,
-		`tfs_lua_slow_calls_total{type="spells"} 0`, `tfs_lua_slow_calls_total{type="npc"} 0`,
-		`tfs_lua_slow_max_seconds{type="actions"} 0.027000001`, `tfs_lua_slow_max_seconds{type="movements"} 0`,
-		`tfs_lua_slow_max_seconds{type="creaturescripts"} 3`, `tfs_lua_slow_max_seconds{type="globalevents"} 0`,
-		`tfs_lua_slow_max_seconds{type="spells"} 0`, `tfs_lua_slow_max_seconds{type="npc"} 0`,
-		"tfs_dispatch_slow_ticks_total 4", "tfs_dispatch_slow_max_seconds 1.15",
-		"tfs_dispatch_recovered_panics_total 2",
-	}
-	if !slices.Equal(families, wantFamilies) || !slices.Equal(samples, want) || lines[len(lines)-1] != "" {
-		t.Fatalf("unexpected exposition:\n%s", res.Body)
-	}
-	for i, name := range families {
-		kind := "gauge"
-		if i == 1 || i == 3 || i == 5 || i == 6 {
-			kind = "counter"
-		}
-		if strings.Count(res.Body.String(), "# TYPE "+name+" "+kind+"\n") != 1 {
-			t.Errorf("missing TYPE %s %s", name, kind)
-		}
+	legacy, _, ok := strings.Cut(res.Body.String(), "# HELP tfs_go_")
+	if !ok || legacy != strings.ReplaceAll(string(golden), "\r\n", "\n") {
+		t.Fatalf("legacy metrics changed:\n%s", legacy)
 	}
 }
 

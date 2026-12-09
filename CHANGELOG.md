@@ -8,6 +8,7 @@
 - Setting `managerPort = 0` disables the Manager protocol and produces an informational startup message.
 - On an interactive Linux terminal, `--check --fix-case` previews filename case corrections and asks before each rename.
 - CLI help describes the read-only checks and when to use `--init-sqlite`.
+- The opt-in `/metrics` endpoint exposes `tfs_go_*` series for Go memory use, garbage collection cycles, and pause durations.
 
 ## v0.1.0 — 2026-12-08
 

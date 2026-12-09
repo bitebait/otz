@@ -218,6 +218,7 @@ func writeMetrics(w http.ResponseWriter, ready bool, snapshot metricsSnapshot) {
 	for _, sample := range snapshot.ConnCloses {
 		fmt.Fprintf(&out, "tfs_conn_close_total{protocol=%q,reason=%q} %d\n", sample.Protocol, sample.Reason, sample.Total)
 	}
+	appendRuntimeMetrics(&out)
 	_, _ = w.Write([]byte(out.String()))
 }
 
