@@ -22,7 +22,7 @@ Windows SmartScreen may flag the executable because it is unsigned. Keep SmartSc
 
 ### Build from source
 
-Install Git and the Go version specified in [go.mod](../../go.mod), then clone the repository.
+Install Git and the Go version specified in [go.mod](../../go.mod), then clone the repository. If you use a minimal Linux installation, install Bash for `./build.sh`.
 
 ```sh
 git clone https://github.com/bitebait/otz.git
@@ -34,15 +34,32 @@ cd otz
 | Linux or macOS | `./build.sh` or `make build` with Make installed | `./otz` |
 | Windows | `.\build.bat` | `.\otz.exe` |
 
-Both scripts show build progress and compile with CGO disabled. Double-clicking `build.bat` keeps the window open until you press a key.
+Both scripts show build progress and compile with CGO disabled. Double-clicking `build.bat` keeps the window open until you press a key. If Windows policy blocks the PowerShell/CIM check that keeps the window open, run `.\build.bat` from a terminal to see the build result.
 
 Windows builds include the OTZ icon, even with a direct `go build ./cmd/otz` from the source root. The Linux and macOS packages include the logo at `docs/assets/otz-mark.svg`.
 
 ## Start with SQLite
 
-From the extracted folder or source root, run `./otz` as a regular user on Linux or macOS. On Windows, run `.\otz.exe` in PowerShell or double-click `otz.exe`. If startup fails in a window opened by double-clicking, OTZ waits for Enter so you can read the error.
+Before starting, block access to TCP ports `7171` and `7172` at the firewall or use the local-only commands below. The template advertises `127.0.0.1`, listens on `0.0.0.0` (all IPv4 interfaces), and enables Account Manager with account `1` and password `1`.
 
-When you start without `--config`, OTZ copies `config.lua.dist` to `config.lua` if missing. The template uses the included datapack and local SQLite (`127.0.0.1`), and initializes a missing `theforgottenserver.s3db` from `schemas/sqlite.sql` without overwriting existing files. Keep the login and game ports private and follow the [quick start](../../README.md#quick-start) to log in with Account Manager (account `1`, password `1`).
+Run these commands from the extracted folder or source root as a regular user.
+
+**Linux or macOS (Bash)**
+
+```bash
+TFS_FORCE_LOOPBACK=1 ./otz
+```
+
+**Windows (PowerShell)**
+
+```powershell
+$env:TFS_FORCE_LOOPBACK = '1'
+.\otz.exe
+```
+
+With the ports blocked at the firewall, you can also run `./otz` without the variable, or double-click `otz.exe` on Windows. If startup fails and OTZ is the only process attached to its console, it waits for Enter so you can read the error.
+
+Without `--config`, OTZ copies `config.lua.dist` to `config.lua` if missing and initializes a missing `theforgottenserver.s3db` from `schemas/sqlite.sql`. Follow the [quick start](../../README.md#quick-start) to create your account in the included datapack.
 
 By default, `--init-sqlite` uses the `sqlFile` path in `config.lua` or falls back to `theforgottenserver.s3db`. To choose a different file, run `./otz --init-sqlite local.s3db` and set `sqlFile` to match before starting. The command refuses to overwrite an existing database.
 

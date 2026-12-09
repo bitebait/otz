@@ -22,7 +22,7 @@ SmartScreen puede mostrar un aviso porque el ejecutable aún no lleva firma. Man
 
 ### Compilar desde el código fuente
 
-Instala Git y la versión de Go indicada en [go.mod](../../go.mod), y clona el repositorio.
+Instala Git y la versión de Go indicada en [go.mod](../../go.mod), y clona el repositorio. Si tienes una instalación mínima de Linux, instala Bash para ejecutar `./build.sh`.
 
 ```sh
 git clone https://github.com/bitebait/otz.git
@@ -34,15 +34,32 @@ cd otz
 | Linux o macOS | `./build.sh` o `make build` con Make instalado | `./otz` |
 | Windows | `.\build.bat` | `.\otz.exe` |
 
-Los dos scripts muestran el avance de la compilación y desactivan CGO. Si haces doble clic en `build.bat`, la ventana queda abierta hasta que pulses una tecla.
+Los dos scripts muestran el avance de la compilación y desactivan CGO. Si haces doble clic en `build.bat`, la ventana queda abierta hasta que pulses una tecla. Si Windows bloquea la comprobación de PowerShell/CIM que mantiene la ventana abierta, ejecuta `.\build.bat` desde una terminal para ver el resultado.
 
 Los ejecutables de Windows incluyen el icono de OTZ, incluso si compilas con `go build ./cmd/otz` desde la raíz del repositorio. Los paquetes de Linux y macOS incluyen el logo en `docs/assets/otz-mark.svg`.
 
 ## Iniciar con SQLite
 
-Desde la carpeta del paquete o la raíz del repositorio, ejecuta `./otz` con un usuario sin privilegios de administrador en Linux o macOS. En Windows, ejecuta `.\otz.exe` en PowerShell o haz doble clic en `otz.exe`. Si el arranque falla en una ventana abierta con doble clic, OTZ espera a que pulses Enter para que puedas leer el error.
+Antes de arrancar, bloquea el acceso a los puertos TCP `7171` y `7172` en el cortafuegos o usa los comandos de abajo para una prueba local. La plantilla anuncia `127.0.0.1`, escucha en `0.0.0.0` (todas las interfaces IPv4) y activa Account Manager con la cuenta `1` y la contraseña `1`.
 
-Al arrancar sin `--config`, OTZ copia `config.lua.dist` a `config.lua` si falta. La plantilla usa el datapack incluido y SQLite en local (`127.0.0.1`), e inicializa `theforgottenserver.s3db` desde `schemas/sqlite.sql` cuando el archivo predeterminado falta, sin sobrescribir archivos existentes. Mantén los puertos de acceso y juego cerrados al exterior y sigue el [inicio rápido](../../README.es.md#inicio-rápido) para entrar con Account Manager (cuenta `1`, contraseña `1`).
+Ejecuta estos comandos desde la carpeta del paquete o la raíz del repositorio con un usuario sin privilegios de administrador.
+
+**Linux o macOS (Bash)**
+
+```bash
+TFS_FORCE_LOOPBACK=1 ./otz
+```
+
+**Windows (PowerShell)**
+
+```powershell
+$env:TFS_FORCE_LOOPBACK = '1'
+.\otz.exe
+```
+
+Con los puertos protegidos por el cortafuegos, también puedes ejecutar `./otz` sin la variable o hacer doble clic en `otz.exe` en Windows. Si el arranque falla y OTZ es el único proceso conectado a la consola, espera a que pulses Enter para que puedas leer el error.
+
+Al arrancar sin `--config`, OTZ copia `config.lua.dist` a `config.lua` si falta y crea `theforgottenserver.s3db` a partir de `schemas/sqlite.sql` si la base aún no existe. Sigue el [inicio rápido](../../README.es.md#inicio-rápido) para crear tu cuenta en el datapack incluido.
 
 `--init-sqlite` usa la ruta de `sqlFile` en `config.lua` o, si falta, `theforgottenserver.s3db`. Para elegir otro archivo, ejecuta `./otz --init-sqlite local.s3db` y pon esa misma ruta en `sqlFile` antes de iniciar. El comando no sobrescribe una base que ya existe.
 

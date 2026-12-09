@@ -28,11 +28,11 @@ To use another SQLite file name, copy `config.lua.dist` to `config.lua`, update 
 2. Point the copied `config.lua` at your copied database and run `./otz --check` (`.\otz.exe --check`). It checks config keys, paths, SQL tables used by scripts, Lua syntax, and text encoding, querying the database in read-only mode without opening server ports or modifying data.
 3. Fix any reported errors and start the copy with `./otz` (`.\otz.exe`) to verify login, saving, and restart before switching a live server.
 
-For Docker Compose (`otz` + `mariadb`) from a repository clone, follow the [Docker Compose guide](docs/en/OPERATIONS.md#docker-compose-vps) for a local test before exposing public ports. OTZ also works with external account websites (MyAAC, Gesior2012, and Znote AAC) over MySQL or MariaDB — see the step-by-step example in the [install guide](docs/en/INSTALL.md#use-with-an-external-account-website-aac).
+For Docker Compose (`otz` + `mariadb`) from a repository clone, follow the [Docker Compose guide](docs/en/OPERATIONS.md#docker-compose-vps) for a local test before exposing public ports. For external account websites on MySQL or MariaDB, the [install guide](docs/en/INSTALL.md#use-with-an-external-account-website-aac) walks through the MyAAC setup tested end to end with Gesior Shop System. Selected account flows and schemas were checked for Gesior2012 and Znote AAC.
 
 ## Datapack compatibility
 
-OTZ uses TFS 0.4 `r3777` as its API and behavior reference, implementing `1,499` of `1,500` tracked items (`77` incoming and `139` outgoing 8.60 opcodes, `399` Lua API functions, `234` engine `config.lua` keys, and `31` SQL tables; only unused legacy `ProtocolHTTP` is absent). It has been tested with `r3749`, `r3777`, `r3884`, and `r3973` datapacks on SQLite; `r3777` and `r3884` also passed on MariaDB 11, and `r3884` on MySQL 8 (strict mode), alongside external account websites (MyAAC, Gesior2012, and Znote AAC).
+OTZ uses TFS 0.4 `r3777` as its API and behavior reference, implementing `1,499` of `1,500` tracked items (including `77` incoming and `139` outgoing 8.60 opcodes, `399` Lua API functions, `234` engine `config.lua` keys, and `31` SQL tables; only unused legacy `ProtocolHTTP` is absent). Tests covered `r3749`, `r3777`, `r3884`, and `r3973` datapacks on SQLite, `r3777` and `r3884` on MariaDB 11, and `r3884` on MySQL 8 (strict mode). For `r3749`, remove the upstream trailing comma from `data/lib/000-constant.lua` in a copy of the datapack.
 
 Cast spectator mode is enabled in `config.lua.dist` (`enableCast = true`), while additional TFS 0.3.7 and OTX2 features (such as AutoLoot and monster field rules) stay opt-in in `config.lua`. Details by revision, custom script notes, and current scope are in [Compatibility](docs/en/COMPATIBILITY.md).
 
@@ -56,7 +56,7 @@ See the full summary table of inherited fixes in [Compatibility — Inherited TF
 - **Built to test and fuzz locally:** verify changes from a clean clone with `go test ./...`, `-race` concurrency checks, `-tags=tfsassert`, and `78` native Go fuzz targets covering protocol parsers, map/item loaders, Lua, and persistence.
 - **Startup checks and full diagnostics:** on startup, OTZ checks the configuration and paths, opens the database, and can initialize the default SQLite database. Run `--check` for the full read-only diagnostics, including Lua syntax, SQL tables used by scripts, and 8.60 text encoding.
 - **Security and admission controls:** local-only Admin and Manager protocols, plus optional `bcrypt` passwords with automatic login upgrade, trusted PROXY protocol v1/v2, and per-IP/session connection and packet limits (see [Operate](docs/en/OPERATIONS.md)).
-- **Day-to-day operation:** clean shutdown with full world save, loopback `/healthz`, Prometheus `/metrics`, slow-script and slow-tick logs, plus ready-to-use Docker Compose, hardened `systemd`, and an online backup script.
+- **Day-to-day operation:** clean shutdown with full world save, `/healthz` and Prometheus `/metrics` (opt-in, on loopback by default in the production profile), slow-script and slow-tick logs, plus ready-to-use Docker Compose, hardened `systemd`, and an online backup script.
 
 <img src="docs/assets/otz-cli.png" alt="OTZ startup preview with SQLite" width="520">
 

@@ -15,7 +15,7 @@ Os ajustes de `deploy/config.production.lua` não alteram seu mapa, seu banco ne
 | Nomes e aparência | `reservedNamePatterns`, `forbiddenNames`, `deletePlayersWithMonsterName`, `enforceOutfitColorMax`, `inviteExhaustMs` | Protege nomes reservados, recusa nomes de monstros, rejeita cores de outfit inválidas e limita a frequência de convites de party. |
 | Itens por tile | `tileLimit`, `protectionTileLimit`, `houseTileLimit` | Limita os itens por tile, inclusive em zona de proteção e em casas. |
 | Senhas | `encryptionType = "bcrypt"`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | Grava senhas novas com `bcrypt` e atualiza as antigas quando o jogador entra. |
-| Observabilidade | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | Métricas em loopback e registro de callbacks Lua e ciclos do jogo lentos. |
+| Observabilidade | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | O perfil de produção ativa as métricas em loopback por padrão. Você também pode registrar chamadas Lua e ciclos do jogo que demorarem demais. |
 | PROXY protocol | `proxyProtocol`, `proxyTrustedCIDRs` | Bloco comentado: ative só atrás de um proxy confiável. |
 
 O modo espectador do Cast vem ligado por padrão. As opções extras do Cast, o AutoLoot, o filtro de anúncios e outras opções de jogo ficam comentados no `config.lua.dist`.
@@ -153,10 +153,11 @@ Espere o servidor parar antes de copiar os dados ou trocar o container. Para atu
 
 Se instalar o OTZ sem Docker, use uma conta comum dedicada ao servidor (sem root nem `sudo` para iniciar o OTZ).
 
-1. Crie um usuário comum para o servidor (por exemplo, `otz`) e uma pasta de trabalho de uso exclusivo, com `config.lua`, `data/`, `mods/` e o banco.
+1. Crie um usuário e um grupo para o serviço (por exemplo, `otz`) e uma pasta de trabalho em que ele possa gravar (`/var/lib/otz` no exemplo). Coloque `data/`, `mods/` e o banco SQLite, se já existir, nessa pasta. Copie a configuração para `/etc/otz/config.lua` e dê permissão de leitura ao usuário do serviço.
 2. Instale o executável em `/usr/local/bin/` para usar a unidade de exemplo.
-3. Use `deploy/otz.service`, ajustando usuário, pasta de trabalho e caminhos (por padrão: usuário `otz`, `/var/lib/otz` e `/etc/otz/config.lua`). Ela traz `LimitNOFILE=65535`, `TimeoutStopSec=300s` e `Restart=on-failure`, além de opções de isolamento (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`).
-4. Para conferir a configuração antes de ativar o serviço, você pode rodar `otz --check --config=/etc/otz/config.lua` com o usuário do serviço, na pasta de trabalho dele. Ative e inicie o serviço com `systemctl enable --now otz`.
+3. Para criar um banco SQLite, copie `schemas/sqlite.sql` para a pasta de trabalho, mantendo a pasta `schemas/`. A partir dela, rode `/usr/local/bin/otz --config=/etc/otz/config.lua --init-sqlite` com o usuário do serviço.
+4. Copie `deploy/otz.service` para `/etc/systemd/system/otz.service`, ajuste o usuário e os caminhos se precisar e rode `systemctl daemon-reload` como administrador. O exemplo define `LimitNOFILE=65535`, `TimeoutStopSec=300s`, `Restart=on-failure`, `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome` e `PrivateTmp`.
+5. Se quiser conferir a configuração, rode `otz --check --config=/etc/otz/config.lua` como usuário do serviço, na pasta de trabalho. Como administrador, ative e inicie o serviço com `systemctl enable --now otz`.
 
 O `TimeoutStopSec=300s` dá tempo ao salvamento. Nunca encerre o servidor com `kill -9`.
 

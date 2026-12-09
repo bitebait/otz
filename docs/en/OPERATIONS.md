@@ -15,7 +15,7 @@ The production settings in `deploy/config.production.lua` do not change your map
 | Names and appearance | `reservedNamePatterns`, `forbiddenNames`, `deletePlayersWithMonsterName`, `enforceOutfitColorMax`, `inviteExhaustMs` | Protects reserved names, rejects monster names and invalid outfit colors, and limits how often party invitations can be sent. |
 | Items per tile | `tileLimit`, `protectionTileLimit`, `houseTileLimit` | Caps the items on a tile, including protection zones and houses. |
 | Passwords | `encryptionType = "bcrypt"`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | Stores new passwords with `bcrypt` and upgrades old ones when the player logs in. |
-| Observability | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | Metrics on loopback and logging of slow Lua callbacks and game ticks. |
+| Observability | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | The production profile enables metrics on loopback by default. Slow Lua callbacks and game ticks can be logged. |
 | PROXY protocol | `proxyProtocol`, `proxyTrustedCIDRs` | Commented block: enable it only behind a trusted proxy. |
 
 Cast spectator mode is enabled by default. Optional Cast settings, AutoLoot, chat filtering, and other optional gameplay settings are commented out in `config.lua.dist`.
@@ -153,10 +153,11 @@ Wait for the stop to finish before copying state or replacing the container. Kee
 
 For a native deployment, run OTZ as a dedicated unprivileged user. Do not start it as root or with `sudo`.
 
-1. Create an unprivileged user (for example `otz`) and a working directory only it can use, with `config.lua`, `data/`, `mods/`, and the database.
+1. Create a dedicated user and group (for example `otz`) and a working directory writable by that user (`/var/lib/otz` in the example). Put `data/`, `mods/`, and any existing SQLite database there. Copy the configuration to `/etc/otz/config.lua` and give the service user read access.
 2. Install the executable in `/usr/local/bin/` for the sample unit.
-3. Use `deploy/otz.service`, adjusting the user, working directory, and paths (defaults: user `otz`, `/var/lib/otz`, and `/etc/otz/config.lua`). It sets `LimitNOFILE=65535`, `TimeoutStopSec=300s`, and `Restart=on-failure`, plus isolation options (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`).
-4. To check the configuration before enabling the service, run the optional `otz --check --config=/etc/otz/config.lua` as the service user from its working directory. Start and enable the service with `systemctl enable --now otz`.
+3. For a new SQLite database, put `schemas/sqlite.sql` in the working directory, keeping the `schemas/` folder. From that directory, run `/usr/local/bin/otz --config=/etc/otz/config.lua --init-sqlite` as the service user.
+4. Copy `deploy/otz.service` to `/etc/systemd/system/otz.service`, edit the user and paths if needed, then run `systemctl daemon-reload` as an administrator. The example sets `LimitNOFILE=65535`, `TimeoutStopSec=300s`, `Restart=on-failure`, `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, and `PrivateTmp`.
+5. Optionally run `otz --check --config=/etc/otz/config.lua` as the service user from the working directory. Enable and start the service as an administrator with `systemctl enable --now otz`.
 
 `TimeoutStopSec=300s` leaves time for the save. Never stop the server with `kill -9`.
 
