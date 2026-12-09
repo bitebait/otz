@@ -1,5 +1,6 @@
 GO ?= go
 VERSION ?= dev
+BENCH_COUNT ?= 5
 BIN ?= otz$(if $(filter windows,$(or $(GOOS),$(shell $(GO) env GOOS))),.exe)
 STATICCHECK ?= $(shell command -v staticcheck || echo "$(HOME)/go/bin/staticcheck")
 
@@ -44,7 +45,8 @@ compat:
 	$(GO) run ./scripts/compat -out - | diff -u scripts/compat/MATRIX.md -
 
 bench:
-	$(GO) test -run=^$$ -bench=. -benchmem -count=3 ./internal/world ./internal/dispatch ./internal/otb ./internal/items ./internal/tools ./internal/db ./internal/persist
+	$(GO) test -run="^$$" -bench=. -benchmem -count=$(BENCH_COUNT) ./internal/world ./internal/dispatch ./internal/otb ./internal/items ./internal/tools ./internal/db ./internal/persist ./internal/script ./internal/luavm
+	$(GO) -C third_party/gopher-lua test -run="^$$" -bench=. -benchmem -count=$(BENCH_COUNT) ./...
 
 clean:
 	rm -f otz otz.exe
