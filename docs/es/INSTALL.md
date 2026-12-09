@@ -85,7 +85,7 @@ sqlUser = "otz"
 sqlPass = "<tu_contrasena_db>"
 sqlDatabase = "forgottenserver"
 encryptionType = "bcrypt"       -- usa el mismo hash configurado en tu AAC (ej.: bcrypt o sha1)
-statusTimeout = 5 * 60 * 1000   -- 5 min; mantén el intervalo del sitio >= este valor (o baja ambos)
+statusTimeout = 5000           -- 5 segundos entre consultas de estado desde la misma IP
 ```
 
 3. En el instalador de MyAAC (o en `config.local.php`), apunta `server_path` a la carpeta de OTZ. Por defecto, MyAAC lee `sql*`, `encryptionType` y `data/` directamente de `config.lua`, igual que en TFS 0.4:
