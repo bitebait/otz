@@ -8,7 +8,7 @@ on:
       tag:
         description: Release version (vX.Y.Z, vX.Y.Z-beta.N, or vX.Y.Z-rc.N). Dispatch from main.
         type: string
-        required: false
+        required: true
 
 permissions:
   contents: read
@@ -32,7 +32,12 @@ jobs:
     env:
       CGO_ENABLED: '0'
     steps:
-      - name: Select the release tag
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select and verify the release tag
         env:
           REQUESTED_TAG: ${{ inputs.tag }}
         run: |
@@ -55,12 +60,24 @@ jobs:
             echo 'Use vX.Y.Z, vX.Y.Z-beta.N, or vX.Y.Z-rc.N.' >&2
             exit 1
           fi
+          tag_ref="refs/tags/$tag"
+          if ! git fetch --force --no-tags origin "+$tag_ref:$tag_ref"; then
+            echo "Unable to fetch $tag from origin. Push the annotated tag before releasing." >&2
+            exit 1
+          fi
+          if [[ "$(git cat-file -t "$tag_ref" 2>/dev/null)" != tag ]]; then
+            echo "$tag must exist as an annotated tag." >&2
+            exit 1
+          fi
+          if ! tag_commit=$(git rev-parse --verify --quiet "$tag_ref^{commit}"); then
+            echo "$tag must point to a commit." >&2
+            exit 1
+          fi
+          if [[ "$tag_commit" != "$(git rev-parse HEAD)" ]]; then
+            echo "$tag already points to another commit." >&2
+            exit 1
+          fi
           printf 'RELEASE_TAG=%s\n' "$tag" >> "$GITHUB_ENV"
-
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
 
       - name: Extract release notes from the changelog
         run: |
@@ -154,20 +171,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          commit=$(git rev-parse HEAD)
-          ref="refs/tags/$RELEASE_TAG"
           assets=("$RUNNER_TEMP"/otz-release/assets/*)
-
-          if git show-ref --verify --quiet "$ref"; then
-            previous=$(git rev-parse "$ref^{commit}")
-            if [[ "$previous" != "$commit" ]]; then
-              echo "$RELEASE_TAG already points to another commit." >&2
-              exit 1
-            fi
-          else
-            echo "The tag must exist; push the annotated tag first." >&2
-            exit 1
-          fi
 
           visibility=(--latest=false)
           if [[ "$RELEASE_TAG" == *-* ]]; then
@@ -181,4 +185,4 @@ jobs:
             fi
           fi
           gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag "${visibility[@]}" \
-            --notes-file "$RUNNER_TEMP/otz-release-notes.md"
+            --title "OTZ $RELEASE_TAG" --notes-file "$RUNNER_TEMP/otz-release-notes.md"
