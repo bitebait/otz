@@ -25,7 +25,7 @@ const (
 	stateTerminated
 )
 
-// Options controls task callbacks and slow tick reporting for the dispatcher queue.
+// Options controls task callbacks and timing metrics for the dispatcher queue.
 type Options struct {
 	// AfterTask runs on the owner goroutine, including during shutdown flushes. Expired tasks skip it.
 	AfterTask func()
@@ -33,6 +33,8 @@ type Options struct {
 	Logger *slog.Logger
 	// SlowTickThreshold enables slow tick reporting when positive.
 	SlowTickThreshold time.Duration
+	// ObserveTaskDuration enables the task duration histogram.
+	ObserveTaskDuration bool
 }
 
 type task struct {
@@ -141,6 +143,7 @@ type Queue struct {
 	tickNow         func() time.Time
 	slowTicks       atomic.Pointer[TickMetrics]
 	recoveredPanics atomic.Uint64
+	taskDuration    taskDurationRecorder
 
 	mu    sync.Mutex
 	cond  *sync.Cond
@@ -421,18 +424,25 @@ func (q *Queue) flush() {
 
 func (q *Queue) exec(t task) {
 	threshold := q.opts.SlowTickThreshold
+	observe := q.opts.ObserveTaskDuration
+	measure := observe || threshold > 0
 	var started time.Time
-	if threshold > 0 {
+	if measure {
 		started = q.tickNow()
 	}
 	q.protect("", t.fn)
 	if q.opts.AfterTask != nil {
 		q.protect("AfterTask", q.opts.AfterTask)
 	}
-	if threshold > 0 {
-		if elapsed := q.tickNow().Sub(started); elapsed >= threshold {
-			q.recordSlowTick(elapsed)
-		}
+	if !measure {
+		return
+	}
+	elapsed := q.tickNow().Sub(started)
+	if observe {
+		q.taskDuration.record(elapsed)
+	}
+	if threshold > 0 && elapsed >= threshold {
+		q.recordSlowTick(elapsed)
 	}
 }
 
