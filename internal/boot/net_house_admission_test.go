@@ -23,15 +23,16 @@ func TestHouseAdmissionRespectsAccessListAndGuild860(t *testing.T) {
 	const list256 = "# Convidados\nExcluido\n!excluido\nmember@clan\nVisitante"
 	names := map[int]string{100: "Dono", 101: "Visitante", 102: "Excluido", 103: "Membro", 104: "Forasteiro", 105: "Chefe", 106: "Rival"}
 	for _, c := range []struct {
-		name  string
-		owner int
-		list  string
-		pass  map[string]bool
+		name               string
+		owner              int
+		list               string
+		pass               map[string]bool
+		checkExcludedThrow bool
 	}{
-		{"base", 100, list256, map[string]bool{"Dono": true, "Visitante": true, "Membro": true}},
-		{"chefe@clan", 100, strings.Replace(list256, "member@clan", "chefe@clan", 1), map[string]bool{"Dono": true, "Visitante": true, "Membro": true, "Chefe": true}},
-		{"?!*@clan", 100, strings.Replace(list256, "member@clan", "?!*@clan", 1), map[string]bool{"Dono": true, "Visitante": true}},
-		{"owner 0", 0, list256, map[string]bool{}},
+		{name: "base", owner: 100, list: list256, pass: map[string]bool{"Dono": true, "Visitante": true, "Membro": true}, checkExcludedThrow: true},
+		{name: "chefe@clan", owner: 100, list: strings.Replace(list256, "member@clan", "chefe@clan", 1), pass: map[string]bool{"Dono": true, "Visitante": true, "Membro": true, "Chefe": true}},
+		{name: "?!*@clan", owner: 100, list: strings.Replace(list256, "member@clan", "?!*@clan", 1), pass: map[string]bool{"Dono": true, "Visitante": true}},
+		{name: "owner 0", owner: 0, list: list256, pass: map[string]bool{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var place []gameTestCharacter
@@ -111,7 +112,7 @@ func TestHouseAdmissionRespectsAccessListAndGuild860(t *testing.T) {
 					}
 				}
 				// houseprotect.lua searches raw text with string.find, so Excluido can still throw into the house.
-				if c.name == "base" && name == "Excluido" {
+				if c.checkExcludedThrow && name == "Excluido" {
 					w.advance(1000)
 					h := w.sendAndObserveGameAction(p, func() error { return p.ThrowFromTile(tradeTestItemPile, sword, tradeTestHouseTile, 1) }, matchesTileItemEvent(0x6A, tradeTestHouseTile, 1, sword))
 					rejectMatchingGameEvents(t, "throw by Excluido", h[name], matchesGameOpcode(0xB4))
