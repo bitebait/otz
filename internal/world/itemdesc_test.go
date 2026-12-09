@@ -7,10 +7,81 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bitebait/otz/internal/enums"
 	"github.com/bitebait/otz/internal/items"
+	"github.com/bitebait/otz/internal/otb"
+	"github.com/bitebait/otz/internal/textlog"
 )
+
+func loadItemXMLFixture(t *testing.T, xml string) *items.Catalog {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "items.xml")
+	if err := os.WriteFile(path, []byte("<items>"+xml+"</items>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join("..", "..", "data", "items")
+	catalog, _, err := items.Load(filepath.Join(dir, "items.otb"), path, items.Options{
+		SkipItemsVersion:  true,
+		RandomizationPath: filepath.Join(dir, "randomization.xml"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return catalog
+}
+
+func TestWrittenItemTypeDefaults(t *testing.T) {
+	catalog := loadItemXMLFixture(t, `<item id="2597" name="letter">
+		<attribute key="text" value="A printed letter."/>
+		<attribute key="date" value="-2147483648"/>
+	</item><item id="2598" name="letter">
+		<attribute key="date" value="-1"/>
+	</item>`)
+	g := NewGame(catalog, nil)
+	letter := mustItem(t, g, 2597, 1)
+	dateOnly := mustItem(t, g, 2598, 1)
+	plain := mustItem(t, g, 351, 1)
+	if plain.Text() != "" || plain.Date() != 0 || dateOnly.Text() != "" || dateOnly.Date() != 4294967295 {
+		t.Fatal("item types without text must have an empty text and retain their own dates")
+	}
+	if letter.Text() != "A printed letter." || letter.Date() != 2147483648 || letter.attrs.Len() != 0 {
+		t.Fatal("reading type defaults changed the item or lost the unsigned timestamp")
+	}
+	letter.attrs.SetBool("text", true)
+	letter.attrs.SetString("date", "invalid")
+	letter.attrs.SetString("writer", "Alice")
+	for _, tc := range []struct {
+		distance int32
+		want     string
+	}{
+		{4, ".\nAlice wrote on " + textlog.FormatDate(time.Unix(2147483648, 0).In(time.Local)) + ": A printed letter."},
+		{5, ".\nYou are too far away to read it"},
+	} {
+		var description itemDescriptionText
+		readableText(&description, letter, tc.distance)
+		if got := description.String(); got != tc.want {
+			t.Errorf("distance %d: read %q, want %q", tc.distance, got, tc.want)
+		}
+	}
+	letter.attrs.SetString("text", "Replacement")
+	if letter.Text() != "Replacement" || letter.Date() != 2147483648 {
+		t.Fatal("an instance text should retain the independent type date")
+	}
+	letter.attrs.SetString("text", "")
+	letter.attrs.SetInt("date", 0)
+	var saved otb.PropWriteStream
+	letter.SerializeAttr(&saved)
+	reloaded := mustItem(t, g, 2597, 1)
+	if !reloaded.UnserializeAttr(otb.NewPropStream(saved.Bytes())) || reloaded.Text() != "" || reloaded.Date() != 0 {
+		t.Fatal("explicit blank text and date did not survive a reload")
+	}
+	reloaded.attrs.SetInt("date", -1)
+	if reloaded.Date() != -1 {
+		t.Fatal("instance date lost its sign")
+	}
+}
 
 func TestEnchantedBowDamageSign(t *testing.T) {
 	for _, tc := range []struct {

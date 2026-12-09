@@ -789,9 +789,18 @@ func (g *Game) PlayerWriteItem(pid, windowTextID uint32, text string) {
 			it.attrs.SetInt("date", int32(g.nowSeconds()))
 		}
 	} else {
-		it.attrs.Erase("text")
+		t := it.Type()
+		if t.Text == "" {
+			it.attrs.Erase("text")
+		} else {
+			it.attrs.SetString("text", "")
+		}
 		it.attrs.Erase("writer")
-		it.attrs.Erase("date")
+		if t.Date == 0 {
+			it.attrs.Erase("date")
+		} else {
+			it.attrs.SetInt("date", 0)
+		}
 	}
 	g.traceStep("write:stored")
 	if newID := it.Type().WriteOnceItemID; newID != 0 {

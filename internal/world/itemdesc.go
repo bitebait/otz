@@ -59,18 +59,30 @@ func (it *Item) isDualWield() bool {
 	return it.Type().DualWield
 }
 
-func (it *Item) text() string   { v, _ := it.attrs.String("text"); return v }
-func (it *Item) writer() string { v, _ := it.attrs.String("writer"); return v }
-func (it *Item) date() int32    { v, _ := it.attrs.Int("date"); return v }
+func (it *Item) text() string {
+	if v, ok := it.attrs.String("text"); ok {
+		return v
+	}
+	return it.Type().Text
+}
 
-// Text returns the text written on the item.
+func (it *Item) writer() string { v, _ := it.attrs.String("writer"); return v }
+
+func (it *Item) date() int64 {
+	if v, ok := it.attrs.Int("date"); ok {
+		return int64(v)
+	}
+	return int64(it.Type().Date)
+}
+
+// Text returns the item's written text or the type's default text.
 func (it *Item) Text() string { return it.text() }
 
 // Writer returns the author of the text written on the item.
 func (it *Item) Writer() string { return it.writer() }
 
 // Date returns the timestamp of the item's written text.
-func (it *Item) Date() int64 { return int64(it.date()) }
+func (it *Item) Date() int64 { return it.date() }
 
 func (it *Item) specialDescription() string { v, _ := it.attrs.String("description"); return v }
 
@@ -399,7 +411,7 @@ func readableText(s *itemDescriptionText, item *Item, lookDistance int32) bool {
 			if w := item.writer(); w != "" {
 				s.WriteString(w + " wrote")
 				if d := item.date(); d > 0 {
-					s.WriteString(" on " + textlog.FormatDate(time.Unix(int64(d), 0)))
+					s.WriteString(" on " + textlog.FormatDate(time.Unix(d, 0)))
 				}
 				s.WriteString(": ")
 			} else {
