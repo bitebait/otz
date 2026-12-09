@@ -242,6 +242,9 @@ func (p *Player) MagicLevelPercent() int32 { return p.magLevelPct }
 // Soul returns the player's current soul points.
 func (p *Player) Soul() int32 { return max(0, p.soul+p.varStats[enums.STAT_SOUL]) }
 
+// BaseSoul returns the soul points before active modifiers.
+func (p *Player) BaseSoul() int32 { return p.soul }
+
 // Capacity returns the player's carrying capacity.
 func (p *Player) Capacity() float64 { return p.capacity }
 

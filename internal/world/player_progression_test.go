@@ -138,6 +138,49 @@ func TestPlayerAdvancement(t *testing.T) {
 	})
 }
 
+func TestPlayerBaseAndModifiedAttributes(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		modifier             int32
+		wantSkill            uint32
+		wantHealth, wantMana int32
+		wantSoul             int32
+	}{
+		{"bonus", 4, 10, 12, 9, 7},
+		{"penalty", -9, 0, 1, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &Player{}
+			p.player = p
+			p.healthMax, p.manaMax, p.soul = 8, 5, 3
+			skill := enums.SKILL_LAST
+			p.skills[skill][SKILL_LEVEL], p.varSkills[skill] = 6, tc.modifier
+			for _, stat := range []enums.Stats{enums.STAT_MAXHEALTH, enums.STAT_MAXMANA, enums.STAT_SOUL} {
+				p.varStats[stat] = tc.modifier
+			}
+			if got, ok := p.SkillLevel(uint32(skill)); !ok || got != 6 {
+				t.Errorf("base skill = %d, %t; want 6, true", got, ok)
+			}
+			if got, ok := p.SkillLevelWithModifiers(uint32(skill)); !ok || got != tc.wantSkill {
+				t.Errorf("effective skill = %d, %t; want %d, true", got, ok, tc.wantSkill)
+			}
+			if _, ok := p.SkillLevelWithModifiers(uint32(skill) + 1); ok {
+				t.Error("invalid skill was accepted")
+			}
+			if p.BaseMaxHealth() != 8 || p.BaseMaxMana() != 5 || p.BaseSoul() != 3 {
+				t.Error("modifiers or clamping changed the base attributes")
+			}
+			if p.MaxHealth() != tc.wantHealth || p.MaxMana() != tc.wantMana || p.Soul() != tc.wantSoul {
+				t.Errorf("effective health/mana/soul = %d/%d/%d; want %d/%d/%d", p.MaxHealth(), p.MaxMana(), p.Soul(), tc.wantHealth, tc.wantMana, tc.wantSoul)
+			}
+		})
+	}
+	c := Creature{healthMax: 8, manaMax: 5}
+	if c.BaseMaxHealth() != c.MaxHealth() || c.BaseMaxMana() != c.MaxMana() {
+		t.Error("non-player base stats differ from its effective stats")
+	}
+}
+
 func TestAddingSkillLevelsPreservesExperience(t *testing.T) {
 	s, _, _ := apiScenario(t, "", "Alice", "Bob")
 	s.must(func() {
