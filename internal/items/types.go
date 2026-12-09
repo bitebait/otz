@@ -220,9 +220,9 @@ type ItemType struct {
 	Attack, ExtraAttack, Defense, ExtraDefense, Armor, BreakChance, HitChance, MaxHitChance,
 	RuneLevel, RuneMagLevel, LightLevel, LightColor, DecayTo, RotateTo, AlwaysOnTopOrder int32
 	ShootRange, Charges, DecayTime, AttackSpeed, WieldInfo, MinReqLevel, MinReqMagicLevel,
-	Worth, LevelDoor uint32
+	Worth, LevelDoor, Date uint32
 
-	Name, PluralName, Article, Description, RuneSpellName, VocationString, Writer string
+	Name, PluralName, Article, Description, RuneSpellName, VocationString, Text, Writer string
 
 	Condition *FieldCondition
 	Abilities Abilities

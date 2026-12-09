@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Status queries now default to a 5-second interval per IP (`statusTimeout = 5000`), preventing false offline reports from server lists that poll once a minute. Explicit `statusTimeout` settings still apply.
+- The `items.xml` loader reads TFS 0.4 `r3884` item type attributes `pickupable`, `text`, and `date`. It stores dates as unsigned 32-bit Unix seconds.
 
 ## v0.1.0 — 2026-12-08
 

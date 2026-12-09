@@ -13,7 +13,7 @@ O OTZ foi testado de ponta a ponta em 8.60 com datapacks e mods originais de qua
 | Revisão | SQLite | MySQL 8 Strict / MariaDB 11 | Notas |
 |---|---|---|---|
 | `r3777` | Aprovado | MariaDB 11 aprovado | Revisão de referência para API e comportamento. |
-| `r3884` | Aprovado | Ambos aprovados | Veja as notas sobre Lua customizado abaixo. |
+| `r3884` | Aprovado | Ambos aprovados | O carregador de `items.xml` lê os atributos `pickupable`, `text` e `date` do `r3884` e armazena `date` em segundos desde a época Unix, num inteiro de 32 bits sem sinal. Veja as notas sobre Lua customizado abaixo. |
 | `r3973` | Aprovado | — | Datapack original validado em 8.60. |
 | `r3749` | Aprovado, com observação do projeto original | — | O `data/lib/000-constant.lua` original tem uma vírgula sobrando que impede carregar a biblioteca Lua até ser removida numa cópia; login, combate, registro de mortes e salvamento funcionam direto. |
 
