@@ -26,6 +26,8 @@ Before enabling `bcrypt` on an existing database, confirm that your account webs
 
 The server reads the previous hash mode from `server_config.encryption`. If it is absent, set `bcryptLegacyType` to the previous mode before enabling `bcryptUpgradeOnLogin`.
 
+In the current release, startup still logs `> Using plaintext encryption` even when `bcrypt` is active (a cosmetic log bug scheduled for the next release); confirm active `bcrypt` from `Extras: bcrypt` in the startup summary and `./otz --check`.
+
 OTZ runs its essential configuration, path, and database checks on startup. To review edits before restarting, run the optional `./otz --check --config config.lua` from the server directory. It runs the full check without listening on server ports or changing the database.
 
 ## Connection limits and admission
@@ -121,7 +123,7 @@ See the [table of tested account websites](MIGRATION.md#account-websites) and th
 - Use the OTZ database with `schemas/mysql.sql` and give your AAC its own user at `mariadb:3306`. In the AAC Compose file declare the OTZ network with `external: true` and `name: <project>_backend` (use the actual OTZ Compose project name), then attach the AAC service to it.
 - Keep port `3306` closed to the public and serve the AAC over HTTPS.
 - Copy `deploy/config.production.lua` (for example, to `deploy/config.site.lua`), point `OTZ_PRODUCTION_CONFIG` to it in `.env`, and apply the same settings from [Install](INSTALL.md#use-with-an-external-account-website-aac): `accountManager = false` and `encryptionType` matched to your site (keeping `bcrypt` when supported). Change or remove account `1`/`1`.
-- Query `otz` on `OTZ_LOGIN_PORT` (default `7171`). Set the polling interval to at least OTZ’s `statusTimeout` (300 seconds by default).
+- Query `otz` on `OTZ_LOGIN_PORT` (default `7171`). Set the website polling interval to at least OTZ’s `statusTimeout` (300 seconds by default), or lower `statusTimeout` to `5000` in `config.lua` when registering on public server lists that poll port `7171` every minute (keeping per-IP flood protection active).
 - Mount `./data` read-only so the site can read items, vocations, and stages, and match `town_id` values to your map.
 
 ### Memory by VPS size

@@ -26,6 +26,8 @@ Antes de ativar `bcrypt` numa base existente, confirme que o seu AAC aceita o fo
 
 O servidor lê o modo de hash anterior em `server_config.encryption`. Se ele estiver ausente, informe o modo anterior em `bcryptLegacyType` antes de ativar `bcryptUpgradeOnLogin`.
 
+Na versão atual, o boot ainda registra `> Using plaintext encryption` mesmo com `bcrypt` ativo (um erro cosmético de log previsto para a próxima versão); confirme o `bcrypt` ativo em `Extras: bcrypt` no resumo de inicialização e com `./otz --check`.
+
 Ao iniciar, o OTZ confere a configuração, os caminhos e o banco. Para revisar mudanças antes de reiniciar, rode `./otz --check --config config.lua` na pasta do servidor. A checagem completa é opcional e roda sem abrir portas nem alterar o banco.
 
 ## Limites de conexão e admissão
@@ -121,7 +123,7 @@ Veja a tabela de [sites de contas testados](MIGRATION.md#sites-de-contas-aac) e 
 - Use o banco do OTZ com `schemas/mysql.sql` e dê ao AAC um usuário próprio em `mariadb:3306`. No arquivo Compose do AAC, declare a rede do OTZ com `external: true` e `name: <projeto>_backend` (use o nome real do projeto Compose do OTZ) e conecte o serviço do AAC a essa rede.
 - Mantenha a porta `3306` fechada ao público e sirva o site em HTTPS.
 - Copie `deploy/config.production.lua` (por exemplo, para `deploy/config.site.lua`), aponte `OTZ_PRODUCTION_CONFIG` no `.env` e aplique os mesmos ajustes do exemplo de [Instalação](INSTALL.md#usar-com-um-site-de-contas-externo-aac): `accountManager = false` e `encryptionType` alinhado ao site (mantendo `bcrypt` quando suportado). Troque a senha ou remova a conta `1`/`1`.
-- Consulte o status em `otz` pela porta `OTZ_LOGIN_PORT` (padrão `7171`). Use um intervalo de consulta igual ou maior que o `statusTimeout` do OTZ (300 segundos por padrão).
+- Consulte o status em `otz` pela porta `OTZ_LOGIN_PORT` (padrão `7171`). Use um intervalo de consulta igual ou maior que o `statusTimeout` do OTZ (300 segundos por padrão), ou reduza `statusTimeout` para `5000` no `config.lua` ao cadastrar em listas públicas que consultam a porta `7171` a cada minuto (mantendo a trava por IP).
 - Monte `./data` só para leitura para o site ler itens, vocações e stages, e alinhe os `town_id` ao seu mapa.
 
 ### Memória por tamanho de VPS

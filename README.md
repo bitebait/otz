@@ -16,7 +16,7 @@ You need an 8.60 client. To build from source, install Git and the Go version in
 
 ### 1. Fresh local test (SQLite)
 
-1. Download and extract the Windows, Linux, or macOS package from [GitHub Releases](https://github.com/bitebait/otz/releases/latest), or build from the repository root with `./build.sh` (Linux/macOS) or `.\build.bat` (Windows). Both scripts show build progress. The Windows executable includes the OTZ icon.
+1. Download and extract the Windows, Linux, or macOS package from [GitHub Releases](https://github.com/bitebait/otz/releases/latest) (check the release notes for current cosmetic and config notes), or build from the repository root with `./build.sh` (Linux/macOS) or `.\build.bat` (Windows). Both scripts show build progress. The Windows executable includes the OTZ icon.
 2. Block external access to the login and game ports before the first start. Run `./otz` (Linux/macOS) or `.\otz.exe` / double-click `otz.exe` (Windows) as a regular user to create `config.lua` from `config.lua.dist` and the default SQLite database (`theforgottenserver.s3db`) if missing.
 3. Connect your 8.60 client to `127.0.0.1:7171`, log in with account `1` and password `1`, and use **Account Manager** to create your account and character.
 

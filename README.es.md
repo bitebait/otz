@@ -16,7 +16,7 @@ Necesitas un cliente 8.60. Para compilar desde el código fuente, instala Git y 
 
 ### 1. Prueba limpia (desde cero, con SQLite)
 
-1. Descarga y extrae el paquete para Windows, Linux o macOS desde [GitHub Releases](https://github.com/bitebait/otz/releases/latest), o compila en la raíz del repositorio con `./build.sh` (Linux/macOS) o `.\build.bat` (Windows). Ambos scripts muestran el avance de la compilación. El ejecutable de Windows incluye el icono de OTZ.
+1. Descarga y extrae el paquete para Windows, Linux o macOS desde [GitHub Releases](https://github.com/bitebait/otz/releases/latest) (consulta las notas de la versión para avisos cosméticos y de configuración), o compila en la raíz del repositorio con `./build.sh` (Linux/macOS) o `.\build.bat` (Windows). Ambos scripts muestran el avance de la compilación. El ejecutable de Windows incluye el icono de OTZ.
 2. Bloquea el acceso externo a los puertos de inicio de sesión y de juego antes del primer arranque. Ejecuta `./otz` (Linux/macOS) o `.\otz.exe` / doble clic en `otz.exe` (Windows) con un usuario normal para crear `config.lua` a partir de `config.lua.dist` y la base de datos SQLite (`theforgottenserver.s3db`) si no existen.
 3. Conecta tu cliente 8.60 a `127.0.0.1:7171`, entra con cuenta `1` y contraseña `1`, y usa el **Account Manager** para crear tu cuenta y tu personaje.
 
