@@ -238,7 +238,10 @@ func (s *Server) bindManager(sm *server.Manager, add func(server.Service, int32)
 	s.Game.SetPresenceObserver(mgr)
 	s.Game.SetChatObserver(mgr)
 	s.Logger.SetOutputHook(s.managerOutput)
-	if mp := uint16(cfg.Number(config.ManagerPort)); managerPortShared(cfg, mp) {
+	mp := uint16(cfg.Number(config.ManagerPort))
+	if mp == 0 {
+		s.out.line("> Manager protocol disabled (managerPort = 0).")
+	} else if managerPortShared(cfg, mp) {
 		add(mgr.Service(), int32(mp))
 	} else {
 		_ = sm.AddLoopback(mgr.Service(), mp)
