@@ -164,6 +164,41 @@ func TestPlayerSpeechAndEditableTextLimits(t *testing.T) {
 	})
 }
 
+func TestPlayerWriteItemClearsTypeDefaults(t *testing.T) {
+	catalog := loadItemXMLFixture(t, `<item id="2597" name="letter">
+		<attribute key="text" value="Printed letter"/>
+		<attribute key="date" value="123"/>
+	</item><item id="2598" name="letter"/>`)
+	g := NewGame(catalog, nil)
+	p := g.newPlayer("Alice", nil)
+	at := pos(100, 100, 7)
+	tile := newTile(at, true, nil)
+	g.SetTile(at.X, at.Y, at.Z, tile)
+	tile.InternalAddItem(mustItem(t, g, 351, 1))
+	if !g.placeCreature(&p.Creature, at, true) {
+		t.Fatal("could not place the writer")
+	}
+	for _, tc := range []struct {
+		id           uint16
+		keepOverride bool
+	}{{2597, true}, {2598, false}} {
+		letter := mustItem(t, g, tc.id, 1)
+		tile.InternalAddItem(letter)
+		letter.attrs.SetString("text", "Handwritten letter")
+		letter.attrs.SetString("writer", p.Name())
+		letter.attrs.SetInt("date", 456)
+		p.setWriteItem(letter, 100)
+		_, window, _ := p.getWriteItem()
+		g.PlayerWriteItem(p.id, window, "")
+		if letter.Text() != "" || letter.Writer() != "" || letter.Date() != 0 {
+			t.Errorf("item %d retained writing or revealed a default", tc.id)
+		}
+		if letter.attrs.HasString("text") != tc.keepOverride || letter.attrs.HasInt("date") != tc.keepOverride || letter.attrs.HasString("writer") {
+			t.Errorf("item %d stored the wrong overrides", tc.id)
+		}
+	}
+}
+
 type fullReloadCatalogs struct{ fakeReloader }
 
 func (fullReloadCatalogs) Monsters() (*datapack.Monsters, bool) { return &datapack.Monsters{}, true }
