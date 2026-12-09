@@ -4,7 +4,7 @@
 
 OTZ implements the 8.60 protocol and the TFS 0.4 server model, using `r3777` as the reference codebase for datapacks, `config.lua`, SQL schemas, and the Lua API. For line-by-line coverage and references to the original code, see the [technical compatibility matrix](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md).
 
-In the current inventory, `1,499` of `1,500` tracked `r3777` items are implemented (`77` incoming and `139` outgoing 8.60 opcodes, `54` Admin and Manager protocol messages and commands, `399` engine Lua API functions, `130` `data/lib` helpers, `93` constant prefixes, `234` engine `config.lua` keys, `234` XML records, and `31` SQL tables), with `0` pending and `0` partial entries; the only absent entry is legacy `ProtocolHTTP` (already disabled in the default `r3777` build).
+OTZ implements `1,499` of the `1,500` tracked `r3777` items, including `77` incoming and `139` outgoing 8.60 opcodes, `54` Admin and Manager protocol messages and commands, `399` engine Lua API functions, `130` `data/lib` helpers, `93` constant prefixes, `234` engine `config.lua` keys, `234` XML records, and `31` SQL tables. The only missing entry is legacy `ProtocolHTTP`, which was disabled in the default `r3777` build. There are no pending or partial entries.
 
 ## TFS 0.4 datapacks
 
