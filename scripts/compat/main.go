@@ -138,14 +138,6 @@ func buildAll(root, goDir string) ([]*Section, *Section, error) {
 	return secs, lua, nil
 }
 
-var statusLabels = map[string]string{
-	statePending:  "pending",
-	stateDone:     "implemented",
-	statePartial:  "partial",
-	stateNamedErr: "named error",
-	stateAbsent:   "absent",
-}
-
 func render(secs []*Section, lua *Section, goDir string) []byte {
 	var b bytes.Buffer
 	w := func(f string, a ...any) { fmt.Fprintf(&b, f, a...) }
@@ -198,7 +190,7 @@ func render(secs []*Section, lua *Section, goDir string) []byte {
 			for i, c := range r.Cols {
 				cells[i] = esc(c)
 			}
-			cells[len(cells)-1] = statusLabels[r.State]
+			cells[len(cells)-1] = r.State
 			w("| %s |\n", strings.Join(cells, " | "))
 		}
 		w("\n")
