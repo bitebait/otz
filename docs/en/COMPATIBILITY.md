@@ -13,7 +13,7 @@ Automated 8.60 end-to-end runs validated original datapacks and mods across four
 | Revision | SQLite | MySQL 8 Strict / MariaDB 11 | Notes |
 |---|---|---|---|
 | `r3777` | Passed | MariaDB 11 passed | API and behavior reference revision. |
-| `r3884` | Passed | Both passed | The `items.xml` loader reads the `r3884` attributes `pickupable`, `text`, and `date` and stores `date` as Unix seconds in an unsigned 32-bit integer. See the custom Lua notes below. |
+| `r3884` | Passed | Both passed | OTZ reads `pickupable`, `text`, and `date` from `items.xml` and uses the type's text and date when the item has no value of its own. Text cleared on an editable item stays blank after saving and reloading. Dates in the XML use unsigned 32-bit Unix seconds. See the Lua notes below. |
 | `r3973` | Passed | — | Original datapack validated on 8.60. |
 | `r3749` | Passed, with upstream note | — | Upstream `data/lib/000-constant.lua` has a trailing comma that stops Lua lib loading until removed on a copy; login, combat, death records, and saves work out of the box. |
 

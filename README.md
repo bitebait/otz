@@ -34,7 +34,7 @@ For Docker Compose (`otz` + `mariadb`) from a repository clone, follow the [Dock
 
 OTZ uses TFS 0.4 `r3777` as its API and behavior reference, implementing `1,499` of `1,500` tracked items (including `77` incoming and `139` outgoing 8.60 opcodes, `399` Lua API functions, `234` engine `config.lua` keys, and `31` SQL tables; only unused legacy `ProtocolHTTP` is absent). Tests covered `r3749`, `r3777`, `r3884`, and `r3973` datapacks on SQLite, `r3777` and `r3884` on MariaDB 11, and `r3884` on MySQL 8 (strict mode). For `r3749`, remove the upstream trailing comma from `data/lib/000-constant.lua` in a copy of the datapack.
 
-The `items.xml` loader reads the `r3884` attributes `pickupable`, `text`, and `date` and stores `date` as Unix seconds in an unsigned 32-bit integer.
+OTZ reads `pickupable`, `text`, and `date` from `r3884` item definitions. An item inherits its type's text and date when those fields are absent on the item, and text cleared on an editable item stays blank after saving and reloading.
 
 Cast spectator mode is enabled in `config.lua.dist` (`enableCast = true`), while additional TFS 0.3.7 and OTX2 features (such as AutoLoot and monster field rules) stay opt-in in `config.lua`. Details by revision, custom script notes, and current scope are in [Compatibility](docs/en/COMPATIBILITY.md).
 
