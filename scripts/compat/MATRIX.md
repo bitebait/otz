@@ -30,375 +30,373 @@ Lua inventory: 385 in luascript.cpp + 14 in NpcScript and MoveEventScript = **39
 
 ## Reasons for deviations and pending work
 
-A deviation is a deliberate difference from the original C++ to address a bug, crash, security issue, or technical limitation. A pending reason records work awaiting implementation. The records in `scripts/compat/motivos.tsv` appear before each family’s table and leave the Status column unchanged.
-
-| ID | Type | Family | Scope |
-|---|---|---|---|
-| D1 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 3 row(s) + family-wide policy |
-| D27 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 2 row(s) |
-| D42 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D56 | deviation (state preservation) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D58 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D66 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D76 | deviation (state preservation) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D82 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D84 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 2 row(s) |
-| D90 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D116 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D117 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D126 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D130 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D134 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D137 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D148 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D152 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D155 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 2 row(s) |
-| D162 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 2 row(s) |
-| D207 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D212 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D268 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D269 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D277 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D280 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D298 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D300 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D307 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) | 3 row(s) |
-| D315 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D316 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) | 2 row(s) |
-| D317 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 3 row(s) |
-| D319 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D321 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 4 row(s) |
-| D322 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D323 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 7 row(s) |
-| D330 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D331 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D357 | deviation (state preservation) | [Incoming opcodes (client → server)](#opcodes-in) | 1 row(s) |
-| D358 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) | 8 row(s) |
-| D2 | deviation (crash) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D25 | deviation (crash) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D26 | deviation (crash) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D39 | deviation (crash) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D75 | deviation (security) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D81 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D85 | deviation (crash) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D87 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D88 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 2 row(s) |
-| D89 | deviation (robustness) | [Outgoing opcodes (server → client)](#opcodes-out) | 2 row(s) |
-| D99 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D110 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D111 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 2 row(s) |
-| D112 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D113 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D114 | deviation (robustness) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D170 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D200 | deviation (performance) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D205 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 2 row(s) |
-| D297 | deviation (robustness) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D320 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) | 3 row(s) |
-| D356 | deviation (state preservation) | [Outgoing opcodes (server → client)](#opcodes-out) | 1 row(s) |
-| D46 | deviation (technical limitation) | [Protocols (protocolId per class)](#protocols) | 1 row(s) |
-| D62 | deviation (security) | [Protocols (protocolId per class)](#protocols) | 2 row(s) |
-| D71 | deviation (security) | [Protocols (protocolId per class)](#protocols) | 1 row(s) |
-| D115 | deviation (robustness) | [Protocols (protocolId per class)](#protocols) | 1 row(s) |
-| D160 | deviation (bug) | [Protocols (protocolId per class)](#protocols) | 1 row(s) |
-| D180 | deviation (security) | [Protocols (protocolId per class)](#protocols) | 1 row(s) |
-| D295 | deviation (state preservation) | [Protocols (protocolId per class)](#protocols) | 1 row(s) |
-| D296 | deviation (security) | [Protocols (protocolId per class)](#protocols) | 1 row(s) |
-| D308 | deviation (robustness) | [Protocols (protocolId per class)](#protocols) | 1 row(s) |
-| D309 | deviation (robustness) | [Protocols (protocolId per class)](#protocols) | 3 row(s) |
-| D339 | deviation (identity) | [Protocols (protocolId per class)](#protocols) | 1 row(s) |
-| D341 | deviation (robustness) | [Protocols (protocolId per class)](#protocols) | 2 row(s) |
-| D342 | deviation (security) | [Protocols (protocolId per class)](#protocols) | 7 row(s) |
-| D355 | deviation (bug) | [Protocols (protocolId per class)](#protocols) | 1 row(s) |
-| D288 | deviation (robustness) | [Admin and Manager protocols (message and command enums)](#admin-manager) | 1 row(s) |
-| D289 | deviation (robustness) | [Admin and Manager protocols (message and command enums)](#admin-manager) | 1 row(s) |
-| D327 | deviation (bug) | [Admin and Manager protocols (message and command enums)](#admin-manager) | 3 row(s) |
-| D328 | deviation (bug) | [Admin and Manager protocols (message and command enums)](#admin-manager) | 2 row(s) |
-| D3 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D4 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D5 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D14 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) | 2 row(s) |
-| D18 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) | 0 row(s) + family-wide policy |
-| D22 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) | 5 row(s) |
-| D23 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D28 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 0 row(s) + family-wide policy |
-| D33 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) | 2 row(s) |
-| D34 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D35 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D41 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) | 0 row(s) + family-wide policy |
-| D47 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) | 2 row(s) |
-| D50 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D51 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D53 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D59 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D61 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D63 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D64 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) | 2 row(s) |
-| D65 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D72 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D74 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) | 0 row(s) + family-wide policy |
-| D77 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) | 0 row(s) + family-wide policy |
-| D80 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D94 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D95 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D120 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D135 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D138 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D140 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D142 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D156 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D176 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D179 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D183 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D184 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D185 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D186 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D187 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D189 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D190 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D191 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D192 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 0 row(s) + family-wide policy |
-| D193 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) | 0 row(s) + family-wide policy |
-| D194 | deviation (performance) | [Registered Lua functions (luascript.cpp)](#lua) | 0 row(s) + family-wide policy |
-| D197 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D217 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D231 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 2 row(s) |
-| D246 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D249 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D250 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) | 3 row(s) |
-| D254 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 4 row(s) |
-| D258 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D259 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 2 row(s) |
-| D261 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D262 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 4 row(s) |
-| D263 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 3 row(s) |
-| D301 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D302 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D310 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D325 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D336 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D337 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) | 2 row(s) |
-| D338 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D344 | deviation (performance) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D349 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D352 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D353 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D359 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 3 row(s) |
-| D363 | deviation (compatibility) | [Registered Lua functions (luascript.cpp)](#lua) | 4 row(s) |
-| D364 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) | 1 row(s) |
-| D38 | deviation (crash) | [Lua functions registered outside luascript.cpp (NpcScript, MoveEventScript)](#lua-extra) | 1 row(s) |
-| D43 | deviation (crash) | [Lua functions registered outside luascript.cpp (NpcScript, MoveEventScript)](#lua-extra) | 1 row(s) |
-| D139 | deviation (robustness) | [Lua functions registered outside luascript.cpp (NpcScript, MoveEventScript)](#lua-extra) | 1 row(s) |
-| D257 | deviation (bug) | [Lua functions registered outside luascript.cpp (NpcScript, MoveEventScript)](#lua-extra) | 1 row(s) |
-| D276 | deviation (bug) | [Lua functions defined in data/lib (datapack)](#lua-lib) | 1 row(s) |
-| D283 | deviation (robustness) | [Lua functions defined in data/lib (datapack)](#lua-lib) | 1 row(s) |
-| D16 | deviation (technical limitation) | [Datapack and mod XML records](#xml) | 2 row(s) |
-| D17 | deviation (technical limitation) | [Datapack and mod XML records](#xml) | 2 row(s) |
-| D19 | deviation (crash) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D29 | deviation (security) | [Datapack and mod XML records](#xml) | 2 row(s) |
-| D30 | deviation (crash) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D31 | deviation (crash) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D32 | deviation (technical limitation) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D36 | deviation (security) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D37 | deviation (crash) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D40 | deviation (crash) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D48 | deviation (crash) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D49 | deviation (crash) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D57 | deviation (robustness) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D60 | deviation (security) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D67 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D69 | deviation (robustness) | [Datapack and mod XML records](#xml) | 7 row(s) |
-| D70 | deviation (fault isolation) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D83 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D91 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D92 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D93 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D100 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D104 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D105 | deviation (bug) | [Datapack and mod XML records](#xml) | 2 row(s) |
-| D121 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D124 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D132 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D133 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D141 | deviation (security) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D144 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D146 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D153 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D154 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D157 | deviation (security) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D158 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D171 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D172 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D173 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D174 | deviation (security) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D175 | deviation (bug) | [Datapack and mod XML records](#xml) | 2 row(s) |
-| D181 | deviation (security) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D182 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D188 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D196 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D198 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D199 | deviation (bug) | [Datapack and mod XML records](#xml) | 2 row(s) |
-| D201 | deviation (bug) | [Datapack and mod XML records](#xml) | 8 row(s) |
-| D202 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D203 | deviation (bug) | [Datapack and mod XML records](#xml) | 3 row(s) |
-| D204 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D206 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D208 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D210 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D211 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D214 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D215 | deviation (bug) | [Datapack and mod XML records](#xml) | 2 row(s) |
-| D219 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D220 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D221 | deviation (bug) | [Datapack and mod XML records](#xml) | 2 row(s) |
-| D223 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D224 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D225 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D247 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D251 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D252 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D253 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D255 | deviation (bug) | [Datapack and mod XML records](#xml) | 2 row(s) |
-| D256 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D260 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D267 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D279 | deviation (robustness) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D284 | deviation (robustness) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D304 | deviation (bug) | [Datapack and mod XML records](#xml) | 2 row(s) |
-| D305 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D306 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D318 | deviation (crash) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D350 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D354 | deviation (bug) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D361 | deviation (compatibility) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D365 | deviation (performance) | [Datapack and mod XML records](#xml) | 1 row(s) |
-| D8 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D11 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D12 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D13 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D15 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D20 | deviation (security) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D21 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D24 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D68 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 3 row(s) |
-| D73 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D78 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 0 row(s) + family-wide policy |
-| D79 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D86 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 9 row(s) |
-| D96 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D98 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 2 row(s) |
-| D103 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 2 row(s) |
-| D108 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D118 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D131 | deviation (security) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) + family-wide policy |
-| D143 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 2 row(s) |
-| D147 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D167 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D168 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D209 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D216 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D218 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D222 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 3 row(s) |
-| D287 | deviation (performance) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D299 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 3 row(s) |
-| D314 | deviation (security) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D326 | deviation (security) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 2 row(s) |
-| D329 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D340 | deviation (identity) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D343 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D345 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 0 row(s) + family-wide policy |
-| D346 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D347 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 0 row(s) + family-wide policy |
-| D348 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D360 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D362 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) | 1 row(s) |
-| D6 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 5 row(s) |
-| D7 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 17 row(s) |
-| D9 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D10 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D44 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D45 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D52 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D54 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 5 row(s) |
-| D55 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 4 row(s) |
-| D97 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D101 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 4 row(s) |
-| D102 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D106 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D107 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 9 row(s) |
-| D109 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D119 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D122 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D123 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D125 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 4 row(s) |
-| D127 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D128 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 5 row(s) |
-| D129 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D136 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D145 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D149 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 5 row(s) |
-| D150 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D151 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D159 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D161 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D163 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D164 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D165 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D166 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D169 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D177 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D178 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D195 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D213 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D226 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 4 row(s) |
-| D227 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D228 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 5 row(s) |
-| D229 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D230 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D232 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D233 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D234 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D235 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D236 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D237 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D238 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D239 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 4 row(s) |
-| D240 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D241 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D242 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D243 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D244 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D245 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 5 row(s) |
-| D248 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D264 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 4 row(s) |
-| D265 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 5 row(s) |
-| D266 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D270 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D271 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 7 row(s) |
-| D272 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D273 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 6 row(s) |
-| D274 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D275 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D278 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 6 row(s) |
-| D281 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D282 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D285 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D286 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D290 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D291 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 3 row(s) |
-| D292 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 5 row(s) |
-| D293 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 5 row(s) |
-| D294 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D303 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D311 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D312 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D313 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D324 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D332 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D333 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 2 row(s) |
-| D334 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D335 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 1 row(s) |
-| D351 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) | 4 row(s) |
+| ID | Type | Family |
+|---|---|---|
+| D1 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D27 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D42 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D56 | deviation (state preservation) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D58 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D66 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D76 | deviation (state preservation) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D82 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D84 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D90 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D116 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D117 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D126 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D130 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D134 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D137 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D148 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D152 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D155 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D162 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D207 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D212 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D268 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D269 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D277 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D280 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D298 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D300 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D307 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D315 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D316 | deviation (robustness) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D317 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D319 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D321 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D322 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D323 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D330 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D331 | deviation (bug) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D357 | deviation (state preservation) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D358 | deviation (security) | [Incoming opcodes (client → server)](#opcodes-in) |
+| D2 | deviation (crash) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D25 | deviation (crash) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D26 | deviation (crash) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D39 | deviation (crash) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D75 | deviation (security) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D81 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D85 | deviation (crash) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D87 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D88 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D89 | deviation (robustness) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D99 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D110 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D111 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D112 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D113 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D114 | deviation (robustness) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D170 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D200 | deviation (performance) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D205 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D297 | deviation (robustness) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D320 | deviation (bug) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D356 | deviation (state preservation) | [Outgoing opcodes (server → client)](#opcodes-out) |
+| D46 | deviation (technical limitation) | [Protocols (protocolId per class)](#protocols) |
+| D62 | deviation (security) | [Protocols (protocolId per class)](#protocols) |
+| D71 | deviation (security) | [Protocols (protocolId per class)](#protocols) |
+| D115 | deviation (robustness) | [Protocols (protocolId per class)](#protocols) |
+| D160 | deviation (bug) | [Protocols (protocolId per class)](#protocols) |
+| D180 | deviation (security) | [Protocols (protocolId per class)](#protocols) |
+| D295 | deviation (state preservation) | [Protocols (protocolId per class)](#protocols) |
+| D296 | deviation (security) | [Protocols (protocolId per class)](#protocols) |
+| D308 | deviation (robustness) | [Protocols (protocolId per class)](#protocols) |
+| D309 | deviation (robustness) | [Protocols (protocolId per class)](#protocols) |
+| D339 | deviation (identity) | [Protocols (protocolId per class)](#protocols) |
+| D341 | deviation (robustness) | [Protocols (protocolId per class)](#protocols) |
+| D342 | deviation (security) | [Protocols (protocolId per class)](#protocols) |
+| D355 | deviation (bug) | [Protocols (protocolId per class)](#protocols) |
+| D288 | deviation (robustness) | [Admin and Manager protocols (message and command enums)](#admin-manager) |
+| D289 | deviation (robustness) | [Admin and Manager protocols (message and command enums)](#admin-manager) |
+| D327 | deviation (bug) | [Admin and Manager protocols (message and command enums)](#admin-manager) |
+| D328 | deviation (bug) | [Admin and Manager protocols (message and command enums)](#admin-manager) |
+| D3 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D4 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D5 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D14 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D18 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D22 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D23 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D28 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D33 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D34 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D35 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D41 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D47 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D50 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D51 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D53 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D59 | deviation (crash) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D61 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D63 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D64 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D65 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D72 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D74 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D77 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D80 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D94 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D95 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D120 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D135 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D138 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D140 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D142 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D156 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D176 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D179 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D183 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D184 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D185 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D186 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D187 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D189 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D190 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D191 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D192 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D193 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D194 | deviation (performance) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D197 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D217 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D231 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D246 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D249 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D250 | deviation (robustness) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D254 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D258 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D259 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D261 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D262 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D263 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D301 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D302 | deviation (security) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D310 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D325 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D336 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D337 | deviation (technical limitation) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D338 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D344 | deviation (performance) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D349 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D352 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D353 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D359 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D363 | deviation (compatibility) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D364 | deviation (bug) | [Registered Lua functions (luascript.cpp)](#lua) |
+| D38 | deviation (crash) | [Lua functions registered outside luascript.cpp (NpcScript, MoveEventScript)](#lua-extra) |
+| D43 | deviation (crash) | [Lua functions registered outside luascript.cpp (NpcScript, MoveEventScript)](#lua-extra) |
+| D139 | deviation (robustness) | [Lua functions registered outside luascript.cpp (NpcScript, MoveEventScript)](#lua-extra) |
+| D257 | deviation (bug) | [Lua functions registered outside luascript.cpp (NpcScript, MoveEventScript)](#lua-extra) |
+| D276 | deviation (bug) | [Lua functions defined in data/lib (datapack)](#lua-lib) |
+| D283 | deviation (robustness) | [Lua functions defined in data/lib (datapack)](#lua-lib) |
+| D16 | deviation (technical limitation) | [Datapack and mod XML records](#xml) |
+| D17 | deviation (technical limitation) | [Datapack and mod XML records](#xml) |
+| D19 | deviation (crash) | [Datapack and mod XML records](#xml) |
+| D29 | deviation (security) | [Datapack and mod XML records](#xml) |
+| D30 | deviation (crash) | [Datapack and mod XML records](#xml) |
+| D31 | deviation (crash) | [Datapack and mod XML records](#xml) |
+| D32 | deviation (technical limitation) | [Datapack and mod XML records](#xml) |
+| D36 | deviation (security) | [Datapack and mod XML records](#xml) |
+| D37 | deviation (crash) | [Datapack and mod XML records](#xml) |
+| D40 | deviation (crash) | [Datapack and mod XML records](#xml) |
+| D48 | deviation (crash) | [Datapack and mod XML records](#xml) |
+| D49 | deviation (crash) | [Datapack and mod XML records](#xml) |
+| D57 | deviation (robustness) | [Datapack and mod XML records](#xml) |
+| D60 | deviation (security) | [Datapack and mod XML records](#xml) |
+| D67 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D69 | deviation (robustness) | [Datapack and mod XML records](#xml) |
+| D70 | deviation (fault isolation) | [Datapack and mod XML records](#xml) |
+| D83 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D91 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D92 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D93 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D100 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D104 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D105 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D121 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D124 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D132 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D133 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D141 | deviation (security) | [Datapack and mod XML records](#xml) |
+| D144 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D146 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D153 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D154 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D157 | deviation (security) | [Datapack and mod XML records](#xml) |
+| D158 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D171 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D172 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D173 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D174 | deviation (security) | [Datapack and mod XML records](#xml) |
+| D175 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D181 | deviation (security) | [Datapack and mod XML records](#xml) |
+| D182 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D188 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D196 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D198 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D199 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D201 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D202 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D203 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D204 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D206 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D208 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D210 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D211 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D214 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D215 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D219 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D220 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D221 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D223 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D224 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D225 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D247 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D251 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D252 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D253 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D255 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D256 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D260 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D267 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D279 | deviation (robustness) | [Datapack and mod XML records](#xml) |
+| D284 | deviation (robustness) | [Datapack and mod XML records](#xml) |
+| D304 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D305 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D306 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D318 | deviation (crash) | [Datapack and mod XML records](#xml) |
+| D350 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D354 | deviation (bug) | [Datapack and mod XML records](#xml) |
+| D361 | deviation (compatibility) | [Datapack and mod XML records](#xml) |
+| D365 | deviation (performance) | [Datapack and mod XML records](#xml) |
+| D8 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D11 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D12 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D13 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D15 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D20 | deviation (security) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D21 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D24 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D68 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D73 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D78 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D79 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D86 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D96 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D98 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D103 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D108 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D118 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D131 | deviation (security) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D143 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D147 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D167 | deviation (technical limitation) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D168 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D209 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D216 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D218 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D222 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D287 | deviation (performance) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D299 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D314 | deviation (security) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D326 | deviation (security) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D329 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D340 | deviation (identity) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D343 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D345 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D346 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D347 | deviation (robustness) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D348 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D360 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D362 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D6 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D7 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D9 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D10 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D44 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D45 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D52 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D54 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D55 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D97 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D101 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D102 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D106 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D107 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D109 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D119 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D122 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D123 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D125 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D127 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D128 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D129 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D136 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D145 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D149 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D150 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D151 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D159 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D161 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D163 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D164 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D165 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D166 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D169 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D177 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D178 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D195 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D213 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D226 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D227 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D228 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D229 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D230 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D232 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D233 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D234 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D235 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D236 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D237 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D238 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D239 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D240 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D241 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D242 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D243 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D244 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D245 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D248 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D264 | deviation (performance) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D265 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D266 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D270 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D271 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D272 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D273 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D274 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D275 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D278 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D281 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D282 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D285 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D286 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D290 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D291 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D292 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D293 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D294 | deviation (robustness) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D303 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D311 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D312 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D313 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D324 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D332 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D333 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D334 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D335 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
+| D351 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
 
 <a id="opcodes-in"></a>
 ## Incoming opcodes (client → server)

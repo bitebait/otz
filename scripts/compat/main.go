@@ -203,17 +203,13 @@ func renderReasonIndex(b *bytes.Buffer, secs []*Section) {
 	var rows []string
 	for _, s := range secs {
 		for _, r := range s.Reasons {
-			scope := fmt.Sprintf("%d row(s)", len(r.Keys))
-			if r.Whole {
-				scope += " + family-wide policy"
-			}
-			rows = append(rows, fmt.Sprintf("| %s | %s | [%s](#%s) | %s |\n", r.ID, r.label(), esc(s.Title), s.ID, scope))
+			rows = append(rows, fmt.Sprintf("| %s | %s | [%s](#%s) |\n", r.ID, r.label(), esc(s.Title), s.ID))
 		}
 	}
 	if len(rows) == 0 {
 		return
 	}
-	fmt.Fprintf(b, "## Reasons for deviations and pending work\n\nA deviation is a deliberate difference from the original C++ to address a bug, crash, security issue, or technical limitation. A pending reason records work awaiting implementation. The records in `scripts/compat/motivos.tsv` appear before each family’s table and leave the Status column unchanged.\n\n| ID | Type | Family | Scope |\n|---|---|---|---|\n")
+	b.WriteString("## Reasons for deviations and pending work\n\n| ID | Type | Family |\n|---|---|---|\n")
 	for _, r := range rows {
 		b.WriteString(r)
 	}

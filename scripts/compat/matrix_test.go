@@ -1027,6 +1027,26 @@ func TestApplyReasonsOrphans(t *testing.T) {
 	}
 }
 
+func TestReasonIndex(t *testing.T) {
+	section := &Section{
+		ID:    "example",
+		Title: "Example family",
+		Reasons: []Reason{
+			{ID: "D1", Kind: "deviation", Detail: "bug", Keys: []string{"example"}},
+			{ID: "P1", Kind: "pending", Detail: "example", Whole: true},
+		},
+	}
+	var index bytes.Buffer
+	renderReasonIndex(&index, []*Section{section})
+	want := "## Reasons for deviations and pending work\n\n" +
+		"| ID | Type | Family |\n|---|---|---|\n" +
+		"| D1 | deviation (bug) | [Example family](#example) |\n" +
+		"| P1 | pending (example) | [Example family](#example) |\n\n"
+	if got := index.String(); got != want {
+		t.Fatalf("reason index = %q, want %q", got, want)
+	}
+}
+
 // Reasons resolve against the original source and appear in the matrix without changing row statuses.
 func TestReasonsRendered(t *testing.T) {
 	needSrc(t)
