@@ -44,7 +44,8 @@ make bench > before.txt
 make bench > after.txt
 benchstat before.txt after.txt
 
-go test -p 2 -timeout=2m -run='^$' -bench=. -benchmem -count=5 ./internal/dispatch
+go test -p 2 -timeout=2m -run='^$' -bench='Benchmark(Queue_Submit|TickMetrics|TaskDurationHistogramSnapshot)' -benchmem -count=5 ./internal/dispatch
+go test -p 2 -timeout=2m -run='^$' -bench='^BenchmarkDispatchTaskDurationEncoder$' -benchmem -count=5 ./internal/boot
 ```
 
 Run the two captures on the revisions you want to compare. Use the same machine, Go version, and runtime settings, and keep other workloads off the machine during each capture.
@@ -55,7 +56,13 @@ For a server benchmark, start OTZ with a copy of your datapack and database on l
 go run ./tools/otz-loadgen --realistic --login 127.0.0.1:7171 --data data --accounts accounts.csv --bots 1 --duration 60s --seed 1
 ```
 
-While the server is running, have Prometheus scrape `http://127.0.0.1:9090/metrics` every second, or use `curl` to inspect a sample. Compare completed GC cycles, the pause histogram, heap size, and Go-managed memory alongside the login and action timings from the load generator. Record the revision, datapack, database, CPU, Go version, runtime settings, and scenario with each result.
+While the server is running, have Prometheus scrape `http://127.0.0.1:9090/metrics` every second, or use `curl` to inspect a sample. Compare GC and memory metrics, the dispatcher task duration histogram, and the load generator's login and action timings. For example, this PromQL query estimates the 99th percentile of dispatcher task duration in seconds over the last minute.
+
+```promql
+histogram_quantile(0.99, sum by (le) (rate(tfs_dispatch_task_duration_seconds_bucket[1m])))
+```
+
+Use the same load and scrape interval in both runs. Record the revision, datapack, database, CPU, Go version, runtime settings, and scenario with each result.
 
 ## Comments, messages, and commits
 

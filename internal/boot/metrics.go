@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/bitebait/otz/internal/dispatch"
 )
 
 const (
@@ -41,6 +43,7 @@ type connCloseSample struct {
 type metricsSnapshot struct {
 	Actions, Movements, CreatureScripts, GlobalEvents, Spells, NPC slowMetric
 	Dispatch                                                       slowMetric
+	DispatchTaskDuration                                           dispatch.TaskDurationHistogram
 	RecoveredPanics                                                uint64
 	ConnCloses                                                     []connCloseSample
 }
@@ -76,6 +79,7 @@ func (s *Server) metricsSnapshot() metricsSnapshot {
 	if queue := s.metricsQueue.Load(); queue != nil {
 		tick := queue.TickMetrics()
 		values.Dispatch = slowMetric{Count: tick.SlowTicksTotal, Max: tick.SlowMax}
+		values.DispatchTaskDuration = queue.TaskDurationHistogram()
 		values.RecoveredPanics = tick.RecoveredPanics
 	}
 	scripts := s.metricsScripts.Load()
@@ -219,7 +223,49 @@ func writeMetrics(w http.ResponseWriter, ready bool, snapshot metricsSnapshot) {
 		fmt.Fprintf(&out, "tfs_conn_close_total{protocol=%q,reason=%q} %d\n", sample.Protocol, sample.Reason, sample.Total)
 	}
 	appendRuntimeMetrics(&out)
+	var buffer [2048]byte
+	out.Write(appendDispatchTaskDuration(buffer[:0], snapshot.DispatchTaskDuration))
 	_, _ = w.Write([]byte(out.String()))
+}
+
+func appendDispatchTaskDuration(dst []byte, h dispatch.TaskDurationHistogram) []byte {
+	const name = "tfs_dispatch_task_duration_seconds"
+	const bucket = name + "_bucket{le=\""
+	dst = append(dst, "# HELP "+name+" Dispatcher task execution duration in seconds.\n# TYPE "+name+" histogram\n"...)
+	var total uint64
+	bounds := dispatch.TaskDurationBounds()
+	for i, count := range h.Buckets {
+		total += count
+		dst = append(dst, bucket...)
+		if i < len(bounds) {
+			dst = appendNanosecondsAsSeconds(dst, uint64(bounds[i]))
+		} else {
+			dst = append(dst, "+Inf"...)
+		}
+		dst = append(dst, "\"} "...)
+		dst = strconv.AppendUint(dst, total, 10)
+		dst = append(dst, '\n')
+	}
+	dst = append(dst, name+"_sum "...)
+	dst = appendNanosecondsAsSeconds(dst, h.SumNanoseconds)
+	dst = append(dst, "\n"+name+"_count "...)
+	dst = strconv.AppendUint(dst, total, 10)
+	return append(dst, '\n')
+}
+
+func appendNanosecondsAsSeconds(dst []byte, ns uint64) []byte {
+	const scale = uint64(time.Second)
+	dst = strconv.AppendUint(dst, ns/scale, 10)
+	if fraction := ns % scale; fraction != 0 {
+		start := len(dst)
+		// The leading digit pads the fraction to nine places before becoming the point.
+		dst = strconv.AppendUint(dst, scale+fraction, 10)
+		dst[start] = '.'
+		for dst[len(dst)-1] == '0' {
+			dst = dst[:len(dst)-1]
+		}
+	}
+	return dst
 }
 
 func metricSeconds(duration time.Duration) string {
