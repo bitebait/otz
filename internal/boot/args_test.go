@@ -51,7 +51,7 @@ func TestParseArgsHandlesOverridesAndHelp(t *testing.T) {
 	}
 	const checkHelp = "  --check                  Check config, paths, database, and Lua without writing or starting.\n" +
 		"  --check --fix-case       Preview and confirm datapack filename changes (Linux terminal only).\n" +
-		"  --init-sqlite [FILE]      Create a new SQLite database from schemas/sqlite.sql.\n"
+		"  --init-sqlite [FILE]     Create a new SQLite database from schemas/sqlite.sql.\n"
 	if strings.ContainsRune(out.String(), '\t') || !strings.Contains(out.String(), checkHelp) {
 		t.Errorf("--help has misaligned --check guidance:\n%s", &out)
 	}
