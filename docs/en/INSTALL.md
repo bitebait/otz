@@ -69,7 +69,7 @@ For a fresh server, import `schemas/mysql.sql` into an empty database. If you do
 
 ## Use with an external account website (AAC)
 
-OTZ ships only the server engine and works with **external account websites** (tested with **MyAAC**, **Gesior2012**, and **Znote AAC**) sharing the same MySQL 8 or MariaDB 11 database (`schemas/mysql.sql`).
+OTZ ships only the server engine. It works with [tested external account websites](MIGRATION.md#account-websites) that share its MySQL 8 or MariaDB 11 database (`schemas/mysql.sql`).
 
 ### Example (OTZ + MyAAC on the same host)
 
@@ -103,7 +103,7 @@ MyAAC's **Create Character** copies a template from the `players` table for the 
 
 4. Before opening to players: change or remove the initial `1`/`1` account in the database, run `./otz --check`, keep the site's status polling interval at or above `statusTimeout` (to avoid false offline notices), serve the website over HTTPS, and keep port `3306` closed to the public.
 
-See per-website notes in the [account websites table](MIGRATION.md#account-websites) and Docker Compose setup in the [operations guide](OPERATIONS.md#use-an-external-account-website-aac).
+For Docker Compose setup, see the [operations guide](OPERATIONS.md#use-an-external-account-website-aac).
 
 ## Check the configuration
 

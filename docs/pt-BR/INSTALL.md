@@ -69,7 +69,7 @@ Se o servidor for novo, importe `schemas/mysql.sql` num banco vazio. Se ainda n�
 
 ## Usar com um site de contas externo (AAC)
 
-O OTZ entrega apenas a engine do servidor e funciona com **sites de contas externos** (testado com **MyAAC**, **Gesior2012** e **Znote AAC**) compartilhando o mesmo banco MySQL 8 ou MariaDB 11 (`schemas/mysql.sql`).
+O OTZ entrega apenas a engine do servidor. Ele funciona com [sites de contas externos já testados](MIGRATION.md#sites-de-contas-aac) que compartilham seu banco MySQL 8 ou MariaDB 11 (`schemas/mysql.sql`).
 
 ### Exemplo (OTZ + MyAAC na mesma máquina)
 
@@ -103,7 +103,7 @@ No MyAAC, **Create Character** copia da tabela `players` o modelo da vocação e
 
 4. Antes de abrir ao público: troque a senha ou remova a conta inicial `1`/`1` no banco, rode `./otz --check`, alinhe o intervalo de status do site ao `statusTimeout` (para evitar falso aviso de servidor offline), publique o site em HTTPS e mantenha a porta `3306` fechada ao público.
 
-Veja detalhes por site testado na [tabela de sites de contas](MIGRATION.md#sites-de-contas-aac) e como conectar um site externo no Docker Compose no [guia de operação](OPERATIONS.md#usar-um-site-de-contas-externo-aac).
+Para conectar o site ao Docker Compose, veja o [guia de operação](OPERATIONS.md#usar-um-site-de-contas-externo-aac).
 
 ## Conferir a configuração
 

@@ -26,8 +26,6 @@ Antes de activar `bcrypt` en una base existente, confirma que tu AAC acepta el f
 
 El servidor lee el modo de hash anterior de `server_config.encryption`. Si falta, indica el modo anterior en `bcryptLegacyType` antes de activar `bcryptUpgradeOnLogin`.
 
-En la versión actual, el arranque todavía registra `> Using plaintext encryption` aunque `bcrypt` esté activo (un fallo cosmético de log previsto para la próxima versión); confirma `bcrypt` activo en `Extras: bcrypt` del resumen de arranque y con `./otz --check`.
-
 Al arrancar, OTZ comprueba la configuración, las rutas y la base de datos. Para revisar cambios antes de reiniciar, ejecuta `./otz --check --config config.lua` desde la carpeta del servidor. La revisión completa es opcional y se hace sin abrir puertos ni modificar la base.
 
 ## Límites de conexión y admisión
