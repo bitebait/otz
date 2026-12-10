@@ -23,7 +23,10 @@ En `macos-latest`, la CI ejecuta las pruebas de paquetes y `build.sh`, con un tr
 
 ### Lua en scripts personalizados de r3884
 
-Como OTZ sigue la API Lua de `r3777`, revisa en scripts de `r3884` las llamadas que pasan argumentos opcionales adicionales para habilidades, vida, maná, alma, posición del templo o listado recursivo de directorios (por ejemplo, `getPlayerSkillLevel` devuelve el nivel base sin modificadores), y usa claves numéricas en storage global y de criaturas. En ventas a NPC, `doPlayerRemoveItem` respeta la opción del cliente de ignorar el equipo equipado cuando se omite `ignoreEquipped`.
+- `getPlayerSkillLevel(cid, skill)` devuelve por defecto el nivel base, como en `r3777`. Pasa `false` como tercer argumento para obtener el nivel efectivo. En `getCreatureMaxHealth`, `getCreatureMaxMana` y `getPlayerSoul`, pasa `true` como segundo argumento para obtener el valor base. Usa booleanos de Lua para estas opciones. Lua considera verdaderos tanto `0` como `"0"`.
+- `getTownTemplePosition` siempre lee el ID de la ciudad del primer argumento. Usa claves numéricas en el almacenamiento global y de criaturas.
+- `dodirectory` carga archivos Lua a partir del directorio de datos configurado. Pasa `true` como segundo argumento para incluir los subdirectorios. El directorio de datos puede ser un enlace simbólico, pero dentro de él se rechazan los enlaces y las uniones de directorios de Windows.
+- `--check` valida los scripts Lua que aparecen en archivos XML de `data/npc` con raíz `<npc>`. Cuando un jugador está cerrando sesión, el NPC mantiene su atención en él hasta recibir el evento de desaparición. En ventas a NPC, `doPlayerRemoveItem` respeta la opción del cliente de ignorar el equipo puesto si se omite `ignoreEquipped`.
 
 ## Correcciones heredadas de TFS 0.4
 

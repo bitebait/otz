@@ -54,10 +54,10 @@ func (m *ScriptManager) loadModLib(L *lua.LState) int {
 }
 
 func (m *ScriptManager) doDirectory(L *lua.LState) int {
-	dir := newPopper(L).str()
+	dir, _ := L.Get(1).(lua.LString)
 	in := m.deps.Stack.Env().Interface
-	if !in.LoadDirectoryLiteral(dir) {
-		in.ErrorEx("luaL_dodirectory", "Failed to load directory "+dir+".")
+	if !in.LoadDataDirectory(m.deps.DataDir, string(dir), lua.LVAsBool(L.Get(2))) {
+		in.ErrorEx("luaL_dodirectory", "Failed to load directory "+string(dir)+".")
 		return pushBool(L, false)
 	}
 	return pushBool(L, true)

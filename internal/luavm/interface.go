@@ -237,12 +237,7 @@ func (in *Interface) LoadDirectory(dir string) bool { return in.LoadDirectoryWit
 
 // LoadDirectoryWith runs the Lua files in a directory with optional environment setup.
 func (in *Interface) LoadDirectoryWith(dir string, setup func(*Env)) bool {
-	return in.loadDirectory(dir, directoryPrefix(dir), setup)
-}
-
-// LoadDirectoryLiteral preserves direct path concatenation in LuaInterface::luaL_dodirectory.
-func (in *Interface) LoadDirectoryLiteral(dir string) bool {
-	return in.loadDirectory(dir, dir, nil)
+	return in.loadDirectory(dir, setup)
 }
 
 func directoryPrefix(dir string) string {
@@ -252,7 +247,7 @@ func directoryPrefix(dir string) string {
 	return dir
 }
 
-func (in *Interface) loadDirectory(dir, loadPrefix string, setup func(*Env)) bool {
+func (in *Interface) loadDirectory(dir string, setup func(*Env)) bool {
 	in.assertOwner("LoadDirectory")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -274,7 +269,7 @@ func (in *Interface) loadDirectory(dir, loadPrefix string, setup func(*Env)) boo
 	}
 	sort.Strings(files)
 	for _, f := range files {
-		if !in.LoadFileWith(loadPrefix+f, setup) {
+		if !in.LoadFileWith(entryPrefix+f, setup) {
 			return false
 		}
 	}
@@ -559,7 +554,11 @@ func (in *Interface) GlobalNumber(id string, def int32) int32 {
 
 // ReadChunk preserves the shebang newline so diagnostics match the source line numbers.
 func ReadChunk(path string) ([]byte, error) {
-	data, err := os.ReadFile(path)
+	return readChunk(path, path, os.ReadFile)
+}
+
+func readChunk(path, display string, readFile func(string) ([]byte, error)) ([]byte, error) {
+	data, err := readFile(path)
 	if err != nil {
 		var en syscall.Errno
 		msg := err.Error()
@@ -569,7 +568,7 @@ func ReadChunk(path string) ([]byte, error) {
 				msg = strings.ToUpper(msg[:1]) + msg[1:]
 			}
 		}
-		return nil, errors.New("cannot open " + path + ": " + msg)
+		return nil, errors.New("cannot open " + display + ": " + msg)
 	}
 	if len(data) >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF {
 		data = data[3:]

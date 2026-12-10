@@ -151,7 +151,11 @@ const (
 )
 
 func (a *luaAPI) playerForInfo(L *lua.LState, info int) Player {
-	player := a.env(L).getPlayerByUID(newPopper(L).uid())
+	p := newPopper(L)
+	if info == playerInfoSoul {
+		p.i = 1
+	}
+	player := a.env(L).getPlayerByUID(p.uid())
 	if player == nil {
 		a.errorEx("internalGetPlayerInfo", luaErrPlayerNotFound.String()+" when requesting player info #"+strconv.Itoa(info))
 	}
@@ -207,7 +211,11 @@ func (a *luaAPI) internalGetPlayerInfo(L *lua.LState, info int) int {
 	case playerInfoManaSpent:
 		value = int64(player.SpentMana())
 	case playerInfoSoul:
-		value = int64(player.Soul())
+		if lua.LVAsBool(L.Get(2)) {
+			value = int64(player.BaseSoul())
+		} else {
+			value = int64(player.Soul())
+		}
 	case playerInfoStamina:
 		value = int64(player.StaminaMinutes())
 	case playerInfoVocation:

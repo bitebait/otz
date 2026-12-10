@@ -1784,6 +1784,7 @@ type dialog struct {
 
 type unit4b struct {
 	health, maxHealth, mana, maxMana, speed int32
+	baseMaxHealth, baseMaxMana, soulBonus   int32
 	target                                  Creature
 	lastPos                                 position.Position
 	dir                                     position.Direction
@@ -1798,6 +1799,7 @@ type unit4b struct {
 	ghost               uint16
 	magLevel, rawMag    uint32
 	skills              map[uint32]uint32
+	effectiveSkills     map[uint32]uint32
 	money               uint64
 	itemCount           map[uint16]uint32
 	guildID, rankID     uint32
@@ -1816,9 +1818,13 @@ func (u *fakeUnit) Health() int32 { return u.health }
 
 func (u *fakeUnit) MaxHealth() int32 { return u.maxHealth }
 
+func (u *fakeUnit) BaseMaxHealth() int32 { return u.baseMaxHealth }
+
 func (u *fakeUnit) Mana() int32 { return u.mana }
 
 func (u *fakeUnit) MaxMana() int32 { return u.maxMana }
+
+func (u *fakeUnit) BaseMaxMana() int32 { return u.baseMaxMana }
 
 func (u *fakeUnit) Speed() int32 { return u.speed }
 
@@ -1864,6 +1870,13 @@ func (u *fakeUnit) MagLevel(ignoreBuffs bool) uint32 {
 func (u *fakeUnit) SkillLevel(id uint32) (uint32, bool) {
 	v, ok := u.skills[id]
 	return v, ok
+}
+
+func (u *fakeUnit) SkillLevelWithModifiers(id uint32) (uint32, bool) {
+	if level, ok := u.effectiveSkills[id]; ok {
+		return level, true
+	}
+	return u.SkillLevel(id)
 }
 
 func (u *fakeUnit) Money() uint64 { return u.money }

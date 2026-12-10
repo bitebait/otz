@@ -96,9 +96,53 @@ func (h *Hooks) sharedNPCInterface() *luavm.Interface {
 		rt.shop = make(map[int32]npcShopCallback)
 		rt.nextRef = 0
 		rt.iface = h.d.newNPCInterface()
-		rt.iface.LoadFile(h.d.DataDir + "npc/lib/npcsystem/main.lua")
+		if rt.iface.LoadFile(h.d.DataDir + "npc/lib/npcsystem/main.lua") {
+			h.guardNPCFocus(rt.iface.State())
+		}
 	}
 	return rt.iface
+}
+
+// Leave the pending player's focus for the disappearance callback to release.
+func (h *Hooks) guardNPCFocus(L *lua.LState) {
+	handler, ok := L.GetGlobal("NpcHandler").(*lua.LTable)
+	if !ok {
+		return
+	}
+	for _, method := range [...]string{"isInRange", "onWalkAway"} {
+		original, ok := handler.RawGetString(method).(*lua.LFunction)
+		if !ok {
+			continue
+		}
+		handler.RawSetString(method, L.NewFunction(func(L *lua.LState) int {
+			if h.npcThinkHasPendingDeparture(uint32(luavm.ToNumber(L.Get(2)))) {
+				if method == "isInRange" {
+					return pushBool(L, false)
+				}
+				return 0
+			}
+			n := L.GetTop()
+			L.Insert(original, 1)
+			L.Call(n, lua.MultRet)
+			return L.GetTop()
+		}))
+	}
+}
+
+func (h *Hooks) npcThinkHasPendingDeparture(cid uint32) bool {
+	if h.d.Stack.Depth() == 0 || h.d.EntityLookup == nil || cid < creatureUIDBase {
+		return false
+	}
+	env := h.d.Stack.Env()
+	if env.Interface != h.m.npc.iface {
+		return false
+	}
+	handlers, ok := h.m.npc.handlers[h.d.envOf(env).npc]
+	if !ok || handlers[npcThink] != env.ScriptID {
+		return false
+	}
+	c := h.d.EntityLookup.CreatureByID(cid)
+	return c != nil && !c.IsRemoved() && c.LoggingOut()
 }
 
 func (h *Hooks) npcContext(env *luavm.Env, npc *world.NPC) *scriptEnv {

@@ -5,6 +5,7 @@ package script
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	lua "github.com/yuin/gopher-lua"
@@ -61,66 +62,120 @@ func TestModListAndLoadModLib(t *testing.T) {
 
 func TestDirectoryAndErrors(t *testing.T) {
 	f := newFixture(t)
-	f.write("mods/scripts/probe/b.lua", `order = order .. "B"`)
-	f.write("mods/scripts/probe/a.lua", `order = order .. "A"`)
-	f.write("mods/scripts/probe/c.txt", `error("text file")`)
-	f.write("mods/scripts/probe/.lua", `error("four-byte filename")`)
-	f.write("mods/scripts/probe/d.lua/inside.lua", `error("nested file")`)
-	f.write("mods/scripts/probe/target.txt", `order = order .. "L"`)
-	f.write("mods/scripts/probea.lua", `order = order .. "X"`)
-	f.write("mods/scripts/probeb.lua", `order = order .. "Y"`)
-	f.write("mods/scripts/probec.lua", `order = order .. "Z"`)
-	if err := os.Symlink("target.txt", filepath.Join(f.dir, "mods/scripts/probe/c.lua")); err != nil {
+	f.write("data/root.lua", `order = order .. "R"`)
+	f.write("data/probe/b.lua", `order = order .. "B"`)
+	f.write("data/probe/a.lua", "\ufeff#!/usr/bin/lua\norder = order .. \"A\"")
+	f.write("data/probe/c.txt", `error("text file")`)
+	f.write("data/probe/.lua", `error("four-byte filename")`)
+	f.write("data/probe/d.lua/inside.lua", `order = order .. "D"`)
+	f.write("data/probe/First/nested.lua", `order = order .. "F"`)
+	f.write("data/probe/UPPER.LUA", `error("uppercase extension")`)
+	if err := os.Mkdir(filepath.Join(f.d.DataDir, "empty"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("d.lua", filepath.Join(f.dir, "mods/scripts/probe/e.lua")); err != nil {
-		t.Fatal(err)
-	}
+	f.write("mods/outside.lua", `order = "outside"`)
 	f.write("data/stop/a.lua", `order = "first"`)
 	f.write("data/stop/b.lua", `error("directory script failed")`)
 	f.write("data/stop/c.lua", `order = "third"`)
-	f.write("data/no-suffix/z.lua", `error("must not run without a trailing slash")`)
+	f.write("data/broken/a.lua", `local =`)
+	f.d.EntityLookup = newFakeHost(nil)
 	m := NewScriptManager(f.d)
 	in := m.Actions.Interface()
-	cwd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir, err := filepath.Rel(cwd, filepath.Join(f.dir, "mods/scripts/probe"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	in.State().SetGlobal("probe", lua.LString(dir))
-	in.State().SetGlobal("stop", lua.LString(f.d.DataDir+"stop/"))
-	in.State().SetGlobal("noSuffix", lua.LString(f.d.DataDir+"no-suffix"))
+	in.State().SetGlobal("absolute", lua.LString(f.d.ModsDir))
 	if !in.LoadBuffer(`
 		local marker = {}
 		assert(errors(false) == false and errors(11, marker) == marker and errors(0) == 0)
 		assert(errors() == nil)
 		order = ""
-		assert(dodirectory(probe .. "/") and order == "ABL")
+		assert(dodirectory(".") and dodirectory("data/") and order == "RR")
 		order = ""
-		assert(dodirectory(probe) and order == "XYZ")
-		assert(dodirectory(stop) == false and order == "first")
-		assert(dodirectory(noSuffix) == false)
-		assert(dodirectory(probe .. "/missing/") == false)
+		assert(dodirectory("probe") and dodirectory("data/probe/", nil) and order == "ABAB")
+		assert(dodirectory("probe", false) and order == "ABABAB")
+		assert(dodirectory("data\\probe\\", 0) and order == "ABABABABFD")
+		assert(dodirectory("empty", true))
+		assert(dodirectory("stop", true) == false and order == "first")
+		order = ""
+		assert(dodirectory(getDataDir() .. "probe/") and order == "AB")
+		assert(dodirectory(getDataDir() .. "stop/") == false and order == "first")
+		assert(dodirectory("broken") == false)
+		for _, dir in ipairs({"", "probe/../empty", "probe\000", "volume:probe", absolute, "missing"}) do
+			assert(dodirectory(dir) == false and order == "first")
+		end
+		assert(dodirectory() == false)
 	`) {
 		t.Fatal(f.takeLog())
 	}
-	f.wantLog("directory script failed", "(luaL_dodirectory) Failed to load directory "+f.d.DataDir+"stop/.",
-		"cannot open "+f.d.DataDir+"no-suffixz.lua", "(luaL_dodirectory) Failed to load directory "+dir+"/missing/.")
+	f.wantLog("directory script failed", "broken", "(luaL_dodirectory) Failed to load directory stop.",
+		"(luaL_dodirectory) Failed to load directory missing.")
 	if !in.Errors || m.Spells.Interface().State().GetGlobal("order") != lua.LNil || f.d.Stack.Depth() != 0 {
 		t.Fatal("the flag, the other VM, or the stack changed after loading")
 	}
 	in.Errors = false
-	if !in.LoadBuffer(`assert(errors(true) == true and dodirectory(probe .. "/missing/") == false)`) ||
+	if !in.LoadBuffer(`assert(errors(true) == true and dodirectory("missing") == false)`) ||
 		in.Errors || f.takeLog() != "" {
 		t.Fatal("errors(true) changed the flag or emitted a diagnostic")
 	}
-	in.State().SetGlobal("order", lua.LString(""))
-	if !in.LoadDirectory(filepath.Join(f.dir, "mods/scripts/probe")) || in.GlobalString("order", "") != "ABL" {
+}
+
+func TestDirectoryWithCustomDataDir(t *testing.T) {
+	f := newFixture(t)
+	t.Chdir(f.dir)
+	f.write("custom-pack/probe/a.lua", `runs = runs + 1`)
+	f.write("custom-pack/custom-pack_x/probe/a.lua", `runs = runs + 1`)
+	f.write("custom-pack/lib/empty.lua", `-- Empty library.`)
+	f.write("mods/outside.lua", `runs = runs + 1`)
+	f.d.DataDir = "custom-pack/"
+	f.d.EntityLookup = newFakeHost(nil)
+	m := NewScriptManager(f.d)
+	in := m.Actions.Interface()
+	in.State().SetGlobal("outside", lua.LString(f.d.ModsDir))
+	if !in.LoadBuffer(`
+		runs = 0
+		local root = getDataDir()
+		assert(dodirectory(root .. "/probe/"))
+		assert(dodirectory("data/probe/") and runs == 2)
+		for _, dir in ipairs({root:sub(1, -2) .. "_x/probe/", outside,
+			root .. "probe/../probe/", root .. "probe:other/", root .. "probe\000/"}) do
+			assert(dodirectory(dir) == false and runs == 2)
+		end
+	`) {
 		t.Fatal(f.takeLog())
 	}
+}
+
+func TestBootLoadDirectoryOrderAndFiltering(t *testing.T) {
+	f := newFixture(t)
+	f.write("mods/scripts/probe/b.lua", `order = order .. "B"`)
+	f.write("mods/scripts/probe/a.lua", `order = "A"`)
+	f.write("mods/scripts/probe/c.txt", `error("text file")`)
+	f.write("mods/scripts/probe/.lua", `error("four-byte filename")`)
+	f.write("mods/scripts/probe/d.lua/inside.lua", `error("nested file")`)
+	f.write("mods/scripts/probe/target.txt", `order = order .. "L"`)
+	dir := filepath.Join(f.dir, "mods", "scripts", "probe")
+	in := NewScriptManager(f.d).Actions.Interface()
+	if !in.LoadDirectory(dir) {
+		t.Fatalf("boot directory load failed: %s", f.takeLog())
+	}
+	if got := in.GlobalString("order", ""); got != "AB" {
+		t.Fatalf("boot load order = %q, want AB", got)
+	}
+
+	t.Run("links", func(t *testing.T) {
+		for _, link := range [][2]string{{"target.txt", "c.lua"}, {"d.lua", "e.lua"}} {
+			if err := os.Symlink(filepath.Join(dir, link[0]), filepath.Join(dir, link[1])); err != nil {
+				if runtime.GOOS == "windows" {
+					t.Skipf("creating links requires Windows Developer Mode or privileges: %v", err)
+				}
+				t.Fatal(err)
+			}
+		}
+		if !in.LoadDirectory(dir) {
+			t.Fatalf("boot directory load failed: %s", f.takeLog())
+		}
+		if got := in.GlobalString("order", ""); got != "ABL" {
+			t.Fatalf("boot load order = %q, want ABL", got)
+		}
+	})
 }
 
 func TestLoadModLibCString(t *testing.T) {

@@ -76,8 +76,10 @@ type CreatureVitals interface {
 	HasConditionSlot(condition, subID uint32, id int32) bool
 	Health() int32
 	MaxHealth() int32
+	BaseMaxHealth() int32
 	Mana() int32
 	MaxMana() int32
+	BaseMaxMana() int32
 	SetMaxHealth(uint32)
 	SetMaxMana(uint32)
 	SetDropLoot(bool)
@@ -190,8 +192,10 @@ type PlayerProgression interface {
 	Town() uint32
 	MagLevel(ignoreBuffs bool) uint32
 	SkillLevel(id uint32) (uint32, bool)
+	SkillLevelWithModifiers(id uint32) (uint32, bool)
 	Experience() uint64
 	Soul() int32
+	BaseSoul() int32
 	ChangeSoul(change int32)
 	StaminaMinutes() uint32
 	SpentMana() uint64

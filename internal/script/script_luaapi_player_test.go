@@ -280,7 +280,9 @@ func (h *fakeHost) CreatureAddMana(c Creature, change int32, aggressive bool) {
 
 func (u *fakeUnit) Experience() uint64 { return 1<<63 + 4096 }
 
-func (u *fakeUnit) Soul() int32 { return u.soulPlayer.Soul() }
+func (u *fakeUnit) Soul() int32 { return max(0, u.soulPlayer.Soul()+u.soulBonus) }
+
+func (u *fakeUnit) BaseSoul() int32 { return u.soulPlayer.BaseSoul() }
 
 func (u *fakeUnit) ChangeSoul(change int32) { u.soulPlayer.ChangeSoul(change) }
 

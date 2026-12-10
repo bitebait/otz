@@ -15,6 +15,58 @@ import (
 	"github.com/bitebait/otz/internal/world"
 )
 
+func TestNPCThinkWhilePlayerIsDeparting(t *testing.T) {
+	f := newFixture(t)
+	library, err := os.ReadFile("testdata/npc_departure.lua")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write("data/npc/lib/npc.lua", "")
+	f.write("data/npc/lib/npcsystem/main.lua", string(library))
+	host := newFakeHost(nil)
+	setTestPorts(f.d, host)
+	p := host.add(newFakePlayer(0x10000001, "Tester", testPos))
+	q := host.add(newFakePlayer(0x10000002, "Other", testPos))
+	player, other := new(world.Player), new(world.Player)
+	host.wrapped = map[*world.Creature]*fakeUnit{&player.Creature: p, &other.Creature: q}
+	m := NewScriptRuntime(f.d)
+	hooks := NewHooks(m)
+	t.Cleanup(hooks.ResetNPCVM)
+	npc := new(world.NPC)
+	def := npcProbeDefinition(t, `
+		local handler = setmetatable({focuses = {}, talkRadius = 4}, {__index = NpcHandler})
+		function onCreatureSay(cid) handler.focuses[cid] = true end
+		function onThink() handler:onThink() end
+		function onCreatureDisappear(cid) handler:onCreatureDisappear(cid) end
+	`)
+	if !hooks.LoadNPC(npc, def) {
+		t.Fatal(f.takeLog())
+	}
+	hooks.OnNPCSay(npc, &player.Creature, enums.SPEAK_SAY, "hi")
+	hooks.OnNPCSay(npc, &other.Creature, enums.SPEAK_SAY, "hi")
+	in := hooks.sharedNPCInterface()
+	p.loggingOut = true
+	if !in.LoadBuffer(`assert(not isCreature(0x10000001) and not doCreatureAddHealth(0x10000001, 1))`) ||
+		len(host.healthChanges) != 0 {
+		t.Fatal(f.takeLog())
+	}
+	f.takeLog()
+	hooks.OnNPCThink(npc)
+	if in.GlobalString("events", "") != "Other;" || f.log.Len() != 0 {
+		t.Fatalf("active focus did not run cleanly during departure: %q\n%s", in.GlobalString("events", ""), f.takeLog())
+	}
+
+	p.loggingOut = false
+	hooks.OnNPCDisappear(npc, &player.Creature)
+	p.removed = true
+	q.pos.X += 10
+	hooks.OnNPCThink(npc)
+	hooks.OnNPCThink(npc)
+	if got, want := in.GlobalString("events", ""), "Other;leave:Tester;walk:Other;"; got != want || f.log.Len() != 0 {
+		t.Fatalf("events = %q, want %q\n%s", got, want, f.takeLog())
+	}
+}
+
 func TestNPCResponse(t *testing.T) {
 	w, _, npc, _, p, _ := newNPCFixture(t)
 	def := npcProbeDefinition(t, `function answer() _state.topic = 7; return false end`)
