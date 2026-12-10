@@ -407,6 +407,10 @@ func (c combatEffectClient) SendDistanceShoot(position.Position, position.Positi
 	c.record()
 }
 
+func (c combatEffectClient) SendMagicEffect(position.Position, uint8) {
+	c.record()
+}
+
 func addCombatEffectObserver(g *Game, at position.Position, record func()) {
 	tile := g.tileOrCreate(at)
 	p := &Player{client: combatEffectClient{record: record}}
@@ -458,6 +462,29 @@ func BenchmarkDistanceEffect(b *testing.B) {
 			}
 			if want := count * b.N; effects != want {
 				b.Fatalf("sent %d projectiles, want %d", effects, want)
+			}
+		})
+	}
+}
+
+func BenchmarkAddMagicEffect(b *testing.B) {
+	for _, count := range []int{4, 300} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			g := worldBenchGame()
+			center := pos(100, 100, 7)
+			notifications := make([]int, count)
+			for i := range notifications {
+				at := pos(94+uint16(i%15), 95+uint16(i/30), 7)
+				addCombatEffectObserver(g, at, func() { notifications[i]++ })
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				g.AddMagicEffect(center, uint8(enums.MAGIC_EFFECT_WRAPS_BLUE))
+			}
+			for i, got := range notifications {
+				if got != b.N {
+					b.Fatalf("client %d received %d magic effects, want %d", i, got, b.N)
+				}
 			}
 		})
 	}
