@@ -41,7 +41,7 @@ Diagnostics and operation:
   -v, --version            Show version, build, platform, and compatibility.
   --check                  Check config, paths, database, and Lua without writing or starting.
   --check --fix-case       Preview and confirm datapack filename changes (Linux terminal only).
-  --init-sqlite [FILE]      Create a new SQLite database from schemas/sqlite.sql.
+  --init-sqlite [FILE]     Create a new SQLite database from schemas/sqlite.sql.
                            Defaults to sqlFile from config or theforgottenserver.s3db.
                            Bundled Account Manager: account 1, password 1.
   --no-color               Disable ANSI colors (also respects NO_COLOR).
