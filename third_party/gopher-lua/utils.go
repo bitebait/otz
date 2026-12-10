@@ -229,6 +229,19 @@ func int2Fb(val int) int {
 	return ((e + 1) << 3) | (x - 8)
 }
 
+// Table literals can grow beyond this initial reservation.
+const maxTableCapacityHint = 1024
+
+func tableCapacityHint(encoded int) int {
+	if encoded < 16 {
+		return encoded
+	}
+	if encoded >= 64 {
+		return maxTableCapacityHint
+	}
+	return (8 + encoded&7) << (encoded>>3 - 1)
+}
+
 func strCmp(s1, s2 string) int {
 	len1 := len(s1)
 	len2 := len(s2)

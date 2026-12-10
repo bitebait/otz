@@ -344,7 +344,7 @@ func init() {
 			RA := lbase + A
 			B := int(inst & 0x1ff)    //GETB
 			C := int(inst>>9) & 0x1ff //GETC
-			v := newLTable(B, C)
+			v := newLTable(tableCapacityHint(B), tableCapacityHint(C))
 			// +inline-call reg.Set RA v
 			return 0
 		},
