@@ -3,6 +3,7 @@
 package protologin
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -30,6 +31,10 @@ func TestRSAFailure_ClosesAsInvalidAndSuppressesRepeats(t *testing.T) {
 			}
 		})
 	}
+	// The close total is stored before the connection leaves the manager.
+	// Sample it only after every tracked connection has finished, so a close
+	// still in flight is not missed. The deadline is only a hang guard.
+	waitTrackedConnections(t, e.m.Conns)
 
 	log := e.logs.String()
 	if strings.Count(log, "Not valid packet size (IP: 127.0.0.1)") != 1 {
@@ -46,6 +51,19 @@ func TestRSAFailure_ClosesAsInvalidAndSuppressesRepeats(t *testing.T) {
 	}
 	if got := e.m.CloseCount("login", "requested") + e.m.CloseCount("game", "requested"); got != 0 {
 		t.Fatalf("generic close replaced the invalid-packet reason: %d", got)
+	}
+}
+
+func waitTrackedConnections(t *testing.T, conns func() int) {
+	t.Helper()
+	deadline := testWaitDeadline(t)
+	for conns() != 0 {
+		select {
+		case <-deadline:
+			return
+		default:
+			runtime.Gosched()
+		}
 	}
 }
 
