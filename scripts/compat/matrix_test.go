@@ -1303,7 +1303,7 @@ func TestReasonsRendered(t *testing.T) {
 		"| D353 | deviation (bug) | `doPlayerRemoveMoney` |",
 		"TestRemoveMoneyPreservesReservedCoins",
 		"TestRemoveMoneyRefusedChangePreservesAllCoins",
-		"internal/script/luaapi_world.go:603-605",
+		"internal/script/luaapi_world.go:610-612",
 		"src/game.cpp:6072-6102,6239-6249,6274-6275",
 		"internal/world/game_state.go:495-502,508-512,532-537,590-605",
 		"TestReloadAllUsesRegularPartsResult",
