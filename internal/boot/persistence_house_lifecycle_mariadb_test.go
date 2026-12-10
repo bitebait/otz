@@ -91,7 +91,7 @@ func TestHouseAuctionsChargeAndAssignOwnerMariaDB(t *testing.T) {
 	w := startDepotPersistenceServer(t, d, config+houseRentTestConfig+"bankSystem = true\n")
 	execFixtureSQL(t, d,
 		"UPDATE players SET balance=100000 WHERE id=11",
-		"INSERT INTO houses (id, owner, name) VALUES (999, 0, 'Ausente do mapa')",
+		"INSERT INTO houses (id, owner, name) VALUES (999, 0, 'Missing from the map')",
 		"INSERT INTO house_auctions (house_id, player_id, bid, endtime) VALUES (1, 11, 500, 1699999999), (999, 11, 500, 1699999999)")
 	loginDepotCharacter(w, "Alice", 11, tradeTestStreetTile)
 	w.settle()
@@ -231,7 +231,7 @@ func TestHouseAccessListUpdatesEvictAndPersistMariaDB(t *testing.T) {
 	if err := alice.HouseList(0, id, "Visitante"); err != nil {
 		t.Fatal(err)
 	}
-	if err := alice.HouseList(0, id, "Não deve gravar"); err != nil {
+	if err := alice.HouseList(0, id, "Do not save"); err != nil {
 		t.Fatal(err)
 	}
 	if next := open("Visitante"); next == id {

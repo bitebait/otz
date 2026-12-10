@@ -367,7 +367,7 @@ func TestSendRuleViolationsChannel(t *testing.T) {
 	h.onQueue(func() {
 		h.client.SendRuleViolationsChannel(3, []world.RuleViolationEntry{
 			{Reporter: cr, Text: "socorro", Time: 1_700_000_040},
-			{Reporter: nil, Text: "sem relator"}, // Skip an open report with no reporter.
+			{Reporter: nil, Text: "no reporter"}, // Skip an open report with no reporter.
 			{Reporter: cr, Text: "futuro", Time: 1_700_000_200},
 		})
 		h.client.SendRuleViolationsChannel(3, nil)

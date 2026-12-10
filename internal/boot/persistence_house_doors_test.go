@@ -27,7 +27,7 @@ import (
 func TestHouseDoorAccessListPersistsByCurrentDoorNumber(t *testing.T) {
 	const (
 		doorType    = 1209
-		movableList = "# lista da porta móvel"
+		movableList = "# movable door list"
 		sisterList  = "# lista da outra porta"
 		guestList   = "# convidados da primeira casa"
 		otherGuests = "# convidados da segunda casa"
@@ -132,7 +132,7 @@ func TestHouseDoorAccessListPersistsByCurrentDoorNumber(t *testing.T) {
 	}
 	door.SetDoorID(19)
 	loadTile(g, lastPos, 9)
-	const lastList = "# lista após a duplicata"
+	const lastList = "# list after the duplicate"
 	h.SetAccessList(9, lastList, store)
 	if got, ok := h.AccessList(9); !ok || got != lastList {
 		t.Fatalf("sentinel list before save = %q, %t", got, ok)
