@@ -36,7 +36,7 @@ func CheckLuaSyntax(dataDir, modsDir string) []error {
 
 	npcDir := filepath.Join(dataDir, "npc")
 	check.directory(npcDir, ".xml", func(path string) {
-		check.npc(path, npcDir, modsDir)
+		check.npc(path, npcDir, modsDir, "")
 	})
 	check.raids(filepath.Join(dataDir, "raids"))
 	index := filepath.Join(dataDir, "monster", "monsters.xml")
@@ -51,7 +51,7 @@ func CheckLuaSyntax(dataDir, modsDir string) []error {
 			check.mod(path, dataDir, modsDir)
 		})
 		check.directory(filepath.Join(modsDir, "npc"), ".xml", func(path string) {
-			check.npc(path, npcDir, modsDir)
+			check.npc(path, npcDir, modsDir, "npc")
 		})
 	}
 	return check.errs
@@ -92,7 +92,7 @@ func (c *luaSyntaxCheck) xml(path, element string, optional bool) *tools.XMLNode
 		}
 		return nil
 	}
-	if doc.Root.Name != element {
+	if element != "" && doc.Root.Name != element {
 		c.errs = append(c.errs, fmt.Errorf("%s:%d: expected <%s>", path, doc.Root.Line, element))
 		return nil
 	}
@@ -158,8 +158,8 @@ func (c *luaSyntaxCheck) inline(path string, node *tools.XMLNode) {
 	}
 }
 
-func (c *luaSyntaxCheck) npc(path, npcDir, modsDir string) {
-	if root := c.xml(path, "npc", false); root != nil {
+func (c *luaSyntaxCheck) npc(path, npcDir, modsDir, expectedRoot string) {
+	if root := c.xml(path, expectedRoot, false); root != nil && root.Name == "npc" {
 		name, _ := root.ReadString("script")
 		if name == "" {
 			return

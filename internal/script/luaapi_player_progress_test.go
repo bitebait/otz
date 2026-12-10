@@ -67,6 +67,64 @@ func TestPlayerAddSoul(t *testing.T) {
 	}
 }
 
+func TestPlayerModifierFlags(t *testing.T) {
+	w := newTestWorld(t)
+	p := w.p
+	p.skills = map[uint32]uint32{uint32(enums.SKILL_SWORD): 7, uint32(enums.SKILL_AXE): 8}
+	p.effectiveSkills = map[uint32]uint32{uint32(enums.SKILL_SWORD): 12, uint32(enums.SKILL_AXE): 0}
+	p.maxHealth, p.baseMaxHealth = 1, 20
+	p.maxMana, p.baseMaxMana = 0, 15
+	p.ChangeSoul(9)
+	p.soulBonus = 4
+	w.host.add(&fakeUnit{id: 0x40000001, monster: true, maxHealth: 4, maxMana: 2})
+
+	w.mustCast(t, `
+		assert(getPlayerSkillLevel(cid, SKILL_SWORD) == 7)
+		assert(getPlayerSkillLevel(cid, SKILL_SWORD, nil) == 7)
+		assert(getPlayerSkillLevel(tostring(cid), tostring(SKILL_SWORD), false) == 12)
+		assert(getPlayerSkillLevel(cid, SKILL_SWORD, true) == 7)
+		assert(getPlayerSkillLevel(cid, SKILL_AXE, 0) == 8)
+		assert(getPlayerSkillLevel(cid, SKILL_AXE, false) == 0)
+		assert(getPlayerSkillLevel(cid, -1, false) == false)
+		assert(getPlayerSkillLevel(cid, 7, false) == false)
+
+		assert(getCreatureMaxHealth(cid) == 1)
+		assert(getCreatureMaxHealth(cid, nil) == 1)
+		assert(getCreatureMaxHealth(cid, false) == 1)
+		assert(getCreatureMaxHealth(tostring(cid), true) == 20)
+		assert(getCreatureMaxMana(cid) == 0)
+		assert(getCreatureMaxMana(cid, nil) == 0)
+		assert(getCreatureMaxMana(cid, false) == 0)
+		assert(getCreatureMaxMana(cid, 0) == 15)
+		assert(getCreatureMaxHealth(0x40000001, true) == 4)
+		assert(getCreatureMaxMana(0x40000001, true) == 2)
+		assert(getPlayerSoul(cid) == 13)
+		assert(getPlayerSoul(cid, nil) == 13)
+		assert(getPlayerSoul(cid, false) == 13)
+		assert(getPlayerSoul(cid, true) == 9)
+	`)
+
+	result := w.castBody(t, `
+		assert(getPlayerSkillLevel(0x40000001, SKILL_SWORD, false) == false)
+		assert(getPlayerSoul(0x40000001, true) == false)
+		assert(getCreatureMaxHealth(0, true) == false)
+		assert(getCreatureMaxMana(0, false) == false)
+	`)
+	if result != enums.RET_NOERROR {
+		t.Fatal(w.log.String())
+	}
+	for _, want := range []string{
+		"(luaGetPlayerSkillLevel) Player not found",
+		"(internalGetPlayerInfo) Player not found when requesting player info #9",
+		"(luaGetCreatureMaxHealth) Creature not found",
+		"(luaGetCreatureMaxMana) Creature not found",
+	} {
+		if !strings.Contains(w.log.String(), want) {
+			t.Errorf("missing %q in %s", want, w.log.String())
+		}
+	}
+}
+
 func TestGetInstantSpellTieOrder(t *testing.T) {
 	w := newTestWorld(t)
 	w.loadXML(t, `<spells>

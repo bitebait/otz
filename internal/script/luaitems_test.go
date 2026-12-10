@@ -95,7 +95,11 @@ func TestGetTownTemplePositionReturnsPositionOrFalse(t *testing.T) {
 	w.mustCast(t, `
 		local p = getTownTemplePosition(2)
 		assert(p.x == 32369 and p.y == 32241 and p.z == 7 and p.stackpos == 255)
+		assert(getTownTemplePosition(2, false).x == p.x)
+		assert(getTownTemplePosition("2", true).y == p.y)
+		assert(getTownTemplePosition(2, nil).stackpos == p.stackpos)
 		assert(getTownTemplePosition(9) == false)
+		assert(getTownTemplePosition(9, true) == false)
 	`)
 }
 

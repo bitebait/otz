@@ -598,7 +598,7 @@ func (a *luaAPI) getHouseAccessList(L *lua.LState) int {
 }
 
 func (a *luaAPI) getTownTemplePosition(L *lua.LState) int {
-	if pos, ok := a.d.Map.Temple(newPopper(L).uid()); ok {
+	if pos, ok := a.d.Map.Temple((&popper{L: L, i: 1}).uid()); ok {
 		L.Push(pushPosition(L, pos, 255))
 		return 1
 	}

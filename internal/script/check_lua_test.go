@@ -82,6 +82,27 @@ local value = ,
 			want: "mods/scripts/switch.lua:1:",
 		},
 		{
+			name: "NPC directory ignores XML indexes",
+			files: map[string]string{
+				"data/npc/npcs.xml":     `<npcs><npc script="missing.lua"/></npcs>`,
+				"data/npc/metadata.xml": `<metadata script="missing.lua"/>`,
+			},
+		},
+		{
+			name: "invalid NPC XML still reports an error",
+			files: map[string]string{
+				"data/npc/guide.xml": "",
+			},
+			want: "data/npc/guide.xml:1:",
+		},
+		{
+			name: "mod NPC root is still required",
+			files: map[string]string{
+				"mods/npc/index.xml": `<npcs/>`,
+			},
+			want: "mods/npc/index.xml:1:",
+		},
+		{
 			name: "NPC script",
 			files: map[string]string{
 				"data/npc/guide.xml":         `<npc name="Guide" script="|DATA|/guide.lua"/>`,

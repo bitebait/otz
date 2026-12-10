@@ -105,9 +105,9 @@ func registerPlayerAPI(a *luaAPI) {
 	_ = b.Set("", "doPlayerAddItemEx", a.doPlayerAddItemEx)
 	_ = b.Set("", "doPlayerSetGroupId", a.doPlayerSetGroupID)
 	_ = b.Set("", "getCreatureHealth", a.creatureNumber("luaGetCreatureHealth", func(c Creature) int64 { return int64(c.Health()) }))
-	_ = b.Set("", "getCreatureMaxHealth", a.creatureNumber("luaGetCreatureMaxHealth", func(c Creature) int64 { return int64(c.MaxHealth()) }))
+	_ = b.Set("", "getCreatureMaxHealth", a.creatureMaximum("luaGetCreatureMaxHealth", Creature.MaxHealth, Creature.BaseMaxHealth))
 	_ = b.Set("", "getCreatureMana", a.creatureNumber("luaGetCreatureMana", func(c Creature) int64 { return int64(c.Mana()) }))
-	_ = b.Set("", "getCreatureMaxMana", a.creatureNumber("luaGetCreatureMaxMana", func(c Creature) int64 { return int64(c.MaxMana()) }))
+	_ = b.Set("", "getCreatureMaxMana", a.creatureMaximum("luaGetCreatureMaxMana", Creature.MaxMana, Creature.BaseMaxMana))
 	_ = b.Set("", "getCreatureSpeed", a.creatureNumber("luaGetCreatureSpeed", func(c Creature) int64 { return int64(c.Speed()) }))
 	_ = b.Set("", "getCreatureLookDirection", a.creatureNumber("luaGetCreatureLookDirection", func(c Creature) int64 { return int64(c.Direction()) }))
 	_ = b.Set("", "getCreatureTarget", a.getCreatureTarget)
@@ -160,16 +160,21 @@ func (a *luaAPI) getPlayerMagLevel(L *lua.LState) int {
 }
 
 func (a *luaAPI) getPlayerSkillLevel(L *lua.LState) int {
-	p := newPopper(L)
+	p := &popper{L: L, i: 2}
 	skillID := uint32(p.number())
 	player := a.popPlayer(L, p, "luaGetPlayerSkillLevel")
 	if player == nil {
 		return pushBool(L, false)
 	}
-	if skillID <= uint32(enums.SKILL_LAST) {
-		if level, ok := player.SkillLevel(skillID); ok {
-			return pushNum(L, float64(level))
-		}
+	if skillID > uint32(enums.SKILL_LAST) {
+		return pushBool(L, false)
+	}
+	levelFor := player.SkillLevel
+	if L.Get(3) == lua.LFalse {
+		levelFor = player.SkillLevelWithModifiers
+	}
+	if level, ok := levelFor(skillID); ok {
+		return pushNum(L, float64(level))
 	}
 	return pushBool(L, false)
 }
@@ -331,6 +336,19 @@ func (a *luaAPI) creatureNumber(fn string, get func(Creature) int64) lua.LGFunct
 			return pushBool(L, false)
 		}
 		return pushNum(L, float64(get(c)))
+	}
+}
+
+func (a *luaAPI) creatureMaximum(fn string, effective, base func(Creature) int32) lua.LGFunction {
+	return func(L *lua.LState) int {
+		c := a.popCreature(L, &popper{L: L, i: 1}, fn)
+		if c == nil {
+			return pushBool(L, false)
+		}
+		if c.AsPlayer() != nil && lua.LVAsBool(L.Get(2)) {
+			return pushNum(L, float64(base(c)))
+		}
+		return pushNum(L, float64(effective(c)))
 	}
 }
 
