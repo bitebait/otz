@@ -1339,8 +1339,9 @@ func TestReasonsRendered(t *testing.T) {
 			n[r.Kind]++
 		}
 	}
-	if n["deviation"] != 365 || n["pending"] != 0 {
-		t.Errorf("got %d deviations and %d pending reasons, want 365 and 0", n["deviation"], n["pending"])
+	const wantDeviations = 366
+	if n["deviation"] != wantDeviations || n["pending"] != 0 {
+		t.Errorf("got %d deviations and %d pending reasons, want %d and 0", n["deviation"], n["pending"], wantDeviations)
 	}
 	// The reason leaves the status of 0x82 as determined by the detector.
 	if strings.Contains(md, "| 0x82 | game | parseUseItem | src/protocolgame.cpp:761 | src/protocolgame.cpp:1325 | Network | implemented |") == false {
