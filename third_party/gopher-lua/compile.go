@@ -410,14 +410,20 @@ type funcContext struct {
 	labelPc         map[int]int
 	gotosCount      int
 	unresolvedGotos map[int]*gotoLabelDesc
+
+	initialCode      [64]uint32
+	initialLines     [64]int
+	initialConstants [16]LValue
+	initialChildren  [4]*FunctionProto
+	initialLocals    [8]*DbgLocalInfo
+	initialCalls     [8]DbgCall
+	initialUpvalues  [8]string
 }
 
 func newFuncContext(sourcename string, parent *funcContext) *funcContext {
 	fc := &funcContext{
 		Proto:           newFunctionProto(sourcename),
-		Code:            &codeStore{make([]uint32, 0, 1024), make([]int, 0, 1024), 0},
 		Parent:          parent,
-		Upvalues:        newVarNamePool(0),
 		Block:           newCodeBlock(newVarNamePool(0), labelNoJump, nil, nil, 0),
 		regTop:          0,
 		labelId:         1,
@@ -425,6 +431,12 @@ func newFuncContext(sourcename string, parent *funcContext) *funcContext {
 		gotosCount:      0,
 		unresolvedGotos: map[int]*gotoLabelDesc{},
 	}
+	fc.Code = &codeStore{codes: fc.initialCode[:0], lines: fc.initialLines[:0]}
+	fc.Upvalues = &varNamePool{names: fc.initialUpvalues[:0]}
+	fc.Proto.Constants = fc.initialConstants[:0]
+	fc.Proto.FunctionPrototypes = fc.initialChildren[:0]
+	fc.Proto.DbgLocals = fc.initialLocals[:0]
+	fc.Proto.DbgCalls = fc.initialCalls[:0]
 	fc.Blocks = []*codeBlock{fc.Block}
 	return fc
 }
@@ -1337,14 +1349,14 @@ func compileFunctionExpr(context *funcContext, funcexpr *ast.FunctionExpr, ec *e
 	context.Proto.DbgSourcePositions = context.Code.PosList()
 	context.Proto.DbgUpvalues = context.Upvalues.Names()
 	context.Proto.NumUpvalues = uint8(len(context.Proto.DbgUpvalues))
-	for _, clv := range context.Proto.Constants {
-		sv := ""
+	context.Proto.stringConstants = make([]string, len(context.Proto.Constants))
+	for i, clv := range context.Proto.Constants {
 		if slv, ok := clv.(LString); ok {
-			sv = string(slv)
+			context.Proto.stringConstants[i] = string(slv)
 		}
-		context.Proto.stringConstants = append(context.Proto.stringConstants, sv)
 	}
 	patchCode(context)
+	context.Proto.compact()
 } // }}}
 
 func compileTableExpr(context *funcContext, reg int, ex *ast.TableExpr, ec *expcontext) { // {{{

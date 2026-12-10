@@ -1,6 +1,8 @@
 package lua
 
 import (
+	"fmt"
+	"strconv"
 	"testing"
 )
 
@@ -41,6 +43,85 @@ func TestTableNilAssignmentKeepsSequenceLength(t *testing.T) {
 			}
 			if got := state.GetGlobal("length"); got != tc.length {
 				t.Errorf("length after removal = %v, want %v", got, tc.length)
+			}
+		})
+	}
+}
+
+func BenchmarkTableHash(b *testing.B) {
+	keys := []string{"x", "y", "z", "stackpos"}
+	for _, hint := range []int{0, 4, 8, 32} {
+		b.Run(fmt.Sprintf("construct/%d", hint), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				table := newLTable(0, hint)
+				for _, key := range keys {
+					table.RawSetString(key, LTrue)
+				}
+			}
+		})
+	}
+	b.Run("array", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			table := newLTable(4, 0)
+			for key := 1; key <= 4; key++ {
+				table.RawSetInt(key, LTrue)
+			}
+		}
+	})
+	b.Run("overwrite", func(b *testing.B) {
+		table := newLTable(0, 4)
+		for _, key := range keys {
+			table.RawSetString(key, LTrue)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			table.RawSetString(keys[i%len(keys)], LFalse)
+		}
+	})
+	b.Run("coldNext", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			table := newLTable(0, 4)
+			for _, key := range keys {
+				table.RawSetString(key, LTrue)
+			}
+			key, _ := table.Next(LNil)
+			table.Next(key)
+		}
+	})
+	b.Run("warmNext", func(b *testing.B) {
+		table := newLTable(0, 4)
+		for _, key := range keys {
+			table.RawSetString(key, LTrue)
+		}
+		key, _ := table.Next(LNil)
+		table.Next(key)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			table.Next(key)
+		}
+	})
+	for _, indexed := range []bool{false, true} {
+		b.Run(fmt.Sprintf("churn/indexed=%t", indexed), func(b *testing.B) {
+			table := newLTable(0, 4)
+			table.RawSetString("keep", LTrue)
+			if indexed {
+				table.Next(LString("keep"))
+			}
+			churn := make([]string, 2*defaultHashCap)
+			for i := range churn {
+				churn[i] = strconv.Itoa(i)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				key := churn[i%len(churn)]
+				table.RawSetString(key, LTrue)
+				table.RawSetString(key, LNil)
 			}
 		})
 	}

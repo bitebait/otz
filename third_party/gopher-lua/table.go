@@ -174,6 +174,9 @@ func (tb *LTable) extendArray() {
 			return
 		}
 		tb.array = append(tb.array, value)
+		if tb.k2i == nil {
+			tb.rememberDeletedHashKey(key)
+		}
 		delete(tb.dict, key)
 	}
 }
@@ -181,13 +184,30 @@ func (tb *LTable) extendArray() {
 // RawSetString sets a given LValue to a given string index without the __newindex metamethod.
 func (tb *LTable) RawSetString(key string, value LValue) {
 	if value == LNil {
+		if tb.k2i == nil {
+			if _, ok := tb.strdict[key]; ok {
+				// Keep deleted strings unboxed until a cursor needs the index.
+				if tb.deletedStringKeys == nil {
+					tb.deletedStringKeys = make(map[string]struct{})
+				}
+				tb.deletedStringKeys[key] = struct{}{}
+			}
+		}
 		delete(tb.strdict, key)
 		return
 	}
 	if tb.strdict == nil {
 		tb.strdict = make(map[string]LValue, defaultHashCap)
 	}
-	tb.rememberHashKey(LString(key))
+	if tb.k2i != nil {
+		tb.rememberHashKey(LString(key))
+	} else if _, present := tb.strdict[key]; !present {
+		if _, deleted := tb.deletedStringKeys[key]; deleted {
+			delete(tb.deletedStringKeys, key)
+		} else {
+			tb.rememberHashKey(LString(key))
+		}
+	}
 	tb.strdict[key] = value
 }
 
@@ -198,15 +218,34 @@ func (tb *LTable) RawSetH(key LValue, value LValue) {
 		return
 	}
 	if value == LNil {
-		// Keep the iteration slot so next(t, key) can resume after deletion.
+		if tb.k2i == nil {
+			if _, ok := tb.dict[key]; ok {
+				tb.rememberDeletedHashKey(key)
+			}
+		}
 		delete(tb.dict, key)
 		return
 	}
 	if tb.dict == nil {
 		tb.dict = make(map[LValue]LValue, len(tb.strdict))
 	}
-	tb.rememberHashKey(key)
+	if tb.k2i != nil {
+		tb.rememberHashKey(key)
+	} else if _, present := tb.dict[key]; !present {
+		if _, deleted := tb.deletedHashKeys[key]; deleted {
+			delete(tb.deletedHashKeys, key)
+		} else {
+			tb.rememberHashKey(key)
+		}
+	}
 	tb.dict[key] = value
+}
+
+func (tb *LTable) rememberDeletedHashKey(key LValue) {
+	if tb.deletedHashKeys == nil {
+		tb.deletedHashKeys = make(map[LValue]struct{})
+	}
+	tb.deletedHashKeys[key] = struct{}{}
 }
 
 func (tb *LTable) rememberHashKey(key LValue) {
@@ -217,20 +256,32 @@ func (tb *LTable) rememberHashKey(key LValue) {
 	// Deletion preserves the cursor for next. Inserting a new key may invalidate it.
 	if len(tb.keys)-live > live+defaultHashCap {
 		keys := make([]LValue, 0, live+1)
-		indices := make(map[LValue]int, live+1)
 		for _, existing := range tb.keys {
 			if tb.RawGetH(existing) != LNil {
-				indices[existing] = len(keys)
 				keys = append(keys, existing)
 			}
 		}
-		tb.keys, tb.k2i = keys, indices
+		tb.keys = keys
+		tb.deletedHashKeys = nil
+		tb.deletedStringKeys = nil
+		if tb.k2i != nil {
+			tb.indexHashKeys(live + 1)
+		}
 	}
-	if tb.k2i == nil {
-		tb.k2i = make(map[LValue]int)
+	if tb.k2i != nil {
+		tb.k2i[key] = len(tb.keys)
 	}
-	tb.k2i[key] = len(tb.keys)
+	if tb.keys == nil {
+		tb.keys = make([]LValue, 0, 4)
+	}
 	tb.keys = append(tb.keys, key)
+}
+
+func (tb *LTable) indexHashKeys(capacity int) {
+	tb.k2i = make(map[LValue]int, capacity)
+	for i, key := range tb.keys {
+		tb.k2i[key] = i
+	}
 }
 
 // RawGet returns an LValue associated with a given key without __index metamethod.
@@ -339,6 +390,14 @@ func (tb *LTable) Next(key LValue) (LValue, LValue) {
 			}
 		}
 	} else {
+		if tb.k2i == nil {
+			if len(tb.dict) == 0 && len(tb.strdict) == 0 {
+				return LNil, LNil
+			}
+			tb.indexHashKeys(len(tb.keys))
+			tb.deletedHashKeys = nil
+			tb.deletedStringKeys = nil
+		}
 		hashStart = tb.k2i[key] + 1
 	}
 	if len(tb.dict) == 0 && len(tb.strdict) == 0 {

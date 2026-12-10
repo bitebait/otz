@@ -91,24 +91,26 @@ func UpvalueIndex(i int) int {
 
 func newFunctionProto(name string) *FunctionProto {
 	return &FunctionProto{
-		SourceName:         name,
-		LineDefined:        0,
-		LastLineDefined:    0,
-		NumUpvalues:        0,
-		NumParameters:      0,
-		IsVarArg:           0,
-		NumUsedRegisters:   2,
-		Code:               make([]uint32, 0, 128),
-		Constants:          make([]LValue, 0, 32),
-		FunctionPrototypes: make([]*FunctionProto, 0, 16),
-
-		DbgSourcePositions: make([]int, 0, 128),
-		DbgLocals:          make([]*DbgLocalInfo, 0, 16),
-		DbgCalls:           make([]DbgCall, 0, 128),
-		DbgUpvalues:        make([]string, 0, 16),
-
-		stringConstants: make([]string, 0, 32),
+		SourceName:       name,
+		NumUsedRegisters: 2,
 	}
+}
+
+func (fp *FunctionProto) compact() {
+	fp.Code = compactSlice(fp.Code)
+	fp.Constants = compactSlice(fp.Constants)
+	fp.FunctionPrototypes = compactSlice(fp.FunctionPrototypes)
+	fp.DbgSourcePositions = compactSlice(fp.DbgSourcePositions)
+	fp.DbgLocals = compactSlice(fp.DbgLocals)
+	fp.DbgCalls = compactSlice(fp.DbgCalls)
+	fp.DbgUpvalues = compactSlice(fp.DbgUpvalues)
+}
+
+func compactSlice[T any](values []T) []T {
+	// A slice of the inline scratch space would keep the compiler context alive.
+	exact := make([]T, len(values))
+	copy(exact, values)
+	return exact
 }
 
 func (fp *FunctionProto) String() string {
