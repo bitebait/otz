@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Status queries now default to a 5-second interval per IP (`statusTimeout = 5000`), preventing false offline reports from server lists that poll once a minute. Explicit `statusTimeout` settings still apply.
-- The `items.xml` loader reads TFS 0.4 `r3884` item type attributes `pickupable`, `text`, and `date`. It stores dates as unsigned 32-bit Unix seconds.
+- The `items.xml` loader reads TFS 0.4 `r3884` item type attributes `pickupable`, `text`, and `date`. Items inherit the type's text and date when those fields are absent on the item. Text cleared on an editable item stays blank after saving and reloading.
 - Lua supports the optional `r3884` skill, maximum health, maximum mana, and soul arguments. Two-argument `getPlayerSkillLevel` still returns the base skill, and `getTownTemplePosition` always reads the town ID from its first argument.
 - Lua's `dodirectory` loads from the configured data directory and supports an optional recursive flag. The root can be a symlink, and links and Windows junctions below it are rejected.
 - `--check` validates Lua references in XML files rooted at `<npc>` in `data/npc`. An NPC keeps its focus on a player whose logout is pending until the disappearance callback releases it.

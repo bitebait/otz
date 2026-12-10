@@ -13,7 +13,7 @@ Las pruebas 8.60 de extremo a extremo validaron datapacks y mods originales en c
 | Revisión | SQLite | MySQL 8 Strict / MariaDB 11 | Notas |
 |---|---|---|---|
 | `r3777` | Aprobado | MariaDB 11 aprobado | Revisión de referencia para API y comportamiento. |
-| `r3884` | Aprobado | Ambos aprobados | El cargador de `items.xml` lee los atributos `pickupable`, `text` y `date` de `r3884` y guarda `date` como un entero de 32 bits sin signo que indica los segundos transcurridos desde la época Unix. Consulta las notas sobre Lua personalizado más abajo. |
+| `r3884` | Aprobado | Ambos aprobados | OTZ lee `pickupable`, `text` y `date` de `items.xml` y aplica el texto y la fecha del tipo si el objeto no tiene valores propios. Si borras el texto de un objeto editable, seguirá vacío al guardar y volver a cargar. Las fechas del XML se expresan en segundos desde la época Unix, en un entero de 32 bits sin signo. Consulta las notas sobre Lua más abajo. |
 | `r3973` | Aprobado | — | Datapack original validado en 8.60. |
 | `r3749` | Aprobado, con nota del proyecto original | — | El `data/lib/000-constant.lua` original tiene una coma sobrante que impide cargar la biblioteca Lua hasta quitarla en una copia; el acceso, el combate, el registro de muertes y el guardado funcionan directamente. |
 
