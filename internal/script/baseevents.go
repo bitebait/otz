@@ -29,6 +29,7 @@ type Event struct {
 	scriptData string
 	audit      AuditRegistration
 	resources  *eventResources
+	buffer     *eventBuffer
 }
 
 func newEvent(d *Deps, iface *luavm.Interface) Event { return Event{deps: d, iface: iface} }
@@ -72,6 +73,7 @@ func (e *Event) loadBuffer(buffer string) bool {
 	}
 	e.scripted = eventScriptBuffer
 	e.scriptData = buffer
+	e.buffer = &eventBuffer{}
 	return true
 }
 

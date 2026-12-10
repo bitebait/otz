@@ -4,7 +4,6 @@ package script
 
 import (
 	"sort"
-	"strconv"
 	"strings"
 
 	lua "github.com/yuin/gopher-lua"
@@ -262,12 +261,12 @@ func (t *TalkActions) registerEvent(ev event, p *tools.XMLNode, override bool) b
 func (t *TalkAction) executeSay(cr Creature, words, param string, channel uint16, selector AuditSelector, source tools.NameSource) bool {
 	param = tools.TrimString(param)
 	return t.execEvent("TalkAction::executeSay", cr.Position(),
-		func(env *scriptEnv) string {
+		func(env *scriptEnv, b *eventLocals) {
 			env.talkParam, env.talkSource = cString(param), source
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(cr))), 10) + "\n" +
-				"local words = " + addQuoted(words) + "\n" +
-				"local param = " + addQuoted(param) + "\n" +
-				"local channel = " + strconv.FormatUint(uint64(channel), 10) + "\n"
+			bufferNumber(b, "cid", env.addThing(creatureThing(cr)))
+			b.quoted("words", words)
+			b.quoted("param", param)
+			bufferNumber(b, "channel", channel)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			env.talkParam, env.talkSource = cString(param), source

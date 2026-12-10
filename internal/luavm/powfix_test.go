@@ -250,7 +250,7 @@ func TestRewritePowCountsEveryOperator(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, got := rewritePow(chunk); got != c.n {
+		if _, _, got := rewriteBufferConstants(chunk, 0); got != c.n {
 			t.Errorf("%q: %d replacements, want %d", c.src, got, c.n)
 		}
 	}

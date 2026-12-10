@@ -4,7 +4,6 @@ package script
 
 import (
 	"slices"
-	"strconv"
 
 	lua "github.com/yuin/gopher-lua"
 
@@ -223,13 +222,13 @@ func (events *CreatureEvents) monsterCast(caster, target Creature) bool {
 	ok := true
 	for _, event := range events.creatureEventsOf(caster, CreatureEventCast) {
 		if !event.execEvent("CreatureEvent::executeCast", caster.Position(),
-			func(env *scriptEnv) string {
-				cid := env.addThing(creatureThing(caster))
-				value := "nil"
-				if target != nil {
-					value = strconv.FormatUint(uint64(env.addThing(creatureThing(target))), 10)
+			func(env *scriptEnv, b *eventLocals) {
+				bufferNumber(b, "cid", env.addThing(creatureThing(caster)))
+				if target == nil {
+					b.add("target", "nil", lua.LNil)
+					return
 				}
-				return "local cid = " + strconv.FormatUint(uint64(cid), 10) + "\nlocal target = " + value + "\n"
+				bufferNumber(b, "target", env.addThing(creatureThing(target)))
 			},
 			func(L *lua.LState, env *scriptEnv) int {
 				L.Push(lua.LNumber(env.addThing(creatureThing(caster))))

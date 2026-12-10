@@ -39,7 +39,7 @@ func TestLuaProfilerCallbackTiming(t *testing.T) {
 		return 0
 	}))
 	invoke := func(e *Event, elapsed int) bool {
-		return e.execEvent("Action::executeUse", position.Position{}, func(*scriptEnv) string { return "" },
+		return e.execEvent("Action::executeUse", position.Position{}, func(*scriptEnv, *eventLocals) {},
 			func(L *lua.LState, _ *scriptEnv) int {
 				now = now.Add(time.Second)
 				L.Push(lua.LNumber(elapsed))

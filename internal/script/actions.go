@@ -430,12 +430,12 @@ func (a *Action) executeUse(p Player, item *world.Item, from, to position.Positi
 		toPos = to
 	}
 	return a.execEvent("Action::executeUse:", p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-				streamThing("item", itemThing(item), env, env.addThing(itemThing(item))) +
-				streamPosition("fromPosition", from.Position, int(from.StackPos)) +
-				streamThing("itemEx", ex, env, env.addThing(ex)) +
-				streamPosition("toPosition", toPos.Position, int(toPos.StackPos))
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+			b.thingTable("item", itemThing(item), env, env.addThing(itemThing(item)))
+			b.position("fromPosition", from.Position, int(from.StackPos))
+			b.thingTable("itemEx", ex, env, env.addThing(ex))
+			b.position("toPosition", toPos.Position, int(toPos.StackPos))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))

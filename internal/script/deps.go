@@ -133,12 +133,13 @@ type Deps struct {
 	Now   func() time.Time
 	EFile func(file, text string, newLine bool)
 
-	rt            *runtimeState
-	hookInstalled bool
-	auditObserver func(AuditCall)
-	auditSequence uint64
-	auditCurrent  *auditCall
-	profiler      *luaProfiler
+	rt              *runtimeState
+	hookInstalled   bool
+	auditObserver   func(AuditCall)
+	auditSequence   uint64
+	auditCurrent    *auditCall
+	profiler        *luaProfiler
+	onBufferCompile func()
 
 	storageLoadFailed     bool
 	storagePendingDeletes map[persist.StorageKey]struct{}
