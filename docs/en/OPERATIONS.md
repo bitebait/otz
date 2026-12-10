@@ -199,6 +199,12 @@ Set `metricsListen = "127.0.0.1:9090"` to turn on the internal HTTP server:
 
 For a native install, read the metrics on the host with `curl -fsS http://127.0.0.1:9090/metrics`. Compare `tfs_go_memory_managed_bytes` and `tfs_go_gc_heap_live_bytes` with the effective `tfs_go_gc_memory_limit_bytes`. Use the rate of `tfs_go_gc_cycles_total` to compare GC frequency. `tfs_go_gc_pause_seconds` exposes cumulative buckets and a count for estimating percentiles. The Go runtime supplies no pause sum for this histogram. With Compose, use a scraper that shares the OTZ container’s network namespace to reach the loopback listener.
 
+The rate of `tfs_go_cpu_gc_seconds_total` estimates CPU time spent on garbage collection. Divide the rate of `tfs_go_cpu_gc_mark_assist_seconds_total` by that rate to estimate the share of GC CPU time that goroutines spend assisting the mark phase.
+
+`tfs_go_sched_latencies_seconds` measures how long runnable goroutines wait before running. Go exposes cumulative buckets and a count for estimating percentiles.
+
+`tfs_dispatch_task_duration_seconds` measures dispatcher tasks and their end-of-task callbacks, excluding time waiting in the queue. Its cumulative buckets start at 0.1 ms and can be used to estimate percentiles below 1 ms. The histogram is collected whenever `metricsListen` is set, even with `slowTickThresholdMs = 0`.
+
 `deploy/grafana-dashboard.json` provides an example Grafana dashboard. `slowScriptThresholdMs` and `slowTickThresholdMs` write to the log the Lua callbacks and game ticks that exceed the limit in milliseconds.
 
 In Docker Compose, the metrics port is not published. On a native install, read the metrics from outside the VPS through an SSH tunnel (`ssh -L 9090:127.0.0.1:9090 user@vps`) instead of opening the port.

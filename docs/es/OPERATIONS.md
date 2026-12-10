@@ -199,6 +199,12 @@ Define `metricsListen = "127.0.0.1:9090"` para activar el servidor HTTP interno:
 
 En una instalación nativa, consulta las métricas en el equipo con `curl -fsS http://127.0.0.1:9090/metrics`. Compara `tfs_go_memory_managed_bytes` y `tfs_go_gc_heap_live_bytes` con el límite efectivo `tfs_go_gc_memory_limit_bytes`. Usa la tasa de `tfs_go_gc_cycles_total` para comparar la frecuencia de recolección. `tfs_go_gc_pause_seconds` publica recuentos acumulados por intervalo y el total para estimar percentiles. Go no proporciona la suma de las pausas de este histograma. Con Compose, el recolector de métricas debe compartir el espacio de red del contenedor de OTZ para consultar su puerto de loopback.
 
+La tasa de `tfs_go_cpu_gc_seconds_total` estima el tiempo de CPU que consume la recolección de basura. Divide la tasa de `tfs_go_cpu_gc_mark_assist_seconds_total` por la primera para estimar qué parte corresponde a las gorutinas que ayudan en la fase de marcado.
+
+`tfs_go_sched_latencies_seconds` mide cuánto esperan las gorutinas que ya están listas para ejecutarse. Go ofrece recuentos acumulados por intervalo y un total para estimar percentiles.
+
+`tfs_dispatch_task_duration_seconds` mide cuánto tardan las tareas de la cola del juego, incluido el trabajo que se ejecuta al terminarlas. El tiempo de espera en cola queda fuera. Los intervalos acumulados empiezan en 0,1 ms y permiten estimar percentiles por debajo de 1 ms. El histograma está activo cuando configuras `metricsListen`, incluso con `slowTickThresholdMs = 0`.
+
 `deploy/grafana-dashboard.json` incluye un panel de ejemplo para Grafana. `slowScriptThresholdMs` y `slowTickThresholdMs` registran en el log los scripts Lua y los ciclos del juego que superen el límite en milisegundos.
 
 En Docker Compose, el puerto de métricas no se publica. En una instalación nativa, consulta las métricas desde fuera de la VPS con un túnel SSH (`ssh -L 9090:127.0.0.1:9090 usuario@vps`) en lugar de abrir el puerto.

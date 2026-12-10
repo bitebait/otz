@@ -63,9 +63,11 @@ func (s *Server) loadConfig(stdout io.Writer) error {
 	}
 	s.Config = cfg
 	s.ConfigHolder = config.NewHolder(cfg)
+	obs := cfg.Observability()
 	s.Queue = dispatch.New(dispatch.Options{
-		Logger:            s.slog,
-		SlowTickThreshold: cfg.Observability().SlowTickThreshold,
+		Logger:              s.slog,
+		SlowTickThreshold:   obs.SlowTickThreshold,
+		ObserveTaskDuration: obs.MetricsListen.IsValid(),
 		AfterTask: func() {
 			if s.endGameFrame != nil {
 				s.endGameFrame()

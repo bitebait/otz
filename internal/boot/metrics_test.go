@@ -20,6 +20,7 @@ import (
 	lua "github.com/yuin/gopher-lua"
 
 	"github.com/bitebait/otz/internal/config"
+	"github.com/bitebait/otz/internal/dispatch"
 	"github.com/bitebait/otz/internal/netmsg"
 	"github.com/bitebait/otz/internal/otbm"
 	"github.com/bitebait/otz/internal/server"
@@ -111,7 +112,8 @@ func TestBootMetricsConcurrentScrapesBeforeInit(t *testing.T) {
 			}
 			defer res.Body.Close()
 			body, err := io.ReadAll(res.Body)
-			if err != nil || res.StatusCode != http.StatusOK || !strings.HasPrefix(string(body), want) {
+			if err != nil || res.StatusCode != http.StatusOK || !strings.HasPrefix(string(body), want) ||
+				!strings.HasSuffix(string(body), "tfs_dispatch_task_duration_seconds_sum 0\ntfs_dispatch_task_duration_seconds_count 0\n") {
 				t.Errorf("GET /metrics = %d, %v, body = %q, want 200 with zero metrics", res.StatusCode, err, body)
 			}
 		})
@@ -121,6 +123,81 @@ func TestBootMetricsConcurrentScrapesBeforeInit(t *testing.T) {
 
 func TestBootMetricsLifecycle(t *testing.T) {
 	testBootMetricsLifecycle(t, func() {}, false)
+}
+
+func TestBootMetricsTaskDurationOptIn(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		want    uint64
+	}{
+		{name: "disabled"},
+		{name: "enabled without slow tick logging", enabled: true, want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listener := metricsTestListener(t)
+			listen := ""
+			if tc.enabled {
+				listen = listener.Addr().String()
+			}
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.lua")
+			settings := fmt.Sprintf("sqlType = 'sqlite'\nlogsDirectory = %q\nslowTickThresholdMs = 0\nmetricsListen = %q\n", filepath.Join(dir, "logs"), listen)
+			if err := os.WriteFile(path, []byte(settings), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s := &Server{out: newConsole(io.Discard), opts: Options{
+				Overrides: config.Overrides{ConfigFile: path}, preparedDatapack: &bootDatapack{},
+			}}
+			t.Cleanup(s.Close)
+			if err := s.loadConfig(io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			if got := s.metricsSnapshot().DispatchTaskDuration; got != (dispatch.TaskDurationHistogram{}) {
+				t.Fatalf("snapshot before first task = %+v", got)
+			}
+			metrics := serveMetrics(listener, false, s.metricsSnapshot, nil)
+			t.Cleanup(func() { _ = metrics.Close() })
+			blocked, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			resume := sync.OnceFunc(func() { close(release) })
+			defer resume()
+			if !s.Queue.Post(func() {}) || !s.Queue.Post(func() {
+				close(blocked)
+				<-release
+			}) {
+				t.Fatal("queue refused test tasks")
+			}
+			go func() {
+				defer close(done)
+				s.Close()
+			}()
+			select {
+			case <-blocked:
+			case <-time.After(5 * time.Second):
+				t.Fatal("second task did not start")
+			}
+			client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+			res, err := client.Get("http://" + listener.Addr().String() + "/metrics")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			body, err := io.ReadAll(res.Body)
+			want := fmt.Sprintf("tfs_dispatch_task_duration_seconds_count %d\n", tc.want)
+			if err != nil || res.StatusCode != http.StatusOK || !strings.HasSuffix(string(body), want) {
+				t.Fatalf("scrape while task is blocked = %d, %v, want 200 and %q", res.StatusCode, err, want)
+			}
+			resume()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("queue did not drain")
+			}
+			if got := s.metricsSnapshot().DispatchTaskDuration; got != (dispatch.TaskDurationHistogram{}) {
+				t.Fatalf("snapshot after queue removal = %+v", got)
+			}
+		})
+	}
 }
 
 func testBootMetricsLifecycle(t *testing.T, pause func(), measure bool) {
@@ -270,6 +347,10 @@ func TestMetricsPrometheusSnapshot(t *testing.T) {
 			CreatureScripts: slowMetric{Count: 1, Max: 3 * time.Second},
 			Dispatch:        slowMetric{Count: 4, Max: 1150 * time.Millisecond},
 			RecoveredPanics: 2,
+			DispatchTaskDuration: dispatch.TaskDurationHistogram{
+				Buckets:        [10]uint64{0: 2, 2: 3, 3: 1, 9: 4},
+				SumNanoseconds: 700000123,
+			},
 		}
 	}, nil)
 	t.Cleanup(func() { _ = server.Close() })
@@ -286,6 +367,46 @@ func TestMetricsPrometheusSnapshot(t *testing.T) {
 	legacy, _, ok := strings.Cut(res.Body.String(), "# HELP tfs_go_")
 	if !ok || legacy != strings.ReplaceAll(string(golden), "\r\n", "\n") {
 		t.Fatalf("legacy metrics changed:\n%s", legacy)
+	}
+	const wantHistogram = `# HELP tfs_dispatch_task_duration_seconds Dispatcher task execution duration in seconds.
+# TYPE tfs_dispatch_task_duration_seconds histogram
+tfs_dispatch_task_duration_seconds_bucket{le="0.0001"} 2
+tfs_dispatch_task_duration_seconds_bucket{le="0.00025"} 2
+tfs_dispatch_task_duration_seconds_bucket{le="0.0005"} 5
+tfs_dispatch_task_duration_seconds_bucket{le="0.001"} 6
+tfs_dispatch_task_duration_seconds_bucket{le="0.002"} 6
+tfs_dispatch_task_duration_seconds_bucket{le="0.005"} 6
+tfs_dispatch_task_duration_seconds_bucket{le="0.01"} 6
+tfs_dispatch_task_duration_seconds_bucket{le="0.025"} 6
+tfs_dispatch_task_duration_seconds_bucket{le="0.05"} 6
+tfs_dispatch_task_duration_seconds_bucket{le="+Inf"} 10
+tfs_dispatch_task_duration_seconds_sum 0.700000123
+tfs_dispatch_task_duration_seconds_count 10
+`
+	body := res.Body.String()
+	if !strings.HasSuffix(body, wantHistogram) || strings.Count(body, "# TYPE tfs_dispatch_task_duration_seconds ") != 1 {
+		t.Fatalf("unexpected dispatcher histogram:\n%s", body)
+	}
+}
+
+func TestDispatchTaskDurationEncoderDoesNotAllocate(t *testing.T) {
+	var buffer [2048]byte
+	h := dispatch.TaskDurationHistogram{Buckets: [10]uint64{9: ^uint64(0)}, SumNanoseconds: ^uint64(0)}
+	const want = "tfs_dispatch_task_duration_seconds_sum 18446744073.709551615\ntfs_dispatch_task_duration_seconds_count 18446744073709551615\n"
+	if got := string(appendDispatchTaskDuration(buffer[:0], h)); !strings.HasSuffix(got, want) {
+		t.Fatalf("histogram at maximum values = %q, want suffix %q", got, want)
+	}
+	if got := testing.AllocsPerRun(100, func() { _ = appendDispatchTaskDuration(buffer[:0], h) }); got != 0 {
+		t.Errorf("histogram encoder allocations = %v, want 0", got)
+	}
+}
+
+func BenchmarkDispatchTaskDurationEncoder(b *testing.B) {
+	var buffer [2048]byte
+	h := dispatch.TaskDurationHistogram{Buckets: [10]uint64{0: 2, 2: 3, 3: 1, 9: 4}, SumNanoseconds: 700000123}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = appendDispatchTaskDuration(buffer[:0], h)
 	}
 }
 
