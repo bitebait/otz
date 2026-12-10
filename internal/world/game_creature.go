@@ -190,10 +190,11 @@ func (g *Game) removePlacedCreature(c *Creature) bool {
 		list = g.spectators(tile.pos)
 	}
 
-	var oldStack []int32
+	oldStack := g.borrowCreatureStack()
+	defer g.releaseCreatureStack(oldStack)
 	for _, s := range list {
 		if p := s.player; p != nil && p.CanSeeCreature(c) {
-			oldStack = append(oldStack, tile.clientIndexOfCreature(p, c))
+			*oldStack = append(*oldStack, tile.clientIndexOfCreature(p, c))
 		}
 	}
 
@@ -211,7 +212,7 @@ func (g *Game) removePlacedCreature(c *Creature) bool {
 		if p == nil || !p.CanSeeCreature(c) {
 			continue
 		}
-		p.sendCreatureDisappear(c, uint32(oldStack[i]))
+		p.sendCreatureDisappear(c, uint32((*oldStack)[i]))
 		i++
 	}
 	if tile.ThingCount() > 8 {
@@ -259,6 +260,20 @@ func (g *Game) moveCreatureTile(actor, c *Creature, from, to *Tile, forceTelepor
 
 var movementSpectatorSets = sync.Pool{New: func() any { return make(map[*Creature]struct{}) }}
 
+func (g *Game) borrowCreatureStack() *[]int32 {
+	if stack, ok := g.creatureStackBuffers.Get().(*[]int32); ok {
+		return stack
+	}
+	stack := make([]int32, 0, 512)
+	return &stack
+}
+
+func (g *Game) releaseCreatureStack(stack *[]int32) {
+	clear(*stack)
+	*stack = (*stack)[:0]
+	g.creatureStackBuffers.Put(stack)
+}
+
 func (g *Game) borrowMovementSpectators(from, to position.Position) *[]*Creature {
 	list := g.borrowSpectators(from)
 	fromCount := len(*list)
@@ -298,10 +313,11 @@ func (g *Game) moveCreatureOnTrajectory(actor, c *Creature, from, to *Tile, forc
 
 	teleport := forceTeleport || to.ground == nil || !position.AreInRange3(1, 1, 0, from.pos, to.pos)
 
-	var oldStack []int32
+	oldStack := g.borrowCreatureStack()
+	defer g.releaseCreatureStack(oldStack)
 	for _, s := range list {
 		if p := s.player; p != nil {
-			oldStack = append(oldStack, from.clientIndexOfCreature(p, c))
+			*oldStack = append(*oldStack, from.clientIndexOfCreature(p, c))
 		}
 	}
 	from.removeCreature(c)
@@ -327,7 +343,7 @@ func (g *Game) moveCreatureOnTrajectory(actor, c *Creature, from, to *Tile, forc
 	i := 0
 	for _, s := range list {
 		if p := s.player; p != nil {
-			p.sendCreatureMove(c, to, to.pos, from, from.pos, uint32(oldStack[i]), teleport)
+			p.sendCreatureMove(c, to, to.pos, from, from.pos, uint32((*oldStack)[i]), teleport)
 			i++
 		}
 	}
