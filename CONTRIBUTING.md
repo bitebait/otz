@@ -17,6 +17,7 @@ Use `go build ./cmd/otz` to compile the server and `go test` to check the packag
 ## Code
 
 - Format Go code with `gofmt -s` and check it with `go vet` and `staticcheck`. Use names that describe domain responsibilities. Keep functions focused and remove duplication, dead code, and debugging scaffolding.
+- Reserve `internal/tools` for focused shared primitives such as game name normalization, password hashing, Latin-1 encoding, and `PowGlibc`. Keep other helpers in the packages that own their behavior.
 - Return errors with context and wrap underlying errors with `%w`. Include the source file and input position where available for invalid input. Avoid panics on server paths.
 - Give every goroutine an owner and a shutdown path. Change game state through the game queue and avoid new mutable global state.
 - Justify each new dependency, check that its license is compatible with GPL-3.0-or-later, and record it in [NOTICE](NOTICE).
