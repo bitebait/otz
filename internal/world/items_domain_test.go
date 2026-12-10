@@ -76,9 +76,9 @@ func TestCreateItemClassesAndDefaults(t *testing.T) {
 		kind itemKind
 	}{
 		{"depot", id.depot, kindDepot}, {"container", id.container, kindContainer},
-		{"teleport", id.teleport, kindTeleport}, {"campo", id.magicField, kindMagicField},
-		{"porta", id.door, kindDoor}, {"lixeira", id.trash, kindTrashHolder},
-		{"correio", id.mailbox, kindMailbox}, {"cama", id.bed, kindBed}, {"comum", id.plain, kindItem},
+		{"teleport", id.teleport, kindTeleport}, {"magic field", id.magicField, kindMagicField},
+		{"door", id.door, kindDoor}, {"trash holder", id.trash, kindTrashHolder},
+		{"mailbox", id.mailbox, kindMailbox}, {"bed", id.bed, kindBed}, {"plain item", id.plain, kindItem},
 	} {
 		if it := mustItem(t, g, c.id, 0); it.kind != c.kind || it.ID != c.id {
 			t.Errorf("%s: kind=%d id=%d", c.name, it.kind, it.ID)
@@ -507,7 +507,7 @@ func TestCloneAndWeight(t *testing.T) {
 	}
 	c.attrs.SetString("k", "w")
 	if v, _ := a.attrs.String("k"); v != "v" {
-		t.Error("clone compartilha atributos")
+		t.Error("clone shares attributes")
 	}
 
 	typ := a.Type()
@@ -597,12 +597,12 @@ func TestUnserializeMapQuirks(t *testing.T) {
 		}
 	}
 	for name, trunc := range map[string][]byte{
-		"chave":        (&blob{}).u16(1).u8(5, 0, 'a').bytes(),
-		"int":          (&blob{}).u16(1).str("a").u8(2, 1, 2).bytes(),
-		"string":       (&blob{}).u16(1).str("a").u8(1).u32(10).u8('x').bytes(),
-		"float":        (&blob{}).u16(1).str("a").u8(3, 0).bytes(),
-		"bool":         (&blob{}).u16(1).str("a").u8(4).bytes(),
-		"segundo item": (&blob{}).u16(2).str("a").u8(4, 1).bytes(),
+		"key":         (&blob{}).u16(1).u8(5, 0, 'a').bytes(),
+		"int":         (&blob{}).u16(1).str("a").u8(2, 1, 2).bytes(),
+		"string":      (&blob{}).u16(1).str("a").u8(1).u32(10).u8('x').bytes(),
+		"float":       (&blob{}).u16(1).str("a").u8(3, 0).bytes(),
+		"bool":        (&blob{}).u16(1).str("a").u8(4).bytes(),
+		"second item": (&blob{}).u16(2).str("a").u8(4, 1).bytes(),
 	} {
 		var x ItemAttributes
 		if x.UnserializeMap(ps(trunc)) {

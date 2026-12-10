@@ -95,7 +95,7 @@ func TestZeroCapacityContainerLoot(t *testing.T) {
 	draws := 0
 	g.MonsterRandom = func(lo, hi int32) int32 {
 		if lo != 0 || hi != 100000 {
-			t.Errorf("intervalo do loot = [%d,%d]", lo, hi)
+			t.Errorf("loot range = [%d,%d]", lo, hi)
 		}
 		draws++
 		return lo
@@ -236,7 +236,7 @@ func TestLootActionID(t *testing.T) {
 		want    int32
 		wantSet bool
 	}{
-		{"acima de 65535", 70000, 70000, true},
+		{"above 65535", 70000, 70000, true},
 		{"negative outside the sentinel", -2, -2, true},
 		{"sentinela", -1, 0, false},
 	} {
@@ -327,7 +327,7 @@ func TestLootMessageIncludesContainersInBreadthOrder(t *testing.T) {
 			client := clients["Alice"]
 			mark := len(client.events())
 			g.monsterDropLoot(rat, corpse)
-			wantEvents(t, "mensagem de loot", only(since(client, mark), "text:"),
+			wantEvents(t, "loot message", only(since(client, mark), "text:"),
 				[]string{fmt.Sprintf("text:%#x:%s", g.cfgNum(config.LootMessageType), tc.want)})
 		}
 	})
@@ -361,12 +361,12 @@ func TestKillExperienceAppliesRatesStaminaAndPlayerFlags(t *testing.T) {
 		}{
 			{"stage, vocation, and individual rate", 10.5, true, 1500, 0, 118.125, true},
 			{"stage and stamina penalty", 10.5, true, 1, 0, 59.0625, true},
-			{"stamina vazia", 10.5, true, 0, 0, 0, true},
+			{"empty stamina", 10.5, true, 0, 0, 0, true},
 			{"PvP with empty stamina", 10.5, false, 0, 0, 10.5, true},
-			{"flag de bloqueio PvE", 10.5, true, 1500, 1 << enums.PlayerFlag_NotGainExperience, 10.5, false},
-			{"flag de bloqueio PvP", 10.5, false, 1500, 1 << enums.PlayerFlag_NotGainExperience, 10.5, false},
+			{"no experience flag in PvE", 10.5, true, 1500, 1 << enums.PlayerFlag_NotGainExperience, 10.5, false},
+			{"no experience flag in PvP", 10.5, false, 1500, 1 << enums.PlayerFlag_NotGainExperience, 10.5, false},
 			{"XP zero", 0, true, 1500, 0, 0, false},
-			{"XP negativa", -1, true, 1500, 0, -1, false},
+			{"negative XP", -1, true, 1500, 0, -1, false},
 		} {
 			p.stamina = tc.minutes * STAMINA_MULTIPLIER
 			p.group = &datapack.Group{Flags: tc.flags}
@@ -503,10 +503,10 @@ func TestStaminaLootLimit(t *testing.T) {
 		minutes uint64
 		drop    bool
 	}{
-		{"acima do limite", "staminaLootLimit = 840\n", 841, true},
-		{"no limite (<= corta)", "staminaLootLimit = 840\n", 840, false},
-		{"abaixo do limite", "staminaLootLimit = 840\n", 10, false},
-		{"limite zero desliga", "staminaLootLimit = 0\n", 0, true},
+		{"above the limit", "staminaLootLimit = 840\n", 841, true},
+		{"at the limit (loot disabled)", "staminaLootLimit = 840\n", 840, false},
+		{"below the limit", "staminaLootLimit = 840\n", 10, false},
+		{"zero disables the loot limit", "staminaLootLimit = 0\n", 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := stateScenario(t, "rateExperience = 1\n"+tc.cfg, time.Unix(10, 0))

@@ -55,13 +55,13 @@ func TestTopOrderLookupScansFromLastToFirst(t *testing.T) {
 		name := func(it *Item) string {
 			switch it {
 			case nil:
-				return "nenhum"
+				return "none"
 			case a:
-				return "o primeiro do topo"
+				return "first top item"
 			case b:
 				return "the last on top"
 			}
-			return "outro item"
+			return "other item"
 		}
 		if got := tile.itemByTopOrder(2); got != b {
 			t.Errorf("itemByTopOrder (2) returns the last of the top: %s", name(got))
@@ -101,13 +101,13 @@ func TestUpdateTileWhenMoreThanEightThingsRemain(t *testing.T) {
 		its := count(over, 9)
 		am := len(cl["Alice"].events())
 		g.internalRemoveItem(its[0], -1)
-		wantEvents(t, "9 restantes", only(since(cl["Alice"], am), "remtile", "updtile"),
+		wantEvents(t, "9 remaining", only(since(cl["Alice"], am), "remtile", "updtile"),
 			[]string{"remtile@113,106,7#9", "updtile@113,106,7"})
 		under := pos(113, 107, 7)
 		its = count(under, 8)
 		am = len(cl["Alice"].events())
 		g.internalRemoveItem(its[0], -1)
-		wantEvents(t, "8 restantes", only(since(cl["Alice"], am), "remtile", "updtile"), []string{"remtile@113,107,7#8"})
+		wantEvents(t, "8 remaining", only(since(cl["Alice"], am), "remtile", "updtile"), []string{"remtile@113,107,7#8"})
 	})
 }
 
@@ -131,7 +131,7 @@ func TestTrashHolderKeepsConstructorEffect(t *testing.T) {
 			if item, result := g.CreateItemAt(2376, 1, at); result != CreateItemPlaced || item != nil {
 				t.Fatalf("%v disposal: item=%v result=%v", at, item, result)
 			}
-			wantEvents(t, "efeito de descarte", only(since(client, mark), "effect:"), []string{want})
+			wantEvents(t, "discard effect", only(since(client, mark), "effect:"), []string{want})
 		}
 		discard("effect:1@111,105,7")
 		if got := g.TransformItem(water, 598, -1); got != water || got.ID != 598 {
@@ -175,12 +175,12 @@ func TestMonsterFieldSelectionOrder(t *testing.T) {
 		want    uint16
 		wantFor enums.CombatType
 	}{
-		{"dois de baixo: fogo e depois energia", []uint16{downFire, downEnergy}, downFire, enums.COMBAT_FIREDAMAGE},
-		{"dois de baixo: energia e depois fogo", []uint16{downEnergy, downFire}, downEnergy, enums.COMBAT_ENERGYDAMAGE},
-		{"dois de cima: fogo e depois energia", []uint16{topFire, topEnergy}, topEnergy, enums.COMBAT_ENERGYDAMAGE},
-		{"dois de cima: energia e depois fogo", []uint16{topEnergy, topFire}, topFire, enums.COMBAT_FIREDAMAGE},
-		{"baixo e cima", []uint16{downFire, topEnergy}, topEnergy, enums.COMBAT_ENERGYDAMAGE},
-		{"cima e baixo", []uint16{topFire, downEnergy}, topFire, enums.COMBAT_FIREDAMAGE},
+		{"two down items: fire then energy", []uint16{downFire, downEnergy}, downFire, enums.COMBAT_FIREDAMAGE},
+		{"two down items: energy then fire", []uint16{downEnergy, downFire}, downEnergy, enums.COMBAT_ENERGYDAMAGE},
+		{"two top items: fire then energy", []uint16{topFire, topEnergy}, topEnergy, enums.COMBAT_ENERGYDAMAGE},
+		{"two top items: energy then fire", []uint16{topEnergy, topFire}, topFire, enums.COMBAT_FIREDAMAGE},
+		{"down item then top item", []uint16{downFire, topEnergy}, topEnergy, enums.COMBAT_ENERGYDAMAGE},
+		{"top item then down item", []uint16{topFire, downEnergy}, topFire, enums.COMBAT_FIREDAMAGE},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := pos(100+uint16(i), 100, 7)
@@ -266,7 +266,7 @@ func TestTileCountsAndQuery(t *testing.T) {
 		t.Fatal("a house tile must keep the house and both flags")
 	}
 	ground := mustItem(t, g, pick(t, g).ground, 0)
-	topID := find(t, g, "item de cima", func(it *items.ItemType) bool {
+	topID := find(t, g, "top item", func(it *items.ItemType) bool {
 		return it.AlwaysOnTop && !it.IsGroundTile() && it.Group == items.GroupNone && it.Type == items.TypeNone
 	})
 	top := mustItem(t, g, topID, 0)

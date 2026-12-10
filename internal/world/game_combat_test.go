@@ -155,9 +155,9 @@ func TestAttackSelectionAndInFightExpiry(t *testing.T) {
 			t.Error("two-tile selection did not produce the expected PvP state")
 		}
 		op.skull = enums.SKULL_WHITE
-		mustEq(t, "caveira para observador marcado", op.SkullType(&p.Creature), enums.SKULL_YELLOW)
+		mustEq(t, "skull seen by a marked observer", op.SkullType(&p.Creature), enums.SKULL_YELLOW)
 		op.skull = enums.SKULL_NONE
-		mustEq(t, "caveira para observador neutro", op.SkullType(&p.Creature), enums.SKULL_WHITE)
+		mustEq(t, "skull seen by a neutral observer", op.SkullType(&p.Creature), enums.SKULL_WHITE)
 		before := p.Position()
 		g.PlayerSetFightModes(p.id, FIGHTMODE_DEFENSE, CHASEMODE_FOLLOW, SECUREMODE_OFF)
 		if p.followed != &op.Creature || p.fight != FIGHTMODE_DEFENSE || !p.hasFollowPath ||
@@ -563,12 +563,12 @@ func TestFieldAgeIsUnsigned64(t *testing.T) {
 		age   int64
 		owned bool
 	}{
-		{"idade zero", "fieldOwnershipDuration = 5000\n", 0, true},
-		{"no limite (<=)", "fieldOwnershipDuration = 5000\n", 5000, true},
-		{"um ms acima do limite", "fieldOwnershipDuration = 5000\n", 5001, false},
+		{"zero age", "fieldOwnershipDuration = 5000\n", 0, true},
+		{"at the limit (inclusive)", "fieldOwnershipDuration = 5000\n", 5000, true},
+		{"one ms above the limit", "fieldOwnershipDuration = 5000\n", 5001, false},
 		{"clock moved back 1 ms", "fieldOwnershipDuration = 5000\n", -1, false},
 		{"clock moved back 1 s", "fieldOwnershipDuration = 5000\n", -1000, false},
-		{"limite negativo vira uint32 enorme, idade normal", "fieldOwnershipDuration = -1\n", 10_000, true},
+		{"negative duration wraps to a large uint32, normal age", "fieldOwnershipDuration = -1\n", 10_000, true},
 		{"negative limit, clock moved backward (2^64−1 > 2^32−1)", "fieldOwnershipDuration = -1\n", -1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -666,7 +666,7 @@ func TestPostedAttackTaskSkipsInvisibleTargetUntilThink(t *testing.T) {
 		if alice.attacked != nil {
 			t.Error("think releases invisible target")
 		}
-		wantEvents(t, "mensagens do think", only(since(e.cl["Alice"], mark), "cancel", "text:0x1a"), []string{"canceltarget", "text:0x1a:Target lost."})
+		wantEvents(t, "think messages", only(since(e.cl["Alice"], mark), "cancel", "text:0x1a"), []string{"canceltarget", "text:0x1a:Target lost."})
 	})
 }
 
@@ -730,13 +730,13 @@ func TestCanCombatUsesPlayerMasterOfSummon(t *testing.T) {
 			{"non-PvP zone on the target: monster summon", "", WORLDTYPE_OPEN, mmSummon, b, func() { bob.tile.SetFlag(TILESTATE_OPTIONALZONE) }, ok},
 			{"open world, no refusal: owner's summon", "", WORLDTYPE_OPEN, aliceSummon, b, nil, ok},
 			{"target is not attackable", "", WORLDTYPE_OPEN, a, untouchable, nil, creature},
-			{"CannotAttackMonster: dono", "", WORLDTYPE_OPEN, a, wild, withFlag(alice, enums.PlayerFlag_CannotAttackMonster), creature},
+			{"CannotAttackMonster: owner", "", WORLDTYPE_OPEN, a, wild, withFlag(alice, enums.PlayerFlag_CannotAttackMonster), creature},
 			{"CannotAttackMonster: owner's summon", "", WORLDTYPE_OPEN, aliceSummon, wild, withFlag(alice, enums.PlayerFlag_CannotAttackMonster), creature},
 			{"CannotAttackMonster: monster summon", "", WORLDTYPE_OPEN, mmSummon, wild, withFlag(alice, enums.PlayerFlag_CannotAttackMonster), ok},
 			{"optional: the owner attacks another player's summon", "", WORLDTYPE_OPTIONAL, a, bobSummon, nil, creature},
 			{"optional: the owner's summon attacks another player's summon", "", WORLDTYPE_OPTIONAL, aliceSummon, bobSummon, nil, creature},
 			{"optional: a monster summon attacks a player's summon", "", WORLDTYPE_OPTIONAL, mmSummon, bobSummon, nil, ok},
-			{"optional: dono ataca monstro selvagem", "", WORLDTYPE_OPTIONAL, a, wild, nil, ok},
+			{"optional PvP: owner attacks a wild monster", "", WORLDTYPE_OPTIONAL, a, wild, nil, ok},
 			{"optional with war: the owner attacks the enemy summon", "", WORLDTYPE_OPTIONAL, a, bobSummon, war, ok},
 			{"non-PvP zone on the target player's summon", "", WORLDTYPE_OPEN, a, bobSummon, func() { bobSummon.tile.SetFlag(TILESTATE_OPTIONALZONE) }, zone},
 			{"non-PvP zone on the wild target monster: no checkZones", "", WORLDTYPE_OPEN, a, wild, func() { wild.tile.SetFlag(TILESTATE_OPTIONALZONE) }, ok},
@@ -787,9 +787,9 @@ func TestCanTargetPlayerSummonInOptionalZone(t *testing.T) {
 		}{
 			{"no optional zone", 0, 0, false, denied},
 			{"optional origin", optional, 0, false, noPvP},
-			{"destino opcional", 0, optional, false, targetPZ},
-			{"ambas opcionais", optional, optional, false, noPvP},
-			{"ignora a guarda inicial", optional, optional, true, denied},
+			{"target in a non-PvP zone", 0, optional, false, targetPZ},
+			{"both in non-PvP zones", optional, optional, false, noPvP},
+			{"bypasses the initial guard", optional, optional, true, denied},
 		} {
 			alice.tile.ResetFlag(optional)
 			alice.tile.SetFlag(tc.origin)
@@ -845,6 +845,6 @@ func TestMaxWeaponDamageOverflowIsIntMin(t *testing.T) {
 		t.Errorf("maxWeaponDamage=%d, expected INT_MIN", got)
 	}
 	if got := maxWeaponDamage(20, 10, 100, 1); got <= 0 || got > 1000 {
-		t.Errorf("caso normal: %d", got)
+		t.Errorf("normal case: %d", got)
 	}
 }

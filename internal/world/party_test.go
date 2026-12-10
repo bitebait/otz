@@ -20,7 +20,7 @@ func TestPartyPvP(t *testing.T) {
 		g, alice, bob := e.s.g, e.s.pl("Alice"), e.s.pl("Bob")
 		alice.secure = SECUREMODE_ON
 		if rv := g.canTarget(alice, &bob.Creature); rv != enums.RET_TURNSECUREMODETOATTACKUNMARKEDPLAYERS {
-			t.Errorf("modo seguro contra estranho: %v", rv)
+			t.Errorf("secure mode against a stranger: %v", rv)
 		}
 		g.PlayerInviteToParty(alice.id, bob.id)
 		g.PlayerJoinParty(bob.id, alice.id)
@@ -248,9 +248,9 @@ func TestPartyChannelReload(t *testing.T) {
 		name, xml, title string
 		fail             bool
 	}{
-		{name: "novo", xml: `<channel id="1" name="Depois"/>`, title: "Depois"},
-		{name: "vazio", xml: `<channel id="1" name=""/>`},
-		{name: "omitido", xml: `<channel id="1"/>`, title: "Antes"},
+		{name: "new", xml: `<channel id="1" name="Depois"/>`, title: "Depois"},
+		{name: "empty", xml: `<channel id="1" name=""/>`},
+		{name: "omitted", xml: `<channel id="1"/>`, title: "Antes"},
 		{name: "failure", title: "Antes", fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -283,7 +283,7 @@ func TestPartyChannelReload(t *testing.T) {
 				am, bm := mark(a), mark(b)
 				g.Reloader = &fakeReloader{channels: defs, chOK: !tc.fail}
 				if got := g.reloadInfo(RELOAD_CHAT, 0); got != !tc.fail {
-					t.Errorf("recarga retornou %t", got)
+					t.Errorf("reload returned %t", got)
 				}
 				if alice.party != group || bob.party != group || group.channel != nil {
 					t.Error("the reload must keep the party and drop the channel")
@@ -293,7 +293,7 @@ func TestPartyChannelReload(t *testing.T) {
 
 				am = mark(a)
 				g.PlayerOpenChannel(alice.id, channelPartyID)
-				wantEvents(t, "0x98 antes do 0x97", chatEv(a, am, "chan:"), nil)
+				wantEvents(t, "0x98 before 0x97", chatEv(a, am, "chan:"), nil)
 				if g.chatGetChannel(alice, channelPartyID) != nil {
 					t.Error("0x98 should not create discarded channel")
 				}
@@ -322,7 +322,7 @@ func TestPartyChannelReload(t *testing.T) {
 
 				am = mark(a)
 				g.PlayerRequestChannels(alice.id)
-				wantEvents(t, "0x97 cria o canal", chatEv(a, am, "chans:"), []string{"chans:1=" + tc.title})
+				wantEvents(t, "0x97 creates the channel", chatEv(a, am, "chans:"), []string{"chans:1=" + tc.title})
 				channel := g.chatGetChannel(alice, channelPartyID)
 				if channel == nil || channel == old || len(channel.users) != 0 {
 					t.Error("0x97 must create another instance without registration")
@@ -331,12 +331,12 @@ func TestPartyChannelReload(t *testing.T) {
 
 				am = mark(a)
 				g.PlayerOpenChannel(alice.id, channelPartyID)
-				wantEvents(t, "Alice reabre", chatEv(a, am, "chan:"), []string{"chan:1:" + tc.title})
+				wantEvents(t, "Alice reopens the channel", chatEv(a, am, "chan:"), []string{"chan:1:" + tc.title})
 				say("Alice inscrita", party+"Alice inscrita:0", "", "")
 
 				bm = mark(b)
 				g.PlayerOpenChannel(bob.id, channelPartyID)
-				wantEvents(t, "Bob reabre", chatEv(b, bm, "chan:"), []string{"chan:1:" + tc.title})
+				wantEvents(t, "Bob reopens the channel", chatEv(b, bm, "chan:"), []string{"chan:1:" + tc.title})
 				say("ambos inscritos", party+"ambos inscritos:0", party+"ambos inscritos:0", "")
 			})
 		})
@@ -531,7 +531,7 @@ func TestPartyChannelOpensAfterListingAndClosesOnLastInvitationRevocation(t *tes
 				if g.chatGetChannel(leader, channelPartyID) != nil {
 					t.Error("0x98 created or found a channel before listing by 0x97")
 				}
-				wantEvents(t, "abertura antes da listagem", only(since(client, mark), "chan:"), nil)
+				wantEvents(t, "open before listing", only(since(client, mark), "chan:"), nil)
 
 				mark = len(client.events())
 				g.PlayerRequestChannels(leader.id)
@@ -540,7 +540,7 @@ func TestPartyChannelOpensAfterListingAndClosesOnLastInvitationRevocation(t *tes
 					t.Errorf("0x97 must create %q channel without enrolling anyone", tc.partyName)
 				}
 				g.PlayerOpenChannel(leader.id, channelPartyID)
-				wantEvents(t, "listagem e abertura", only(since(client, mark), "chans:", "chan:"), []string{
+				wantEvents(t, "list and open", only(since(client, mark), "chans:", "chan:"), []string{
 					"chans:1=" + tc.partyName + ",7=Trade", "chan:1:" + tc.partyName,
 				})
 				if ch == nil || ch.users[leader.id] != leader {
@@ -550,8 +550,8 @@ func TestPartyChannelOpensAfterListingAndClosesOnLastInvitationRevocation(t *tes
 				mark = len(client.events())
 				inviteeMark := len(clients["Bob"].events())
 				g.PlayerRevokePartyInvitation(leader.id, invitee.id)
-				wantEvents(t, "fechamento ao desfazer a party", only(since(client, mark), "closepriv:"), []string{"closepriv:1"})
-				wantEvents(t, "fechamento para convidado", only(since(clients["Bob"], inviteeMark), "closepriv:"), nil)
+				wantEvents(t, "close when the party disbands", only(since(client, mark), "closepriv:"), []string{"closepriv:1"})
+				wantEvents(t, "close for invitee", only(since(clients["Bob"], inviteeMark), "closepriv:"), nil)
 				if leader.party != nil || g.chatGetChannel(leader, channelPartyID) != nil {
 					t.Error("the revocation of the only invitation must undo the party and remove the channel")
 				}
@@ -785,7 +785,7 @@ func TestPartyInvitationClearOnLogout(t *testing.T) {
 		}
 		g.PlayerLogout(leaving.id)
 		first.client, second.client = clients["Alice"], clients["Bob"]
-		wantEvents(t, "limpeza em ordem de chegada", order, []string{"Alice", "Bob"})
+		wantEvents(t, "cleanup in arrival order", order, []string{"Alice", "Bob"})
 		if !leaving.IsRemoved() || leaving.party != nil || len(leaving.partyInvitations) != 0 ||
 			first.party != nil || len(firstParty.invites) != 0 || len(leavingParty.invites) != 0 ||
 			second.party != secondParty || !slices.Equal(secondParty.invites, []*Player{other}) ||
@@ -911,7 +911,7 @@ func TestPartyClosePrivateReachesCastViewers(t *testing.T) {
 			ma, mb, mva, mvb := len(cl["Alice"].events()), len(cl["Bob"].events()), len(vAlice.events()), len(vBob.events())
 			g.PlayerLeaveParty(alice.id)
 			if alice.party != nil || bob.party != nil {
-				t.Fatal("fixture: a party foi desfeita")
+				t.Fatal("fixture: party disbanded")
 			}
 			ownerA, ownerB := closes(cl["Alice"], ma), closes(cl["Bob"], mb)
 			if len(ownerA) == 0 || len(ownerB) == 0 {
@@ -951,7 +951,7 @@ func TestGhostClosesTradeAndLeavesParty(t *testing.T) {
 		grp.GhostAccess = 5
 		alice.group = &grp
 	}
-	t.Run("membro de party e troca aberta", func(t *testing.T) {
+	t.Run("party member with an open trade", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
 		e.s.must(func() {
 			g, alice, bob := e.s.g, e.s.pl("Alice"), e.s.pl("Bob")
@@ -976,14 +976,14 @@ func TestGhostClosesTradeAndLeavesParty(t *testing.T) {
 				t.Errorf("both receive 'Trade cancelled.': Alice=%v Bob=%v", since(e.cl["Alice"], markA), since(e.cl["Bob"], markB))
 			}
 			if !e.cl["Alice"].has("text:0x19:You have left the party.") {
-				t.Errorf("Alice recebe 'You have left the party.': %v", only(since(e.cl["Alice"], markA), "text:"))
+				t.Errorf("Alice receives 'You have left the party.': %v", only(since(e.cl["Alice"], markA), "text:"))
 			}
 			if !e.cl["Alice"].has("text:0x19:You are now invisible.") {
-				t.Errorf("Alice recebe 'You are now invisible.': %v", only(since(e.cl["Alice"], markA), "text:"))
+				t.Errorf("Alice receives 'You are now invisible.': %v", only(since(e.cl["Alice"], markA), "text:"))
 			}
 		})
 	})
-	t.Run("convite pendente", func(t *testing.T) {
+	t.Run("pending invitation", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
 		e.s.must(func() {
 			g, alice, bob := e.s.g, e.s.pl("Alice"), e.s.pl("Bob")

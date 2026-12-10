@@ -21,7 +21,7 @@ func TestReleaseClientByPointer(t *testing.T) {
 	g, _ := newTestGame(t)
 	a, b := &fakeClient{}, &fakeClient{}
 
-	t.Run("jogador_retirado_dos_registros", func(t *testing.T) {
+	t.Run("player removed from registries", func(t *testing.T) {
 		p := g.newPlayer("Alice", a)
 		p.removed = true
 		delete(g.creatures, p.id)
@@ -39,7 +39,7 @@ func TestReleaseClientByPointer(t *testing.T) {
 		p.ReleaseClient(a)
 	})
 
-	t.Run("sessao_substituida_nao_e_tocada", func(t *testing.T) {
+	t.Run("replacement session is untouched", func(t *testing.T) {
 		p := g.newPlayer("Bob", b) // Session a closes after session b takes over.
 		p.ReleaseClient(a)
 		if p.client != GameClient(b) {
@@ -51,7 +51,7 @@ func TestReleaseClientByPointer(t *testing.T) {
 		}
 	})
 
-	t.Run("jogador_no_mundo_continua_pelo_ClientDetached", func(t *testing.T) {
+	t.Run("player still in the world uses ClientDetached", func(t *testing.T) {
 		p := g.newPlayer("Carol", a)
 		g.creatures[p.id] = &p.Creature
 		g.ClientDetached(p.id, a)
@@ -60,7 +60,7 @@ func TestReleaseClientByPointer(t *testing.T) {
 		}
 	})
 
-	t.Run("nulos", func(t *testing.T) {
+	t.Run("nil inputs", func(t *testing.T) {
 		var p *Player
 		p.ReleaseClient(a)
 		g.newPlayer("Dave", a).ReleaseClient(nil)
@@ -137,7 +137,7 @@ func TestLoginLoadsPlayerAndShowsIt(t *testing.T) {
 		t.Fatalf("Accept with id %#x", c.accepted)
 	}
 	ev := c.events()
-	mustEq(t, "envio inicial", ev[0], "add(own):Alice@110,105,7#1")
+	mustEq(t, "initial add event", ev[0], "add(own):Alice@110,105,7#1")
 	mustEq(t, "admission", ev[len(ev)-1], "accept:false")
 
 	var p *Player
@@ -145,19 +145,19 @@ func TestLoginLoadsPlayerAndShowsIt(t *testing.T) {
 	if p == nil || p.GUID() != 1 || p.AccountName() != "acc1" || p.Group() == nil {
 		t.Fatalf("player: %+v", p)
 	}
-	mustEq(t, "nome", p.nameDesc, "Alice the brave")
+	mustEq(t, "name", p.nameDesc, "Alice the brave")
 	mustEq(t, "level/exp%", fmt.Sprint(p.Level(), " ", p.LevelPercent()), "20 "+fmt.Sprint(percentLevel(100, expForLevel(21)-expForLevel(20))))
 	mustEq(t, "vocation", p.vocation.Description, "a knight")
-	mustEq(t, "velocidade base", p.BaseSpeed(), uint32(p.vocation.BaseSpeed+2*19))
+	mustEq(t, "base speed", p.BaseSpeed(), uint32(p.vocation.BaseSpeed+2*19))
 	mustEq(t, "sword skill", fmt.Sprint(p.Skill(enums.SKILL_SWORD, SKILL_LEVEL), "/", p.Skill(enums.SKILL_SWORD, SKILL_PERCENT)),
 		"60/"+fmt.Sprint(percentLevel(1000, uint64(p.vocation.ReqSkillTries(int32(enums.SKILL_SWORD), 61)))))
 	mustEq(t, "default skill", p.Skill(enums.SKILL_FIST, SKILL_LEVEL), 10)
 	if v, _ := p.Storage(5000); v != "7" {
 		t.Errorf("storage 5000 = %q", v)
 	}
-	mustEq(t, "VIP em ordem", p.VIPList(), []uint32{3, 9})
+	mustEq(t, "sorted VIP list", p.VIPList(), []uint32{3, 9})
 	if it := p.InventoryItem(SLOT_LEFT); it == nil || it.ID != s.ids.plain || it.specialDescription() != "uma espada" {
-		t.Errorf("slot esquerdo = %+v", it)
+		t.Errorf("left slot = %+v", it)
 	}
 	if bp := p.InventoryItem(SLOT_BACKPACK); bp == nil || len(bp.Contents()) != 1 || bp.Contents()[0].ItemCount() != 5 {
 		t.Errorf("backpack=%+v", bp)
@@ -240,7 +240,7 @@ func TestLoginKickedByScript(t *testing.T) {
 	s.store.add("Alice", s.record(1, position.New(110, 105, 7)))
 	c := s.login("Alice", 10)
 	waitGone := func() bool { return s.player("Alice") == nil }
-	s.waitFor("Alice sair", 2*time.Second, waitGone)
+	s.waitFor("Alice logs out", 2*time.Second, waitGone)
 	if !c.has("disconnect") || c.accepted != 0 || s.store.online[1] {
 		t.Errorf("events: %v online=%v", c.events(), s.store.online[1])
 	}
@@ -262,7 +262,7 @@ func TestVetoedLoginCannotBeResumedAfterSaveFailure(t *testing.T) {
 			t.Fatalf("Try %d withheld admission or character: %v", i+1, c.events())
 		}
 	}
-	mustEq(t, "veto reavaliado no relog", s.scripts.logins, []string{"Alice", "Alice"})
+	mustEq(t, "veto checked again on relogin", s.scripts.logins, []string{"Alice", "Alice"})
 	mustEq(t, "write failures", s.store.failSaves, 0)
 	mustEq(t, "confirmed writes", s.store.saves, 0)
 }
@@ -326,7 +326,7 @@ func TestPingPongAndIdleKick(t *testing.T) {
 	mustEq(t, "no ping before 5 s", ca.count("ping"), 0)
 	s.advance(5000)
 	s.do(func() { p.onThink(500) })
-	mustEq(t, "ping aos 5 s", ca.count("ping"), 1)
+	mustEq(t, "ping at 5 s", ca.count("ping"), 1)
 	s.advance(30_000)
 	s.do(func() { s.g.PlayerReceivePing(p.ID()) })
 	s.advance(59_000)
@@ -358,14 +358,14 @@ func TestSaveRetriesAndPreSave(t *testing.T) {
 	s.do(func() { p = s.g.PlayerByName("Alice"); p.health = 0; p.mana = 0 })
 	s.do(func() { s.g.PlayerLogout(p.ID()) })
 	got := s.store.get(1)
-	mustEq(t, "vida refeita", got.Health, rec.HealthMax)
-	mustEq(t, "mana refeita", got.Mana, rec.ManaMax)
+	mustEq(t, "restored health", got.Health, rec.HealthMax)
+	mustEq(t, "restored mana", got.Mana, rec.ManaMax)
 
 	s.login("Alice", 10)
 	s.store.failSaves = 3
 	s.do(func() { p = s.g.PlayerByName("Alice") })
 	s.do(func() { s.g.PlayerLogout(p.ID()) })
-	mustEq(t, "saves depois de 3 falhas", s.store.saves, 2)
+	mustEq(t, "saves after 3 failures", s.store.saves, 2)
 	if online, attached := s.presence("Alice"); !online || !attached {
 		t.Fatal("saving failed to discard character or session")
 	}
@@ -410,6 +410,6 @@ func TestRoundTripKeepsWhatTheWorldDoesNotInterpret(t *testing.T) {
 	mustEq(t, "base vocation", got.Vocation, int32(4))
 	mustEq(t, "outfit", fmt.Sprintf("%d %d %d %d %d", got.LookType, got.LookHead, got.LookBody, got.LookLegs, got.LookFeet), "128 78 68 58 76")
 	if !got.Saving || got.Premium != true || got.Account != "acc1" {
-		t.Errorf("flags do save: %+v", got)
+		t.Errorf("save flags: %+v", got)
 	}
 }

@@ -142,13 +142,13 @@ func TestApiPlayerAccessors(t *testing.T) {
 		alice.skills[enums.SKILL_SWORD][SKILL_LEVEL] = 60
 		alice.varSkills[enums.SKILL_SWORD] = 10
 		if v, ok := alice.SkillLevel(uint32(enums.SKILL_SWORD)); !ok || v != 60 {
-			t.Fatalf("SkillLevel (sword)=%d %t (cru, without equipment 10)", v, ok)
+			t.Fatalf("SkillLevel (sword)=%d %t, want 10 without equipment", v, ok)
 		}
 		if _, ok := alice.SkillLevel(uint32(enums.SKILL_LAST)); !ok {
-			t.Fatal("SKILL_LAST vale")
+			t.Fatal("SKILL_LAST should be valid")
 		}
 		if _, ok := alice.SkillLevel(uint32(enums.SKILL_LAST) + 1); ok {
-			t.Fatal("id > SKILL_LAST → false (luascript.cpp:4425)")
+			t.Fatal("id > SKILL_LAST → false")
 		}
 
 		equip(t, g, alice, SLOT_AMMO, arrowsID, 3)
@@ -157,10 +157,10 @@ func TestApiPlayerAccessors(t *testing.T) {
 			t.Fatalf("arrows in the backpack: %d", rv)
 		}
 		if n := alice.ItemCount(arrowsID, -1); n != 10 {
-			t.Fatalf("ItemCount(flechas) = %d (10)", n)
+			t.Fatalf("ItemCount(arrows) = %d (10)", n)
 		}
 		if n := alice.ItemCount(arrowsID, 3); n != 3 {
-			t.Fatalf("ItemCount(flechas, subType 3) = %d (3)", n)
+			t.Fatalf("ItemCount(arrows, subType 3) = %d (3)", n)
 		}
 		inner := mustItem(t, g, bagID, 1)
 		g.AddContainerItem(bag, inner)
@@ -238,7 +238,7 @@ func TestNativeAddSkill(t *testing.T) {
 			return texts(cl["Alice"], m)
 		}
 		wantEvents(t, "one parameter", run("bob"), []string{msg(enums.MSG_STATUS_SMALL, "Command requires at least 2 parameters.")})
-		wantEvents(t, "alvo offline", run("nobody, sword"), []string{"cancel:A player with this name is not online."})
+		wantEvents(t, "offline target", run("nobody, sword"), []string{"cancel:A player with this name is not online."})
 		wantEvents(t, "ambiguous target", run("~, sword"), []string{"cancel:Name is too ambiguous."})
 
 		bob.skills[enums.SKILL_SWORD] = [3]uint32{60, 500, 30}
@@ -251,7 +251,7 @@ func TestNativeAddSkill(t *testing.T) {
 		if g.cfgBool(config.AdvancingSkillLevel) {
 			advMsg += " [63]"
 		}
-		wantEvents(t, "mensagem do alvo", only(since(cl["Bob"], mb), "text:"), []string{msg(enums.MSG_EVENT_ADVANCE, advMsg+".")})
+		wantEvents(t, "message to the target", only(since(cl["Bob"], mb), "text:"), []string{msg(enums.MSG_EVENT_ADVANCE, advMsg+".")})
 		fist := bob.skills[enums.SKILL_FIST][SKILL_LEVEL]
 		run("bob, zzz, -7")
 		if bob.skills[enums.SKILL_FIST][SKILL_LEVEL] != fist+1 {
@@ -263,7 +263,7 @@ func TestNativeAddSkill(t *testing.T) {
 		if bob.magLevel != 12 || bob.manaSpent != 0 || bob.magLevelPct != 0 {
 			t.Fatalf("Magic: %d %d %d", bob.magLevel, bob.manaSpent, bob.magLevelPct)
 		}
-		wantEvents(t, "magia", only(since(cl["Bob"], mb), "text:"), []string{msg(enums.MSG_EVENT_ADVANCE, "You advanced to magic level 12.")})
+		wantEvents(t, "magic level", only(since(cl["Bob"], mb), "text:"), []string{msg(enums.MSG_EVENT_ADVANCE, "You advanced to magic level 12.")})
 
 		bob.level, bob.experience = 20, expForLevel(20)+5
 		healthMax, manaMax, capacity := bob.healthMax, bob.manaMax, bob.capacity

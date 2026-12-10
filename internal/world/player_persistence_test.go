@@ -111,7 +111,7 @@ func TestUnknownGroupBecomesDefaultGroupAndSavesZero(t *testing.T) {
 			t.Errorf("unknown group: id=%d group=%+v, expected defGroup (id 0)", alice.GroupID(), alice.group)
 		}
 		if bob.GroupID() != known || bob.group == nil || bob.group.ID != known {
-			t.Errorf("grupo conhecido %d: id=%d grupo=%+v", known, bob.GroupID(), bob.group)
+			t.Errorf("known group %d: id=%d group=%+v", known, bob.GroupID(), bob.group)
 		}
 		if rec := alice.toRecord(); rec.GroupID != 0 {
 			t.Errorf("Unknown save record: GroupID=%d, expected 0", rec.GroupID)

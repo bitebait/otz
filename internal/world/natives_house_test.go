@@ -130,10 +130,10 @@ func TestHouseAccountWidth(t *testing.T) {
 				g.TalkFunction("housebuy", &seller.Creature, "alana res", "")
 				if tc.buyCancel == "" {
 					mustEq(t, "owner after purchase", h.owner, seller.guid)
-					wantEvents(t, "compra permitida", only(since(cl["Alice"], mark), "cancel:"), nil)
+					wantEvents(t, "purchase allowed", only(since(cl["Alice"], mark), "cancel:"), nil)
 				} else {
 					mustEq(t, "owner after refusal", h.owner, 0)
-					wantEvents(t, "compra recusada", only(since(cl["Alice"], mark), "cancel:"), []string{"cancel:" + tc.buyCancel})
+					wantEvents(t, "purchase rejected", only(since(cl["Alice"], mark), "cancel:"), []string{"cancel:" + tc.buyCancel})
 					h.setOwner(seller.guid)
 				}
 
@@ -171,7 +171,7 @@ func TestHousePurchaseChargesBuyerAndTransfersOwnership(t *testing.T) {
 		if got := g.getMoney(cyl{p: alice}); got != 6000 {
 			t.Errorf("money after purchase=%d, expected 6000", got)
 		}
-		wantEvents(t, "compra", only(since(cl["Alice"], am), "text:", "cancel:", "effect:"), []string{
+		wantEvents(t, "purchase", only(since(cl["Alice"], am), "text:", "cancel:", "effect:"), []string{
 			recordedTextMessage(enums.MSG_INFO_DESCR, "You have successfully bought this house, remember to leave money at depot of this town for rent."),
 			recordedMagicEffect(enums.MAGIC_EFFECT_WRAPS_BLUE, alice.Position()),
 		})
@@ -201,7 +201,7 @@ func TestHousePurchaseRejectsIneligibleBuyers(t *testing.T) {
 		alice.direction = position.EAST
 		other := g.Houses.Get(2, true)
 		other.owner = 1
-		wantEvents(t, "outra casa", buy(), fail("You already rent another house."))
+		wantEvents(t, "another house", buy(), fail("You already rent another house."))
 		other.owner = 0
 		other.owner = 2
 		hs.accounts[10] = persist.Account{Number: 10, Characters: []string{"Bob", "Bob"}}
@@ -238,12 +238,12 @@ func TestHouseAccessWindowUpdatesListAndRemovesExcludedGuests(t *testing.T) {
 		teleportHouseScenarioPlayer(t, g, alice, pos(111, 106, 7))
 		teleportHouseScenarioPlayer(t, g, bob, pos(112, 106, 7))
 		if bob.tile.House() != h {
-			t.Fatal("Bob convidado fica")
+			t.Fatal("invited Bob should stay")
 		}
 		am := len(cl["Alice"].events())
 		g.TalkFunction("houseGuestList", &alice.Creature, "aleta grav", "")
 		win := alice.windowTextID
-		wantEvents(t, "janela", only(since(cl["Alice"], am), "housewin:", "effect:"), []string{
+		wantEvents(t, "window", only(since(cl["Alice"], am), "housewin:", "effect:"), []string{
 			fmt.Sprintf("housewin:%d:Bob", win), recordedMagicEffect(enums.MAGIC_EFFECT_WRAPS_BLUE, alice.Position()),
 		})
 		h2, w, l := alice.getEditHouse()
@@ -253,7 +253,7 @@ func TestHouseAccessWindowUpdatesListAndRemovesExcludedGuests(t *testing.T) {
 		bm := len(cl["Bob"].events())
 		g.PlayerUpdateHouseWindow(alice.id, 0, win, "")
 		if got, _ := h.AccessList(GuestList); got != "" {
-			t.Errorf("lista = %q", got)
+			t.Errorf("list = %q", got)
 		}
 		if bob.tile.House() == h || bob.Position() != pos(109, 105, 7) {
 			t.Errorf("Bob uninvited leaves the house: %v", bob.Position())
@@ -271,7 +271,7 @@ func TestHouseAccessWindowUpdatesListAndRemovesExcludedGuests(t *testing.T) {
 		g.TalkFunction("houseGuestList", &alice.Creature, "aleta grav", "")
 		g.PlayerUpdateHouseWindow(alice.id, 1, alice.windowTextID, "Alice")
 		if got, _ := h.AccessList(GuestList); got != "" {
-			t.Errorf("listId 1 ignorado: %q", got)
+			t.Errorf("listId 1 ignored: %q", got)
 		}
 		am = len(cl["Alice"].events())
 		teleportHouseScenarioPlayer(t, g, alice, pos(110, 105, 7))
@@ -284,7 +284,7 @@ func TestHouseAccessWindowUpdatesListAndRemovesExcludedGuests(t *testing.T) {
 		h.SetAccessList(SubOwnerList, "Alice", g.houseLookup())
 		teleportHouseScenarioPlayer(t, g, alice, pos(111, 106, 7))
 		if h.canEditAccessList(SubOwnerList, alice) || !h.canEditAccessList(GuestList, alice) {
-			t.Error("subdono edits only the guest list (house.cpp: 340 – 354)")
+			t.Error("subowner can edit only the guest list")
 		}
 	})
 }
@@ -310,7 +310,7 @@ func TestEditHouseClearedWhenLeavingHouseTile(t *testing.T) {
 		keeps bool
 	}{
 		{"step outside the house", pos(110, 106, 7), false, false, false},
-		{"passo para outro tile de casa", pos(110, 106, 7), true, false, true},
+		{"step onto another house tile", pos(110, 106, 7), true, false, true},
 		{"teleport outside the house", pos(112, 107, 7), false, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -347,8 +347,8 @@ func TestHouseSellPreRentUsesZeroTime(t *testing.T) {
 		paidUntil func(now int64) int64
 		wantOffer bool
 	}{
-		{"pago uma vez e vencido", func(now int64) int64 { return now - 100 }, true},
-		{"nunca pago", func(int64) int64 { return 0 }, false},
+		{"paid once and overdue", func(now int64) int64 { return now - 100 }, true},
+		{"never paid", func(int64) int64 { return 0 }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newScenario(t, "houseRentPeriod = 'daily'\nbuyableAndSellableHouses = true")

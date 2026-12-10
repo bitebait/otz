@@ -30,13 +30,13 @@ func TestWeaponRequirementsUnsignedAtUse(t *testing.T) {
 			want         int32
 		}{
 			{name: "exact stock level", level: 7, want: 100},
-			{name: "magia exata", level: 7, magic: 3, want: 100},
+			{name: "exact magic level", level: 7, magic: 3, want: 100},
 			{name: "negative level", level: -1, unproperly: true, want: 50},
-			{name: "magia negativa", level: 7, magic: -1, unproperly: true, want: 50},
-			{name: "ambos negativos", level: -1, magic: -1, unproperly: true, want: 25},
+			{name: "negative magic level", level: 7, magic: -1, unproperly: true, want: 50},
+			{name: "both requirements are negative", level: -1, magic: -1, unproperly: true, want: 25},
 			{name: "a negative level refuses", level: -1},
-			{name: "magia negativa recusa", level: 7, magic: -1},
-			{name: "ignora requisitos", level: -1, magic: -1, ignore: true, want: 100},
+			{name: "rejects negative magic level", level: 7, magic: -1},
+			{name: "ignores requirements", level: -1, magic: -1, ignore: true, want: 100},
 		} {
 			w := wandSpec(g, 2190, tc.level, 2, 8, 18)
 			w.MagLevel, w.WieldUnproperly = tc.magic, tc.unproperly
@@ -94,7 +94,7 @@ func TestPlayerWeapon(t *testing.T) {
 		arrow := equip(t, g, p, SLOT_AMMO, 2544, 5)
 		p.shootRange = 1
 		mustEq(t, "weapon via ammunition", p.Weapon(false), arrow)
-		mustEq(t, "alcance do arco", p.shootRange, g.Items.Get(2456).ShootRange)
+		mustEq(t, "bow range", p.shootRange, g.Items.Get(2456).ShootRange)
 	})
 }
 
@@ -236,10 +236,10 @@ func TestWeaponSignedRange(t *testing.T) {
 			registered bool
 			rangeAt5   int32
 		}{
-			{"arma de arremesso", 2389, false, true, 0},
+			{"throwing weapon", 2389, false, true, 0},
 			{"ammunition delegates to the bow", 2456, true, true, 0},
 			{"ammunition uses the stored range", 2456, true, false, 0},
-			{"alcance positivo", 8849, false, true, 100},
+			{"positive range", 8849, false, true, 100},
 		} {
 			weapon := mustItem(t, g, tc.weapon, 1)
 			spec := distSpec(g, tc.weapon)
@@ -344,10 +344,10 @@ func TestWeaponSword(t *testing.T) {
 		if bob.health != 290 {
 			t.Errorf("Bob %d life, expected 290", bob.health)
 		}
-		wantEvents(t, "alvo", only(since(cl["Bob"], markB), "square:", "health:", "stats", "text:", "addtile:", "effect:", "animated:"),
+		wantEvents(t, "target", only(since(cl["Bob"], markB), "square:", "health:", "stats", "text:", "addtile:", "effect:", "animated:"),
 			[]string{"square:Alice:0", "health:Bob:290", "stats", "stats", "text:0x17:You lose 10 hitpoints due to an attack by Alice.", "health:Bob:290",
 				fmt.Sprintf("addtile:%d@111,105,7#1", enums.ITEM_SMALLSPLASH), "effect:0@111,105,7", "animated:180:10"})
-		wantEvents(t, "atacante", only(since(cl["Alice"], markA), "text:", "shoot:", "skills"),
+		wantEvents(t, "attacker", only(since(cl["Alice"], markA), "text:", "shoot:", "skills"),
 			[]string{"text:0x18:You deal 10 damage to Bob.", "skills"})
 		if alice.skills[enums.SKILL_SWORD][SKILL_TRIES] != 3 || alice.skills[enums.SKILL_SWORD][SKILL_PERCENT] != 6 {
 			t.Errorf("Sword tries %d, %d %%; expected 3, 6 %%", alice.skills[enums.SKILL_SWORD][SKILL_TRIES], alice.skills[enums.SKILL_SWORD][SKILL_PERCENT])
@@ -384,13 +384,13 @@ func TestWeaponBowAndArrows(t *testing.T) {
 		if bob.health != 285 {
 			t.Errorf("Bob %d life, expected 285", bob.health)
 		}
-		wantEvents(t, "alvo", only(since(cl["Bob"], markB), "square:", "health:", "stats", "text:", "addtile:", "effect:", "animated:", "shoot:"),
+		wantEvents(t, "target", only(since(cl["Bob"], markB), "square:", "health:", "stats", "text:", "addtile:", "effect:", "animated:", "shoot:"),
 			[]string{"square:Alice:0", "health:Bob:285", "stats", "stats", "text:0x17:You lose 15 hitpoints due to an attack by Alice.", "health:Bob:285",
 				fmt.Sprintf("addtile:%d@112,105,7#1", enums.ITEM_SMALLSPLASH), "effect:0@112,105,7", "animated:180:15", "shoot:2@110,105,7>112,105,7"})
-		wantEvents(t, "atacante", only(since(cl["Alice"], markA), "shoot:", "stats", "updinv:", "skills", "text:"),
+		wantEvents(t, "attacker", only(since(cl["Alice"], markA), "shoot:", "stats", "updinv:", "skills", "text:"),
 			[]string{"text:0x18:You deal 15 damage to Bob.", "shoot:2@110,105,7>112,105,7", "stats", "updinv:10:2544:4", "stats", "skills"})
 		if arrows.ItemCount() != 4 || alice.skills[enums.SKILL_DIST][SKILL_TRIES] != 6 {
-			t.Errorf("flechas %d, tentativas %d", arrows.ItemCount(), alice.skills[enums.SKILL_DIST][SKILL_TRIES])
+			t.Errorf("arrows %d, skill tries %d", arrows.ItemCount(), alice.skills[enums.SKILL_DIST][SKILL_TRIES])
 		}
 		arrows.SetItemCount(1)
 		now += 5000
@@ -432,7 +432,7 @@ func TestWeaponMissAdjacentAndShuffle(t *testing.T) {
 		if bob.health != 300 {
 			t.Errorf("The error took life: %d", bob.health)
 		}
-		wantEvents(t, "alvo", only(since(cl["Bob"], markB), "effect:", "shoot:", "square:"), []string{"shoot:2@110,105,7>111,105,7", "effect:2@111,105,7"})
+		wantEvents(t, "target", only(since(cl["Bob"], markB), "effect:", "shoot:", "square:"), []string{"shoot:2@110,105,7>111,105,7", "effect:2@111,105,7"})
 		if arrows.ItemCount() != 4 || alice.skills[enums.SKILL_DIST][SKILL_TRIES] != 0 || len(only(since(cl["Alice"], markA), "skills")) != 0 {
 			t.Errorf("%d arrows, %d attempts: the error in the first hit does not advance skill", arrows.ItemCount(), alice.skills[enums.SKILL_DIST][SKILL_TRIES])
 		}
@@ -468,7 +468,7 @@ func TestWeaponWand(t *testing.T) {
 		if bob.health != 294 {
 			t.Errorf("Bob %d life, expected 294", bob.health)
 		}
-		wantEvents(t, "alvo", only(since(cl["Bob"], markB), "effect:", "animated:", "shoot:"),
+		wantEvents(t, "target", only(since(cl["Bob"], markB), "effect:", "animated:", "shoot:"),
 			[]string{"effect:11@113,105,7", "animated:154:6", "shoot:4@110,105,7>113,105,7"})
 		if alice.mana != 48 || alice.manaSpent != 6 {
 			t.Errorf("mana %d, manaSpent %d; expected 48 and 6", alice.mana, alice.manaSpent)
@@ -518,16 +518,16 @@ func TestWeaponCharges(t *testing.T) {
 			if bob.health != 287 {
 				t.Errorf("%d loads: %d life, expected 287 (Physical −10, −3 energy)", charges, bob.health)
 			}
-			wantEvents(t, "dano", only(since(cl["Bob"], markB), "animated:"), []string{"animated:180:10", "animated:154:3"})
+			wantEvents(t, "damage", only(since(cl["Bob"], markB), "animated:"), []string{"animated:180:10", "animated:154:3"})
 			wantID := "2383"
 			if charges == 2 {
 				wantID = "7869"
 			}
-			wantEvents(t, "consumo entre os golpes", only(since(cl["Alice"], markA), "stats", "updinv:", "skills", "text:"),
+			wantEvents(t, "consumption between hits", only(since(cl["Alice"], markA), "stats", "updinv:", "skills", "text:"),
 				[]string{"text:0x18:You deal 10 damage to Bob.", "stats", "updinv:5:" + wantID + ":1", "stats", "skills",
 					"text:0x18:You deal 3 damage to Bob."})
 			if charges == 1 && (sword.ID != 2383 || alice.skills[enums.SKILL_SWORD][SKILL_TRIES] != 3) {
-				t.Errorf("espada %d, tentativas %d", sword.ID, alice.skills[enums.SKILL_SWORD][SKILL_TRIES])
+				t.Errorf("sword ID %d, skill tries %d", sword.ID, alice.skills[enums.SKILL_SWORD][SKILL_TRIES])
 			}
 		})
 	}
@@ -644,7 +644,7 @@ func TestWeaponBreakChanceMoveBack(t *testing.T) {
 		if arrows.ItemCount() != 4 {
 			t.Errorf("Broken arrow: %d, expected 4", arrows.ItemCount())
 		}
-		wantEvents(t, "quebra", only(since(cl["Alice"], mark), "stats", "updinv:", "addtile:2544"), []string{"stats", "updinv:10:2544:4", "stats"})
+		wantEvents(t, "arrow break", only(since(cl["Alice"], mark), "stats", "updinv:", "addtile:2544"), []string{"stats", "updinv:10:2544:4", "stats"})
 		// MOVEBACK preserves ammo and emits no inventory updates when the arrow survives.
 		now += 5000
 		mark = len(cl["Alice"].events())
@@ -683,7 +683,7 @@ func TestWeaponAmmoMove(t *testing.T) {
 		if moved == nil || moved.ItemCount() != 1 || moved == arrows {
 			t.Fatalf("The arrow moved is not on the target's tile: %v", moved)
 		}
-		wantEvents(t, "mover", only(since(cl["Alice"], mark), "stats", "updinv:", "reminv:", "addtile:2544", "skills"),
+		wantEvents(t, "move", only(since(cl["Alice"], mark), "stats", "updinv:", "reminv:", "addtile:2544", "skills"),
 			[]string{"updinv:10:2544:4", fmt.Sprintf("addtile:2544@112,105,7#%d", bob.tile.clientIndexOfItem(moved, alice)), "stats", "skills"})
 		if arrows.ItemCount() != 4 {
 			t.Errorf("the stack kept %d arrows, expected 4", arrows.ItemCount())

@@ -19,7 +19,7 @@ func TestLegacyAttributes(t *testing.T) {
 	}
 	truncated := (&blob{}).u8(uint8(ATTR_SHOOTRANGE), 0, 0, 0)
 	if item.UnserializeAttr(ps(truncated.bytes())) {
-		t.Fatal("atributo shootrange incompleto foi aceito")
+		t.Fatal("accepted an incomplete shootrange attribute")
 	}
 
 	depot := mustItem(t, g, id.depot, 0)

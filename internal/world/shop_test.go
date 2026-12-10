@@ -139,7 +139,7 @@ func TestShopPurchasePublishesOnce(t *testing.T) {
 		}
 		initial, final := client.packets[0], client.packets[1]
 		if initial.money != 0 || !slices.Equal(initial.goods, []ShopGoods{{goldID, 0}, {swordID, 0}}) {
-			t.Errorf("pacote inicial alterado: %+v", initial)
+			t.Errorf("initial packet changed: %+v", initial)
 		}
 		if final.money != 17 || !slices.Equal(final.goods, []ShopGoods{{goldID, 17}, {swordID, 10}}) {
 			t.Errorf("final packet with wrong balance or stock: %+v", final)
@@ -175,14 +175,14 @@ func TestShopNotificationsFollowInventory(t *testing.T) {
 				t.Errorf("addition on the floor: %v", rv)
 			}
 		})
-		check("pegar item", []string{"SendGoods"}, func() {
+		check("pick up item", []string{"SendGoods"}, func() {
 			if rv, _ := g.internalMoveItem(nil, cyl{t: tile}, cyl{c: bag}, it, indexWhereever, 1, 0); rv != enums.RET_NOERROR {
-				t.Errorf("pegar item: %v", rv)
+				t.Errorf("pick up item: %v", rv)
 			}
 		})
-		check("jogar item", []string{"SendGoods"}, func() {
+		check("drop item", []string{"SendGoods"}, func() {
 			if rv, _ := g.internalMoveItem(nil, cyl{c: bag}, cyl{t: tile}, it, indexWhereever, 1, 0); rv != enums.RET_NOERROR {
-				t.Errorf("jogar item: %v", rv)
+				t.Errorf("drop item: %v", rv)
 			}
 		})
 		check("removal on the ground", nil, func() {
@@ -226,8 +226,8 @@ func TestNPCShopCloseOrder(t *testing.T) {
 		remove bool
 	}{
 		{name: "reload"},
-		{name: "remocao", remove: true},
-		{name: "reabertura", reopen: true},
+		{name: "removal", remove: true},
+		{name: "reopening", reopen: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := moveScenario(t)
@@ -415,7 +415,7 @@ func TestNPCRemovalClosesShopBeforeDiscard(t *testing.T) {
 		g.PlayerSay(alice.id, 0, enums.SPEAK_SAY, "", "hello")
 		g.reloadNPCs()
 		g.PlayerSay(alice.id, 0, enums.SPEAK_SAY, "", "hello")
-		wantEvents(t, "handler antes e depois da recarga", only(since(client, mark), "say:1", "say:2"), []string{"say:1", "say:2"})
+		wantEvents(t, "handler before and after reload", only(since(client, mark), "say:1", "say:2"), []string{"say:1", "say:2"})
 		if bob.shop != nil || bindings[b] != 2 || len(discarded) != 1 {
 			t.Error("reload left a shop or changed the per-instance discard")
 		}
@@ -654,9 +654,9 @@ func TestShopGoodsOwnerNotifications(t *testing.T) {
 		}
 		// The 0x7B packet between two 0xA0 packets identifies which step notified the shop.
 		sameOwner := []string{"stats", "SendGoods", "stats"}
-		move("entre bolsas", cyl{c: first}, cyl{c: second}, indexWhereever, sameOwner, nil)
-		move("para slot", cyl{c: second}, cyl{p: alice}, int32(SLOT_RIGHT), sameOwner, nil)
-		move("para outro dono", cyl{p: alice}, cyl{c: other}, indexWhereever,
+		move("between bags", cyl{c: first}, cyl{c: second}, indexWhereever, sameOwner, nil)
+		move("to an inventory slot", cyl{c: second}, cyl{p: alice}, int32(SLOT_RIGHT), sameOwner, nil)
+		move("to another owner", cyl{p: alice}, cyl{c: other}, indexWhereever,
 			[]string{"stats", "SendGoods"}, []string{"stats", "SendGoods"})
 
 		mark := len(b.events())
@@ -774,7 +774,7 @@ func TestShopGoodsEquippedDepotNotifications(t *testing.T) {
 		source := mustItem(t, g, 1987, 1)
 		bag := mustItem(t, g, 1988, 1)
 		if rv, ok := g.AddPlayerItem(alice, source, false, SLOT_RIGHT); rv != enums.RET_NOERROR || !ok {
-			t.Fatalf("equipar depot do XML: %v, %t", rv, ok)
+			t.Fatalf("equip depot from XML: %v, %t", rv, ok)
 		}
 		if rv, ok := g.AddPlayerItem(alice, bag, false, SLOT_BACKPACK); rv != enums.RET_NOERROR || !ok {
 			t.Fatalf("equipment backpack: %v, %t", rv, ok)
@@ -816,7 +816,7 @@ func TestShopGoodsEquippedDepotNotifications(t *testing.T) {
 
 		offered = mustItem(t, g, offeredID, 1)
 		check("addition to the shared backpack", func() { insert(bag, offered) }, []string{"stats", "SendGoods"}, nil)
-		check("mesmo dono: mochila → depot", func() {
+		check("move from backpack to depot with the same owner", func() {
 			rv, moved := g.internalMoveItem(nil, cyl{c: bag}, cyl{c: locker}, offered, indexWhereever, 1, 0)
 			if rv != enums.RET_NOERROR || moved != offered || offered.parentContainer() != locker {
 				t.Fatalf("movement to the locker: %v, %p", rv, moved)
@@ -831,8 +831,14 @@ func TestShopGoodsEquippedDepotNotifications(t *testing.T) {
 }
 
 func TestNPCShopWithoutOwner(t *testing.T) {
-	for _, direction := range []string{"compra", "venda"} {
-		t.Run(direction, func(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		buy  bool
+	}{
+		{name: "buy", buy: true},
+		{name: "sell"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			s, clients := moveScenario(t)
 			s.must(func() {
 				g, p := s.g, s.pl("Alice")
@@ -841,7 +847,7 @@ func TestNPCShopWithoutOwner(t *testing.T) {
 				client := clients["Alice"]
 				mark := len(client.events())
 
-				if direction == "compra" {
+				if tc.buy {
 					g.PlayerPurchaseItem(p.id, 2873, 3, 1, false, false)
 				} else {
 					g.PlayerSellItem(p.id, 2873, 3, 1, false)

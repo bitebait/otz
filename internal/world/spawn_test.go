@@ -131,7 +131,7 @@ func TestSpawnOnRemovalCooldownAndSpectator(t *testing.T) {
 		g.Login(LoginRequest{Name: "Alice", AccountID: 2}, &recClient{})
 		check(121_000)
 		if slot.creature != nil || slot.last != 121_000 {
-			t.Fatalf("espectador: %+v", slot)
+			t.Fatalf("spectator: %+v", slot)
 		}
 		g.removeCreature(&s.pl("Alice").Creature, false)
 		check(180_999)
@@ -165,7 +165,7 @@ func TestSpawnRelease(t *testing.T) {
 				g.startSpawns()
 				old := g.spawnGroups[0]
 				if len(old.slots) != 2 || old.interval != 2000 || old.event != 0 {
-					t.Fatalf("estado do grupo no startup: %+v", old)
+					t.Fatalf("spawn group state at startup: %+v", old)
 				}
 				gone, kept := old.slots[0].creature, old.slots[1].creature
 				if gone == nil || kept == nil || !g.RemoveCreature(gone) || old.event == 0 {
@@ -197,7 +197,7 @@ func TestSpawnRelease(t *testing.T) {
 				}
 
 				if e.vs.StopEvent(id) {
-					t.Error("o evento do grupo antigo continuou agendado")
+					t.Error("old spawn group's event was still scheduled")
 				}
 				late()
 				if old.event != 0 || len(old.slots) != 0 || gone.monster.spawn != nil ||

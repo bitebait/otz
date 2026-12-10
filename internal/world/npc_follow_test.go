@@ -92,7 +92,7 @@ func TestNPCSelfFollowTargetRules(t *testing.T) {
 			t.Errorf("target refused: followed=%v, equal route=%v (null expected and equal route)", n.followed != nil, slices.Equal(n.walkDirs, route))
 		}
 		if !g.NPCFollow(n, alice.id) {
-			t.Fatal("voltar a seguir Alice")
+			t.Fatal("resume following Alice")
 		}
 		bob := e.s.pl("Bob")
 		n.forceFollowUpdate = true
@@ -142,7 +142,7 @@ func TestNPCSelfFollowThinkMarks(t *testing.T) {
 		n.walkDirs = nil
 		n.thinkFollowPath(500)
 		if len(n.walkDirs) < 4 || n.followTicks != 0 {
-			t.Fatalf("to the 2000 ms the route is redone and the accumulator zera: steps=%d ticks=%d", len(n.walkDirs), n.followTicks)
+			t.Fatalf("at 2000 ms, the route should refresh and the tick counter should reset: steps=%d ticks=%d", len(n.walkDirs), n.followTicks)
 		}
 		n.setFollowCreature(nil)
 		before := n.followTicks
@@ -176,8 +176,8 @@ func TestNPCSelfFollowMovementBlocks(t *testing.T) {
 		name string
 		dest position.Position
 	}{
-		{"o seguido sai de canSee", pos(140, 130, 7)},
-		{"o seguido muda de andar", pos(110, 105, 6)},
+		{"follow target moves out of sight", pos(140, 130, 7)},
+		{"followed target changes floors", pos(110, 105, 6)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := stateScenario(t, "", time.Unix(10, 0))
@@ -192,9 +192,9 @@ func TestNPCSelfFollowMovementBlocks(t *testing.T) {
 			})
 		})
 	}
-	t.Run("passo recusado", func(t *testing.T) {
+	t.Run("step rejected", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
-		wall := find(t, e.s.g, "parede", func(it *items.ItemType) bool { return !it.IsGroundTile() && it.BlockSolid && !it.Moveable })
+		wall := find(t, e.s.g, "wall", func(it *items.ItemType) bool { return !it.IsGroundTile() && it.BlockSolid && !it.Moveable })
 		e.s.must(func() {
 			g, n, _ := npcFollowFixture(t, e)
 			route := walk(n.Position(), n.walkDirs)
@@ -217,17 +217,17 @@ func TestNPCFollowVisibilityAtThink(t *testing.T) {
 		master      bool
 		keepsFollow bool
 	}{
-		{name: "visivel", keepsFollow: true},
-		{name: "invisivel", invisible: true, keepsFollow: true},
+		{name: "visible", keepsFollow: true},
+		{name: "invisible", invisible: true, keepsFollow: true},
 		{name: "ghost", ghost: true},
-		{name: "ghost_invisivel", invisible: true, ghost: true},
-		{name: "mestre_ghost", ghost: true, master: true, keepsFollow: true},
+		{name: "invisible ghost", invisible: true, ghost: true},
+		{name: "ghost master", ghost: true, master: true, keepsFollow: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, movement := range []struct {
 				name string
 				step bool
-			}{{"parado", false}, {"com_passo", true}} {
+			}{{"stationary", false}, {"takes a step", true}} {
 				t.Run(movement.name, func(t *testing.T) {
 					e := stateScenario(t, "", time.Unix(10, 0))
 					e.s.must(func() {

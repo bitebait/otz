@@ -211,7 +211,7 @@ func TestMRShopEquipFluidPurchase(t *testing.T) {
 		g.PlayerPurchaseItem(p.id, sprite, uint8(enums.CLIENTFLUID_PURPLE), 0, true, true)
 		state := npc.states[p.id]
 		if calls != 1 || state == nil || !state.Ignore || !state.InBackpacks {
-			t.Fatalf("callbacks = %d, estado = %+v", calls, state)
+			t.Fatalf("callbacks = %d, state = %+v", calls, state)
 		}
 	})
 }

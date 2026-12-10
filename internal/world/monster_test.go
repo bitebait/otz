@@ -16,7 +16,7 @@ import (
 
 func TestRemovedMasterIsNotKillerOrCreditedDuringSummonStepOut(t *testing.T) {
 	for _, removeMaster := range []bool{false, true} {
-		name := "controle: mestre vivo"
+		name := "master stays alive"
 		if removeMaster {
 			name = "master removed during step-out"
 		}
@@ -59,7 +59,7 @@ func TestRemovedMasterIsNotKillerOrCreditedDuringSummonStepOut(t *testing.T) {
 				}
 				if removeMaster {
 					if !g.removePlacedCreature(&alice.Creature) {
-						t.Fatal("retirada do mestre")
+						t.Fatal("remove master")
 					}
 					if !hookRan || !alice.IsRemoved() {
 						t.Fatalf("summon step-out must run with the master removed: ran=%v removed=%v", hookRan, alice.IsRemoved())
@@ -81,7 +81,7 @@ func TestRemovedMasterIsNotKillerOrCreditedDuringSummonStepOut(t *testing.T) {
 					t.Errorf("master: killer=%v experience=%v, expected %v and %v", hasAlice, gotAlice, wantAlice, wantAlice)
 				}
 				if removeMaster && alice.HasCondition(conditionHunting, 0) {
-					t.Error("the master out of autoList does not pass by Player:: onKilledCreature (without hunting condition)")
+					t.Error("the removed master should have no hunting condition")
 				}
 			})
 		})
@@ -195,7 +195,7 @@ func TestLiveMonsterTypesAfterReload(t *testing.T) {
 			t.Error("published and omitted instances and types must retain their identities")
 		}
 		if standalone.monster.typ() != standaloneType {
-			t.Error("a recarga alterou o tipo avulso")
+			t.Error("reload changed the standalone type")
 		}
 		if updated.health != 17 || updated.healthMax != 30 || updated.baseSpeed != 200 ||
 			updated.defaultOutfit.LookType != 21 || updated.currentOutfit.LookType != 21 ||
@@ -266,7 +266,7 @@ func TestMonsterSpellClampsNegativeManaCost(t *testing.T) {
 		const initialMana = 20
 		p.mana, p.manaMax, p.manaSpent = initialMana, 600, 0
 		if !g.SummonSpell(p.id, SpellRules{}, "Rat") || p.mana != initialMana || p.manaSpent != 0 {
-			t.Fatalf("summon: mana=%d, mana gasta=%d", p.mana, p.manaSpent)
+			t.Fatalf("summon: mana=%d, mana spent=%d", p.mana, p.manaSpent)
 		}
 		spot := pos(109, 105, 7)
 		id, result := g.CreateMonster("Rat", spot, false, false)
@@ -320,12 +320,12 @@ func TestTeleportSummonsFarAway(t *testing.T) {
 		summon  position.Position
 		removed bool
 	}{
-		{"x a 31: sai", "", "player", pos(131, 110, 7), true},
-		{"x a 30: fica", "", "player", pos(130, 110, 7), false},
-		{"y a 31 ao norte (|y−1−y'| = 30): fica", "", "player", pos(100, 79, 7), false},
-		{"y a 32 ao norte: sai", "", "player", pos(100, 78, 7), true},
-		{"y a 30 ao sul (|y−1−y'| = 31): sai pela fonte", "", "player", pos(100, 140, 7), true},
-		{"y a 29 ao sul (|y−1−y'| = 30): fica", "", "player", pos(100, 139, 7), false},
+		{"31 tiles east: leaves spawn range", "", "player", pos(131, 110, 7), true},
+		{"30 tiles east: stays in spawn range", "", "player", pos(130, 110, 7), false},
+		{"31 tiles north (|y−1−y'| = 30): stays in spawn range", "", "player", pos(100, 79, 7), false},
+		{"32 tiles north: leaves spawn range", "", "player", pos(100, 78, 7), true},
+		{"30 tiles south (|y−1−y'| = 31): leaves spawn range", "", "player", pos(100, 140, 7), true},
+		{"29 tiles south (|y−1−y'| = 30): stays in spawn range", "", "player", pos(100, 139, 7), false},
 		{"a floor gap of 2: stays", "", "player", pos(100, 110, 5), false},
 		{"a floor gap of 3: leaves", "", "player", pos(100, 110, 4), true},
 		{"teleportAllSummons on: the player does not remove them", "teleportAllSummons = true\n", "player", pos(131, 110, 7), false},

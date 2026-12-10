@@ -107,9 +107,9 @@ func TestTargetDisappearance(t *testing.T) {
 		name           string
 		attack, follow bool
 	}{
-		{name: "ataque", attack: true},
-		{name: "seguimento", follow: true},
-		{name: "ambos", attack: true, follow: true},
+		{name: "attack", attack: true},
+		{name: "follow", follow: true},
+		{name: "attack and follow", attack: true, follow: true},
 		{name: "no target or follow"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -145,14 +145,20 @@ func TestTargetDisappearance(t *testing.T) {
 }
 
 func TestFollowRemovalDuringHook(t *testing.T) {
-	for _, victim := range []string{"target", "follower"} {
-		t.Run(victim, func(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		removeFollower bool
+	}{
+		{name: "target"},
+		{name: "follower", removeFollower: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			e := stateScenario(t, "", time.Unix(10, 0))
 			e.s.must(func() {
 				g, player := e.s.g, e.s.pl("Alice")
 				target := monsterOf(t, g, pos(115, 105, 7))
 				g.Scripts = removeDuringFollow{e.h, func(actor, target *Creature) {
-					if victim == "follower" {
+					if tc.removeFollower {
 						target = actor
 					}
 					if !g.RemoveCreature(target) {
@@ -164,7 +170,7 @@ func TestFollowRemovalDuringHook(t *testing.T) {
 					t.Error("OnFollow removal left a follow target or route")
 				}
 				e.vs.drain()
-				if victim == "target" {
+				if !tc.removeFollower {
 					player.thinkFollowPath(2000)
 					if player.followed != nil || player.followTicks != 0 || len(player.walkDirs) != 0 {
 						t.Error("follow refresh used the removed target")
@@ -185,9 +191,9 @@ func TestPlayerFollowCancellation(t *testing.T) {
 	}{
 		{name: "veto", want: []string{"canceltarget"}},
 		{name: "veto before visibility check", invalid: true, want: []string{"canceltarget"}},
-		{name: "outro piso", allowed: true, invalid: true, want: []string{"cancel:There is no way.", "canceltarget"}},
+		{name: "different floor", allowed: true, invalid: true, want: []string{"cancel:There is no way.", "canceltarget"}},
 		{name: "id zero", missing: true},
-		{name: "id desconhecido", missing: true, missingID: 0xFFFFFFFF},
+		{name: "unknown ID", missing: true, missingID: 0xFFFFFFFF},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := stateScenario(t, "", time.Unix(10, 0))
@@ -270,7 +276,7 @@ func TestFollowRevalidatesVisibility(t *testing.T) {
 			}
 		})
 	})
-	t.Run("o seguidor muda de andar", func(t *testing.T) {
+	t.Run("follower changes floors", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
 		e.s.must(func() {
 			g, alice := e.s.g, e.s.pl("Alice")
@@ -349,8 +355,8 @@ func TestCancelAlreadyInDispatcher(t *testing.T) {
 		name string
 		cmd  func(g *Game, alice *Player, target *Creature)
 	}{
-		{"seguir", func(g *Game, a *Player, c *Creature) { g.PlayerFollow(a.id, c.id) }},
-		{"atacar perseguindo", func(g *Game, a *Player, c *Creature) {
+		{"follow", func(g *Game, a *Player, c *Creature) { g.PlayerFollow(a.id, c.id) }},
+		{"attack and chase", func(g *Game, a *Player, c *Creature) {
 			a.chase = CHASEMODE_FOLLOW
 			g.PlayerSetAttackedCreature(a.id, c.id)
 		}},
@@ -511,7 +517,7 @@ func TestPlayerFollowSwitchWithRouteSendsOneB5(t *testing.T) {
 }
 
 func TestPlayerFollowAgainRestartsAttackAgainKeepsRoute(t *testing.T) {
-	t.Run("seguir de novo reinicia", func(t *testing.T) {
+	t.Run("following again restarts the route", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
 		e.s.must(func() {
 			g, alice := e.s.g, e.s.pl("Alice")
@@ -526,7 +532,7 @@ func TestPlayerFollowAgainRestartsAttackAgainKeepsRoute(t *testing.T) {
 			}
 		})
 	})
-	t.Run("atacar de novo conserva e posta o golpe", func(t *testing.T) {
+	t.Run("attacking again keeps the route and queues the attack", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
 		e.s.must(func() {
 			g, alice := e.s.g, e.s.pl("Alice")

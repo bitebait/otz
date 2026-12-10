@@ -168,11 +168,11 @@ func TestLightTransition860(t *testing.T) {
 	expectLights("login", [2]uint32{250, 215})
 	// The world light interval is 10000 ms.
 	onQueue(func() { advance(10 * time.Second) })
-	expectLights("primeiro tique")
+	expectLights("first tick")
 	onQueue(func() { advance(10 * time.Second) })
-	expectLights("segundo tique", [2]uint32{243, 215})
+	expectLights("second tick", [2]uint32{243, 215})
 	onQueue(func() { advance(10 * time.Second) })
-	expectLights("terceiro tique", [2]uint32{236, 215})
+	expectLights("third tick", [2]uint32{236, 215})
 
 	must(client.Logout())
 	must(client.ExpectClosed(timeout))

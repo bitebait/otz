@@ -63,7 +63,7 @@ func TestOutfitAbsorbProductWrap(t *testing.T) {
 	}
 	catalog, warnings, err := datapack.LoadOutfits(path)
 	if err != nil || len(warnings) != 0 {
-		t.Fatalf("outfit: %v, avisos %v", err, warnings)
+		t.Fatalf("outfit: %v, warnings %v", err, warnings)
 	}
 	s, _ := moveScenario(t)
 	s.must(func() {
@@ -103,7 +103,7 @@ func TestOutfitSignedPercentXML(t *testing.T) {
 			}
 			outfits, warnings, err := datapack.LoadOutfits(path)
 			if err != nil || len(warnings) != 0 {
-				t.Fatalf("LoadOutfits: %v, avisos %v", err, warnings)
+				t.Fatalf("LoadOutfits: %v, warnings %v", err, warnings)
 			}
 
 			s, _ := combatScenario(t, "", cfx{"Alice", pos(110, 105, 7), 1}, cfx{"Bob", pos(112, 105, 7), 4})
@@ -143,13 +143,13 @@ func TestPlayerDefenseUsesEquippedWeaponShieldAndFightMode(t *testing.T) {
 		g := s.g
 		op := g.PlayerByID(cb.accepted)
 		op.vocation.FormulaMultipliers[datapack.MultiplierDefense] = 1
-		sword := find(t, g, "espada", func(it *items.ItemType) bool {
+		sword := find(t, g, "sword", func(it *items.ItemType) bool {
 			return it.WeaponType == enums.WEAPON_SWORD && it.WieldPosition == uint16(enums.SLOT_HAND)
 		})
-		wand := find(t, g, "varinha", func(it *items.ItemType) bool {
+		wand := find(t, g, "wand", func(it *items.ItemType) bool {
 			return it.WeaponType == enums.WEAPON_WAND && it.WieldPosition == uint16(enums.SLOT_HAND)
 		})
-		shield := find(t, g, "escudo", func(it *items.ItemType) bool { return it.WeaponType == enums.WEAPON_SHIELD })
+		shield := find(t, g, "shield", func(it *items.ItemType) bool { return it.WeaponType == enums.WEAPON_SHIELD })
 		hold := func(id uint16, slot Slot, def, extra int32) {
 			it := mustItem(t, g, id, 0)
 			it.Attributes().SetInt("defense", def)
@@ -166,9 +166,9 @@ func TestPlayerDefenseUsesEquippedWeaponShieldAndFightMode(t *testing.T) {
 		hold(sword, SLOT_RIGHT, 10, 0)
 		mustEq(t, "weapon only: 50*(15*0.015)+1.5", op.combatDefense(), int32(13))
 		hold(shield, SLOT_LEFT, 12, 0)
-		mustEq(t, "escudo pior que 5+arma fica de lado", op.combatDefense(), int32(13))
+		mustEq(t, "shield below 5 plus weapon defense is ignored", op.combatDefense(), int32(13))
 		hold(shield, SLOT_LEFT, 20, 0)
-		mustEq(t, "escudo melhor: 40*(25*0,015)+2,5", op.combatDefense(), int32(18))
+		mustEq(t, "stronger shield: 40*(25*0.015)+2.5", op.combatDefense(), int32(18))
 		hold(sword, SLOT_RIGHT, 10, 3)
 		mustEq(t, "the weapon extra stays with the shield", op.combatDefense(), int32(20))
 		hold(wand, SLOT_RIGHT, 10, 0)
@@ -198,9 +198,9 @@ func TestVocationReflectRollsGateAndValue(t *testing.T) {
 		rolls      []rollStep
 		wantHealth int32
 	}{
-		{"primeiro empate", []rollStep{roll(40)}, 300},
-		{"segundo empate", []rollStep{roll(41), roll(40)}, 300},
-		{"ambos passam", []rollStep{roll(41), roll(100)}, 289},
+		{"first roll ties", []rollStep{roll(40)}, 300},
+		{"second roll ties", []rollStep{roll(41), roll(40)}, 300},
+		{"both rolls pass", []rollStep{roll(41), roll(100)}, 289},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := stateScenario(t, "", time.Unix(10, 0))
@@ -276,7 +276,7 @@ func TestOutfitReflectTriesNextEntry(t *testing.T) {
 	}
 	outfits, warnings, err := datapack.LoadOutfits(path)
 	if err != nil || len(warnings) != 0 {
-		t.Fatalf("LoadOutfits: %v, avisos %v", err, warnings)
+		t.Fatalf("LoadOutfits: %v, warnings %v", err, warnings)
 	}
 
 	s, _ := combatScenario(t, "", cfx{"Alice", pos(110, 105, 7), 1}, cfx{"Bob", pos(112, 105, 7), 4})
@@ -356,23 +356,23 @@ func TestPlayerDefenseAttackWindow(t *testing.T) {
 		p.fight = FIGHTMODE_DEFENSE
 		check := func(label string, speed uint32) {
 			t.Helper()
-			mustEq(t, label+" velocidade", p.attackSpeed(), speed)
+			mustEq(t, label+" attack speed", p.attackSpeed(), speed)
 			clockAt(g, int64(p.lastAttack)+int64(speed)-1)
-			mustEq(t, label+" antes do limite", p.combatDefense(), int32(13))
+			mustEq(t, label+" before the deadline", p.combatDefense(), int32(13))
 			clockAt(g, int64(p.lastAttack)+int64(speed))
-			mustEq(t, label+" no limite", p.combatDefense(), int32(26))
+			mustEq(t, label+" at the limit", p.combatDefense(), int32(26))
 		}
-		check("XML da arma", 1100)
+		check("weapon XML", 1100)
 		sword.Attributes().SetInt("attackspeed", 2200)
 		check("instance attribute", 2200)
 		sword.Attributes().SetInt("attackspeed", 0)
-		check("atributo zero e uma arma", 1501)
+		check("zero attribute and one weapon", 1501)
 		p.inventory[SLOT_LEFT] = mustItem(t, g, swordID, 1)
-		check("atributo zero e duas armas", 750)
+		check("zero attribute and two weapons", 750)
 		p.fight = FIGHTMODE_BALANCED
 		mustEq(t, "balance ignores the window", p.combatDefense(), int32(16))
 		p.fight = FIGHTMODE_ATTACK
-		mustEq(t, "ataque ignora a janela", p.combatDefense(), int32(13))
+		mustEq(t, "attack ignores the timing window", p.combatDefense(), int32(13))
 	})
 }
 
@@ -399,7 +399,7 @@ func TestBlockHitAbsorbAndMagicDefense(t *testing.T) {
 		if bob.health != 290 {
 			t.Errorf("physical with magical defense: life %d, expected 290", bob.health)
 		}
-		armor := find(t, g, "armadura que absorve fogo", func(it *items.ItemType) bool {
+		armor := find(t, g, "armor that absorbs fire damage", func(it *items.ItemType) bool {
 			return it.Abilities.Absorb(enums.COMBAT_FIREDAMAGE) > 0 && it.WieldPosition == uint16(enums.SLOT_ARMOR)
 		})
 		pct := int32(g.Items.Get(int32(armor)).Abilities.Absorb(enums.COMBAT_FIREDAMAGE))

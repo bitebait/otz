@@ -138,9 +138,9 @@ func TestStaminaExperienceMultiplier(t *testing.T) {
 					want    uint64
 					what    string
 				}{
-					{2460, above, "no limite superior (>=)"}, {2459, base, "logo abaixo do limite superior"},
-					{840, base, "at the lower bound (< does not count)"}, {839, base / 2, "abaixo do limite inferior"},
-					{1, base / 2, "um minuto"}, {0, 0, "no stamina"},
+					{2460, above, "at the upper bound (inclusive)"}, {2459, base, "just below the upper bound"},
+					{840, base, "at the lower bound (< does not count)"}, {839, base / 2, "below the lower bound"},
+					{1, base / 2, "one minute"}, {0, 0, "no stamina"},
 				} {
 					if got := gain(step.minutes); got != step.want {
 						t.Errorf("%d min (%s): %d experience, expected %d", step.minutes, step.what, got, step.want)
@@ -172,7 +172,7 @@ func TestExperiencePacketOrder(t *testing.T) {
 		if want := leader.vocation.BaseSpeed + 2*(leader.level-1); leader.baseSpeed != want {
 			t.Fatalf("base speed after advancement=%d, expected %d", leader.baseSpeed, want)
 		}
-		wantEvents(t, "ordem recebida pelo membro da party",
+		wantEvents(t, "event order received by the party member",
 			only(since(clients["Bob"], start), "speed:Alice:", "health:Alice:", "shield"),
 			[]string{fmt.Sprintf("speed:Alice:%d", leader.StepSpeed()), fmt.Sprintf("health:Alice:%d", leader.Health()), "shield", "shield"})
 	})
