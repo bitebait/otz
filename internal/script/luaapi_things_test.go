@@ -207,14 +207,35 @@ func TestConvThingUIDIsInt32(t *testing.T) {
 func TestConvPositionStackpos(t *testing.T) {
 	w := newTestWorld(t)
 	L := w.m.Spells.Interface().State()
-	for _, c := range []struct {
+	for _, tc := range []struct {
+		name  string
+		pos   position.Position
 		stack int64
 		want  float64
-	}{{0, 0}, {255, 255}, {int64(noStackPos), -1}, {-1, -1}, {2147483648, -2147483648}} {
-		tbl := pushPosition(L, testPos, c.stack).(*lua.LTable)
-		if got := float64(tbl.RawGetString("stackpos").(lua.LNumber)); got != c.want {
-			t.Errorf("pushPosition(stackpos %d) = %v, want %v", c.stack, got, c.want)
-		}
+	}{
+		{name: "zero stack position", pos: testPos},
+		{name: "last cached stack position", pos: testPos, stack: 255, want: 255},
+		{name: "missing stack position", pos: testPos, stack: int64(noStackPos), want: -1},
+		{name: "negative stack position", pos: testPos, stack: -1, want: -1},
+		{name: "stack position narrows to signed int32", pos: testPos, stack: 2147483648, want: -2147483648},
+		{name: "coordinates at cache ceiling", pos: position.New(255, 255, 255), stack: 256, want: 256},
+		{name: "coordinates above cache ceiling", pos: position.New(256, 256, 256), stack: -2, want: -2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			table := pushPosition(L, tc.pos, tc.stack).(*lua.LTable)
+			if got := float64(table.RawGetString("stackpos").(lua.LNumber)); got != tc.want {
+				t.Errorf("pushPosition(stackpos %d) = %v, want %v", tc.stack, got, tc.want)
+			}
+			for _, field := range []luaTableField{
+				{"x", lua.LNumber(tc.pos.X)},
+				{"y", lua.LNumber(tc.pos.Y)},
+				{"z", lua.LNumber(tc.pos.Z)},
+			} {
+				if got := table.RawGetString(string(field.key)); got != field.value {
+					t.Errorf("pushPosition field %s = %v, want %v", field.key, got, field.value)
+				}
+			}
+		})
 	}
 	if got := streamPosition("p", testPos, -1); !strings.Contains(got, "stackpos = 4294967295\n") {
 		t.Errorf("streamPosition(-1) = %q", got)

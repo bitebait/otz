@@ -11,24 +11,24 @@ import (
 	"github.com/bitebait/otz/internal/world"
 )
 
-// Lua table fields set through setField use int32, including unsigned inputs.
-func setI32(t *lua.LTable, key string, v int64) { t.RawSetString(key, lua.LNumber(int32(v))) }
+// setI32 narrows Lua integer fields to signed int32, including values derived from unsigned inputs.
+func setI32(t *lua.LTable, key string, v int64) { t.RawSetStringNumber(key, lua.LNumber(int32(v))) }
 
-func setStr(t *lua.LTable, key, v string)       { t.RawSetString(key, lua.LString(cString(v))) }
-func setBool(t *lua.LTable, key string, v bool) { t.RawSetString(key, lua.LBool(v)) }
+func setStr(t *lua.LTable, key, v string)       { t.RawSetStringText(key, lua.LString(cString(v))) }
+func setBool(t *lua.LTable, key string, v bool) { t.RawSetStringBool(key, lua.LBool(v)) }
 func setFloat(t *lua.LTable, key string, v float64) {
-	t.RawSetString(key, lua.LNumber(v))
+	t.RawSetStringNumber(key, lua.LNumber(v))
 }
 
 func pushOutfit(L *lua.LState, o enums.Outfit) *lua.LTable {
 	t := L.CreateStringMapTable(8)
-	setI32(t, "lookType", int64(o.LookType))
-	setI32(t, "lookTypeEx", int64(o.LookTypeEx))
-	setI32(t, "lookHead", int64(o.LookHead))
-	setI32(t, "lookBody", int64(o.LookBody))
-	setI32(t, "lookLegs", int64(o.LookLegs))
-	setI32(t, "lookFeet", int64(o.LookFeet))
-	setI32(t, "lookAddons", int64(o.LookAddons))
+	t.RawSetString("lookType", lua.LNumber(int32(o.LookType)))
+	t.RawSetString("lookTypeEx", lua.LNumber(int32(o.LookTypeEx)))
+	t.RawSetString("lookHead", lua.LNumber(int32(o.LookHead)))
+	t.RawSetString("lookBody", lua.LNumber(int32(o.LookBody)))
+	t.RawSetString("lookLegs", lua.LNumber(int32(o.LookLegs)))
+	t.RawSetString("lookFeet", lua.LNumber(int32(o.LookFeet)))
+	t.RawSetString("lookAddons", lua.LNumber(int32(o.LookAddons)))
 	return t
 }
 
