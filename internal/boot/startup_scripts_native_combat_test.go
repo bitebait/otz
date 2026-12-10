@@ -178,7 +178,7 @@ func TestLevitateAndChameleonRunThroughClient860(t *testing.T) {
 		t.Fatalf("exura sio: Bob's health is %d, was %d", bob.V.Stats.Health, hp)
 	}
 	w.advance(2000)
-	w.sendAndObserveGameAction(alice, say(`exura sio "Ausente"`), matchesGameText(enums.MSG_STATUS_SMALL, "A player with this name is not online."))
+	w.sendAndObserveGameAction(alice, say(`exura sio "Missing Player"`), matchesGameText(enums.MSG_STATUS_SMALL, "A player with this name is not online."))
 	if alice.V.Stats.Mana != mana-140 {
 		t.Fatalf("rejected exura sio consumed mana: %d", alice.V.Stats.Mana)
 	}

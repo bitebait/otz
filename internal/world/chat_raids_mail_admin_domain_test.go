@@ -186,8 +186,8 @@ func TestStateReportBugExtendedOpcodeAndRegistration(t *testing.T) {
 		withFlag(alice, enums.PlayerFlag_CanReportBugs)
 		g.PlayerReportBug(alice.id, "achei um bug")
 		g.PlayerExtendedOpcode(alice.id, 5, "dados")
-		g.PlayerReportBug(987654, "ninguém")
-		g.PlayerExtendedOpcode(987654, 1, "ninguém")
+		g.PlayerReportBug(987654, "unknown player")
+		g.PlayerExtendedOpcode(987654, 1, "unknown player")
 		if fmt.Sprint(e.h.calls) != "[bug:Alice:achei um bug ext:Alice:5:dados]" {
 			t.Errorf("events: %v", e.h.calls)
 		}

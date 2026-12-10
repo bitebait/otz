@@ -159,7 +159,7 @@ func TestCheckEncryptionFailureRollsBack(t *testing.T) {
 	addAccounts(t, h, 3)
 	NewManager(h, ManagerConfig{Encryption: EncryptionPlain}, quiet).CheckEncryption()
 
-	if err := h.Query("CREATE TRIGGER `falha` BEFORE UPDATE ON `accounts` WHEN OLD.`id` = 3 BEGIN SELECT RAISE(ABORT, 'falha de teste'); END;"); err != nil {
+	if err := h.Query("CREATE TRIGGER `test_failure` BEFORE UPDATE ON `accounts` WHEN OLD.`id` = 3 BEGIN SELECT RAISE(ABORT, 'test failure'); END;"); err != nil {
 		t.Fatal(err)
 	}
 	NewManager(h, ManagerConfig{Encryption: EncryptionSHA1}, quiet).CheckEncryption()
@@ -200,7 +200,7 @@ func TestEncryptionReadFailure(t *testing.T) {
 
 func TestAccountManagerFirstRunRollback(t *testing.T) {
 	h, _, _ := newSQLite(t, true)
-	if err := h.Query("CREATE TRIGGER l6_fail BEFORE UPDATE ON accounts BEGIN SELECT RAISE(ABORT, 'falha de teste'); END"); err != nil {
+	if err := h.Query("CREATE TRIGGER l6_fail BEFORE UPDATE ON accounts BEGIN SELECT RAISE(ABORT, 'test failure'); END"); err != nil {
 		t.Fatal(err)
 	}
 	m := NewManager(h, ManagerConfig{Encryption: EncryptionSHA256, AccountManager: true}, quiet)
@@ -280,7 +280,7 @@ func TestCheckTriggersRecreatesSchemaTriggers(t *testing.T) {
 	if n := count(t, h, "SELECT COUNT(*) AS `n` FROM `player_skills` WHERE `player_id` = 100"); n != 7 {
 		t.Errorf("skills = %d, want 7", n)
 	}
-	if err := h.Query("INSERT INTO `players` (`id`, `name`, `group_id`, `account_id`, `town_id`, `conditions`, `rank_id`) VALUES (101, 'Sem conta', 1, 999, 1, x'', 0)"); err == nil {
+	if err := h.Query("INSERT INTO `players` (`id`, `name`, `group_id`, `account_id`, `town_id`, `conditions`, `rank_id`) VALUES (101, 'Missing Account', 1, 999, 1, x'', 0)"); err == nil {
 		t.Error("oninsert_players should refuse account missing")
 	}
 }

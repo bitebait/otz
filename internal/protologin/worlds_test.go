@@ -33,7 +33,7 @@ func loadWorldServerFixture(t *testing.T) *datapack.GameServers {
 		<server id="0" name="Sul" address="127.0.0.17" port="7173" versionMin="860" versionMax="900"/>
 		<server id="-1" name="Norte" ip="0177.0x2" port="70000" versionMin="800" versionMax="860"/>
 		<server id="3" name="Futuro" address="127.0.0.3" port="7174" versionMin="861" versionMax="900"/>
-		<server id="4" name="Versão uint32" address="127.0.0.4" port="7175" versionMin="66396" versionMax="66396"/>
+		<server id="4" name="uint32 Version" address="127.0.0.4" port="7175" versionMin="66396" versionMax="66396"/>
 	</servers>`
 	if err := os.WriteFile(path, []byte(xml), 0600); err != nil {
 		t.Fatal(err)

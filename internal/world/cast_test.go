@@ -428,7 +428,7 @@ func TestPlayerDeathKicksCastViewers(t *testing.T) {
 				g, owner := s.g, s.pl("Alice")
 				owner.SetCasting(true)
 				owner.SetCastPassword("senha")
-				owner.SetCastDescription("caça")
+				owner.SetCastDescription("hunt")
 				ticket, failure := g.AuthenticateCast(owner.name, "senha")
 				if failure != "" {
 					t.Fatal(failure)
