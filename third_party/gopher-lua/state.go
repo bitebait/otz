@@ -1345,11 +1345,12 @@ func (ls *LState) getFieldString(obj LValue, key string) LValue {
 }
 
 func (ls *LState) setField(obj LValue, key LValue, value LValue) {
+	stringKey, isString := key.(LString)
 	curobj := obj
 	for i := 0; i < MaxTableGetLoop; i++ {
 		tb, istable := curobj.(*LTable)
 		if istable {
-			if tb.RawGet(key) != LNil {
+			if (isString && tb.hasStringField(string(stringKey))) || (!isString && tb.RawGet(key) != LNil) {
 				ls.RawSet(tb, key, value)
 				return
 			}
@@ -1381,7 +1382,7 @@ func (ls *LState) setFieldString(obj LValue, key string, value LValue) {
 	for i := 0; i < MaxTableGetLoop; i++ {
 		tb, istable := curobj.(*LTable)
 		if istable {
-			if tb.RawGetString(key) != LNil {
+			if tb.hasStringField(key) {
 				tb.RawSetString(key, value)
 				return
 			}
@@ -1620,8 +1621,8 @@ func (ls *LState) CreateTable(acap, hcap int) *LTable {
 // CreateStringMapTable creates a table with preallocated storage for string fields and their insertion order.
 func (ls *LState) CreateStringMapTable(hcap int) *LTable {
 	tb := newLTable(0, 0)
-	capacity := max(0, hcap)
-	tb.strdict = make(map[string]LValue, capacity)
+	capacity := max(smallStringFieldCap+1, hcap)
+	tb.strdict = make(map[string]any, capacity)
 	tb.keys = make([]LValue, 0, capacity)
 	return tb
 }

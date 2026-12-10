@@ -3,6 +3,38 @@ package lua
 const defaultArrayCap = 32
 const defaultHashCap = 32
 
+type stringFieldKind uint8
+
+const (
+	stringFieldReference stringFieldKind = iota
+	stringFieldNumber
+	stringFieldText
+	stringFieldFalse
+	stringFieldTrue
+)
+
+const smallStringFieldCap = 5
+
+type smallStringFields struct {
+	keys    [smallStringFieldCap]string
+	texts   [smallStringFieldCap]LString
+	boxed   [smallStringFieldCap]LValue
+	numbers [smallStringFieldCap]LNumber
+	kinds   [smallStringFieldCap]stringFieldKind
+	count   uint8
+	hint    uint8
+}
+
+type numberStringField struct {
+	number LNumber
+	boxed  LValue
+}
+
+type textStringField struct {
+	text  LString
+	boxed LValue
+}
+
 type lValueArraySorter struct {
 	L      *LState
 	Fn     *LFunction
@@ -40,8 +72,10 @@ func newLTable(acap int, hcap int) *LTable {
 	if acap != 0 {
 		tb.array = make([]LValue, 0, acap)
 	}
-	if hcap != 0 {
-		tb.strdict = make(map[string]LValue, hcap)
+	if hcap > defaultHashCap {
+		tb.strdict = make(map[string]any, hcap)
+	} else if hcap != 0 {
+		tb.smallStrings = &smallStringFields{hint: uint8(hcap)}
 	}
 	return tb
 }
@@ -184,31 +218,200 @@ func (tb *LTable) extendArray() {
 // RawSetString sets a given LValue to a given string index without the __newindex metamethod.
 func (tb *LTable) RawSetString(key string, value LValue) {
 	if value == LNil {
-		if tb.k2i == nil {
-			if _, ok := tb.strdict[key]; ok {
-				// Keep deleted strings unboxed until a cursor needs the index.
-				if tb.deletedStringKeys == nil {
-					tb.deletedStringKeys = make(map[string]struct{})
-				}
-				tb.deletedStringKeys[key] = struct{}{}
-			}
-		}
-		delete(tb.strdict, key)
+		tb.deleteStringField(key)
 		return
 	}
-	if tb.strdict == nil {
-		tb.strdict = make(map[string]LValue, defaultHashCap)
+	if fields, i := tb.prepareSmallStringField(key); fields != nil {
+		switch scalar := value.(type) {
+		case LNumber:
+			fields.set(i, stringFieldNumber, scalar, "", value)
+		case LString:
+			fields.set(i, stringFieldText, 0, scalar, value)
+		case LBool:
+			fields.set(i, boolStringFieldKind(scalar), 0, "", nil)
+		default:
+			fields.set(i, stringFieldReference, 0, "", value)
+		}
+		return
 	}
-	if tb.k2i != nil {
-		tb.rememberHashKey(LString(key))
-	} else if _, present := tb.strdict[key]; !present {
-		if _, deleted := tb.deletedStringKeys[key]; deleted {
-			delete(tb.deletedStringKeys, key)
-		} else {
-			tb.rememberHashKey(LString(key))
+	previous, present := tb.strdict[key]
+	switch field := previous.(type) {
+	case *numberStringField:
+		if number, ok := value.(LNumber); ok {
+			field.number, field.boxed = number, value
+			return
+		}
+	case *textStringField:
+		if text, ok := value.(LString); ok {
+			field.text, field.boxed = text, value
+			return
 		}
 	}
+	if !present {
+		tb.prepareStringKey(key)
+	}
 	tb.strdict[key] = value
+}
+
+// RawSetStringNumber sets a numeric value without the __newindex metamethod.
+func (tb *LTable) RawSetStringNumber(key string, value LNumber) {
+	if fields, i := tb.prepareSmallStringField(key); fields != nil {
+		fields.set(i, stringFieldNumber, value, "", nil)
+		return
+	}
+	previous, present := tb.strdict[key]
+	if field, ok := previous.(*numberStringField); ok {
+		field.number, field.boxed = value, nil
+		return
+	}
+	if !present {
+		tb.prepareStringKey(key)
+	}
+	tb.strdict[key] = &numberStringField{number: value}
+}
+
+// RawSetStringText sets a string value without the __newindex metamethod.
+func (tb *LTable) RawSetStringText(key string, value LString) {
+	if fields, i := tb.prepareSmallStringField(key); fields != nil {
+		fields.set(i, stringFieldText, 0, value, nil)
+		return
+	}
+	previous, present := tb.strdict[key]
+	if field, ok := previous.(*textStringField); ok {
+		field.text, field.boxed = value, nil
+		return
+	}
+	if !present {
+		tb.prepareStringKey(key)
+	}
+	tb.strdict[key] = &textStringField{text: value}
+}
+
+// RawSetStringBool sets a boolean value without the __newindex metamethod.
+func (tb *LTable) RawSetStringBool(key string, value LBool) {
+	if fields, i := tb.prepareSmallStringField(key); fields != nil {
+		fields.set(i, boolStringFieldKind(value), 0, "", nil)
+		return
+	}
+	if _, present := tb.strdict[key]; !present {
+		tb.prepareStringKey(key)
+	}
+	tb.strdict[key] = value
+}
+
+func boolStringFieldKind(value LBool) stringFieldKind {
+	if value {
+		return stringFieldTrue
+	}
+	return stringFieldFalse
+}
+
+func (fields *smallStringFields) find(key string) int {
+	for i := 0; i < int(fields.count); i++ {
+		if fields.keys[i] == key {
+			return i
+		}
+	}
+	return -1
+}
+
+func (fields *smallStringFields) set(i int, kind stringFieldKind, number LNumber, text LString, boxed LValue) {
+	fields.kinds[i], fields.numbers[i], fields.texts[i], fields.boxed[i] = kind, number, text, boxed
+}
+
+func (tb *LTable) prepareSmallStringField(key string) (*smallStringFields, int) {
+	if tb.strdict != nil {
+		return nil, 0
+	}
+	if tb.smallStrings == nil {
+		tb.smallStrings = &smallStringFields{hint: defaultHashCap}
+	}
+	fields := tb.smallStrings
+	if i := fields.find(key); i >= 0 {
+		return fields, i
+	}
+	if fields.count == smallStringFieldCap {
+		tb.promoteStringFields(fields)
+		return nil, 0
+	}
+	tb.prepareStringKey(key)
+	i := int(fields.count)
+	fields.keys[i] = key
+	fields.count++
+	return fields, i
+}
+
+func (tb *LTable) promoteStringFields(fields *smallStringFields) {
+	values := make(map[string]any, max(smallStringFieldCap+1, int(fields.hint)))
+	for i, key := range fields.keys {
+		var value any = fields.boxed[i]
+		switch fields.kinds[i] {
+		case stringFieldNumber:
+			if value == nil {
+				value = &numberStringField{number: fields.numbers[i]}
+			}
+		case stringFieldText:
+			if value == nil {
+				value = &textStringField{text: fields.texts[i]}
+			}
+		case stringFieldFalse:
+			value = LFalse
+		case stringFieldTrue:
+			value = LTrue
+		}
+		values[key] = value
+	}
+	tb.strdict, tb.smallStrings = values, nil
+}
+
+func (tb *LTable) prepareStringKey(key string) {
+	if _, deleted := tb.deletedStringKeys[key]; deleted {
+		delete(tb.deletedStringKeys, key)
+		return
+	}
+	tb.rememberHashKey(LString(key))
+}
+
+func (tb *LTable) deleteStringField(key string) {
+	if fields := tb.smallStrings; fields != nil {
+		i := fields.find(key)
+		if i < 0 {
+			return
+		}
+		fields.count--
+		last := int(fields.count)
+		fields.keys[i] = fields.keys[last]
+		fields.set(i, fields.kinds[last], fields.numbers[last], fields.texts[last], fields.boxed[last])
+		fields.keys[last] = ""
+		fields.set(last, stringFieldReference, 0, "", nil)
+	} else {
+		if _, present := tb.strdict[key]; !present {
+			return
+		}
+		delete(tb.strdict, key)
+	}
+	if tb.k2i == nil {
+		// Keep deleted strings unboxed until a cursor needs the index.
+		if tb.deletedStringKeys == nil {
+			tb.deletedStringKeys = make(map[string]struct{})
+		}
+		tb.deletedStringKeys[key] = struct{}{}
+	}
+}
+
+func (tb *LTable) hasStringField(key string) bool {
+	if fields := tb.smallStrings; fields != nil {
+		return fields.find(key) >= 0
+	}
+	_, present := tb.strdict[key]
+	return present
+}
+
+func (tb *LTable) stringFieldCount() int {
+	if fields := tb.smallStrings; fields != nil {
+		return int(fields.count)
+	}
+	return len(tb.strdict)
 }
 
 // RawSetH sets a given LValue to a given index without the __newindex metamethod.
@@ -227,7 +430,7 @@ func (tb *LTable) RawSetH(key LValue, value LValue) {
 		return
 	}
 	if tb.dict == nil {
-		tb.dict = make(map[LValue]LValue, len(tb.strdict))
+		tb.dict = make(map[LValue]LValue, tb.stringFieldCount())
 	}
 	if tb.k2i != nil {
 		tb.rememberHashKey(key)
@@ -252,12 +455,12 @@ func (tb *LTable) rememberHashKey(key LValue) {
 	if _, ok := tb.k2i[key]; ok {
 		return
 	}
-	live := len(tb.dict) + len(tb.strdict)
+	live := len(tb.dict) + tb.stringFieldCount()
 	// Deletion preserves the cursor for next. Inserting a new key may invalidate it.
 	if len(tb.keys)-live > live+defaultHashCap {
 		keys := make([]LValue, 0, live+1)
 		for _, existing := range tb.keys {
-			if tb.RawGetH(existing) != LNil {
+			if tb.hasHashKey(existing) {
 				keys = append(keys, existing)
 			}
 		}
@@ -277,6 +480,14 @@ func (tb *LTable) rememberHashKey(key LValue) {
 	tb.keys = append(tb.keys, key)
 }
 
+func (tb *LTable) hasHashKey(key LValue) bool {
+	if s, ok := key.(LString); ok {
+		return tb.hasStringField(string(s))
+	}
+	_, present := tb.dict[key]
+	return present
+}
+
 func (tb *LTable) indexHashKeys(capacity int) {
 	tb.k2i = make(map[LValue]int, capacity)
 	for i, key := range tb.keys {
@@ -292,13 +503,7 @@ func (tb *LTable) RawGet(key LValue) LValue {
 			return tb.array[int(v)-1]
 		}
 	case LString:
-		if tb.strdict == nil {
-			return LNil
-		}
-		if ret, ok := tb.strdict[string(v)]; ok {
-			return ret
-		}
-		return LNil
+		return tb.RawGetString(string(v))
 	}
 	if tb.dict == nil {
 		return LNil
@@ -320,13 +525,7 @@ func (tb *LTable) RawGetInt(key int) LValue {
 // RawGet returns an LValue associated with a given key without __index metamethod.
 func (tb *LTable) RawGetH(key LValue) LValue {
 	if s, sok := key.(LString); sok {
-		if tb.strdict == nil {
-			return LNil
-		}
-		if v, vok := tb.strdict[string(s)]; vok {
-			return v
-		}
-		return LNil
+		return tb.RawGetString(string(s))
 	}
 	if tb.dict == nil {
 		return LNil
@@ -339,13 +538,58 @@ func (tb *LTable) RawGetH(key LValue) LValue {
 
 // RawGetString returns an LValue associated with a given key without __index metamethod.
 func (tb *LTable) RawGetString(key string) LValue {
-	if tb.strdict == nil {
-		return LNil
-	}
-	if v, vok := tb.strdict[string(key)]; vok {
-		return v
+	value, present := tb.getStringField(key)
+	if present {
+		return value
 	}
 	return LNil
+}
+
+func (tb *LTable) getStringField(key string) (LValue, bool) {
+	if fields := tb.smallStrings; fields != nil {
+		if i := fields.find(key); i >= 0 {
+			return fields.value(i), true
+		}
+		return nil, false
+	}
+	field, present := tb.strdict[key]
+	return mapStringFieldValue(field), present
+}
+
+func (fields *smallStringFields) value(i int) LValue {
+	if boxed := fields.boxed[i]; boxed != nil {
+		return boxed
+	}
+	switch fields.kinds[i] {
+	case stringFieldNumber:
+		fields.boxed[i] = fields.numbers[i]
+	case stringFieldText:
+		fields.boxed[i] = fields.texts[i]
+	case stringFieldFalse:
+		return LFalse
+	case stringFieldTrue:
+		return LTrue
+	}
+	return fields.boxed[i]
+}
+
+func mapStringFieldValue(field any) LValue {
+	switch field := field.(type) {
+	case *numberStringField:
+		if field.boxed == nil {
+			field.boxed = field.number
+		}
+		return field.boxed
+	case *textStringField:
+		if field.boxed == nil {
+			field.boxed = field.text
+		}
+		return field.boxed
+	case nil:
+		return nil
+	default:
+		return field.(LValue)
+	}
 }
 
 // ForEach iterates over this table of elements, yielding each in turn to a given function.
@@ -357,11 +601,17 @@ func (tb *LTable) ForEach(cb func(LValue, LValue)) {
 			}
 		}
 	}
-	if tb.strdict != nil {
-		for k, v := range tb.strdict {
-			if v != LNil {
-				cb(LString(k), v)
+	if fields := tb.smallStrings; fields != nil {
+		// Callbacks can remove fields or promote the table.
+		keys := fields.keys
+		for _, key := range keys[:fields.count] {
+			if value, present := tb.getStringField(key); present {
+				cb(LString(key), value)
 			}
+		}
+	} else {
+		for key, field := range tb.strdict {
+			cb(LString(key), mapStringFieldValue(field))
 		}
 	}
 	if tb.dict != nil {
@@ -391,7 +641,7 @@ func (tb *LTable) Next(key LValue) (LValue, LValue) {
 		}
 	} else {
 		if tb.k2i == nil {
-			if len(tb.dict) == 0 && len(tb.strdict) == 0 {
+			if len(tb.dict) == 0 && tb.stringFieldCount() == 0 {
 				return LNil, LNil
 			}
 			tb.indexHashKeys(len(tb.keys))
@@ -400,7 +650,7 @@ func (tb *LTable) Next(key LValue) (LValue, LValue) {
 		}
 		hashStart = tb.k2i[key] + 1
 	}
-	if len(tb.dict) == 0 && len(tb.strdict) == 0 {
+	if len(tb.dict) == 0 && tb.stringFieldCount() == 0 {
 		return LNil, LNil
 	}
 	for i := hashStart; i < len(tb.keys); i++ {

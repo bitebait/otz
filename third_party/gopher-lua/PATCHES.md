@@ -13,7 +13,7 @@ only Go standard-library dependencies.
 | Area | Local changes |
 | --- | --- |
 | Number and string conversion | `numfmt.go`, `value.go`, `auxlib.go`, `utils.go`, `format51.go`, and `stringlib.go` implement Lua 5.1 number rendering (`%.14g`), number coercion, string formatting, and argument and replacement handling. |
-| Tables | `table.go` and `tablelib.go` handle sparse numeric keys, reclaim unused array storage, and match Lua 5.1 behavior for `next`, `maxn`, and `concat`. Assigning `nil` to an absent integer key leaves the array length unchanged. `table.remove(t)` uses the Lua sequence length. Hash insertion order is recorded independently of the index allocated on the first hash cursor resume. |
+| Tables | `table.go`, `tablelib.go`, and `value.go` handle sparse numeric keys, reclaim unused array storage, and match Lua 5.1 behavior for `next`, `maxn`, and `concat`. Assigning `nil` to an absent integer key leaves the array length unchanged. `table.remove(t)` uses the Lua sequence length. Hash insertion order is recorded independently of the index allocated on the first hash cursor resume. A hash reservation at or below `defaultHashCap` allows a compact block that promotes to a map on the sixth live string field, and larger reservations start with a map. Typed Go setters write scalars without boxing on hot updates. Reads cache immutable boxed values, and ordinary setters preserve the incoming value and reference identity. The state templates test field presence before writes to avoid boxing the previous value. |
 | Compiled functions | `compile.go` and `function.go` release unused backing storage for bytecode, constants, child functions, and debug data after instruction patching. |
 | Patterns | `pm/pm.go` implements the Lua 5.1 `%f` frontier and character classes and handles invalid and unset capture references. |
 | Frontier error | `pm/pm.go` supplies `%f` as a format argument to satisfy `go vet`’s `printf` check and preserve the error text. |
@@ -21,7 +21,8 @@ only Go standard-library dependencies.
 | VM, errors and coroutines | `compile.go`, `function.go`, `debuglib.go`, `indexerror.go`, `state.go`, `vm.go`, and their `_state.go` and `_vm.go` templates preserve source names and line information, recover protected calls, and handle coroutine errors and varargs. `NEWTABLE` decodes the compiler's floating-byte capacity hints with a bounded initial reservation. `SETLIST` can retain nil list fields within this reservation. `stack_values.go` exposes live VM values for the host's reachability checks. |
 
 `LState.CreateStringMapTable` reserves both the string map and the
-insertion-order slice. It builds the cursor index on demand.
+insertion-order slice for records that exceed the compact block's capacity.
+It still builds the cursor index on demand.
 
 Local regression tests live in this module and in `internal/luavm` and
 `internal/script`. The latter packages include fixtures generated with PUC
@@ -33,18 +34,22 @@ The harness in `testdata/tablecompare` loads the baseline fork, the candidate
 fork, and upstream in one process. It lives under `testdata` so the fork's
 regular tests use only the standard library. The two fork copies need unique
 module and import paths so Go can link them together.
-The harness skips nil writes to absent positive integer keys in the baseline
-after recording metamethod calls. Older forks could add a vacant array slot
-on these writes. The candidate executes them directly.
+Use a baseline that already treats nil writes to absent positive integer
+keys as no-ops. The harness compares traversal after individual operations
+and after batches so it can exercise mutation before a hash cursor resumes.
 
-From a clone of the candidate repository, set `BASELINE` to the Git revision
-of the fork to compare against. Run this in Bash with Python 3 and Go installed.
-Go downloads the pinned upstream module when it is missing from the cache.
+From a clone of the candidate repository, use
+`git log --oneline origin/main -- third_party/gopher-lua/table.go` to find
+a public revision with the nil-write fix and before the compact string-field
+block was introduced. Inspect the selected revision's `table.go` with
+`git show <revision>:third_party/gopher-lua/table.go` and export its commit
+SHA as `BASELINE`. Run this in Bash with Python 3 and Go installed. Go
+downloads the pinned upstream module when it is missing from the cache.
 
 ```bash
 (
   set -euo pipefail
-  : "${BASELINE:?Set BASELINE to the comparison Git revision}"
+  : "${BASELINE:?Set BASELINE to a compatible fork revision}"
   fork=third_party/gopher-lua
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT
