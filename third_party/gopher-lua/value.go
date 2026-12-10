@@ -159,7 +159,8 @@ type LTable struct {
 
 	array             []LValue
 	dict              map[LValue]LValue
-	strdict           map[string]LValue
+	strdict           map[string]any
+	smallStrings      *smallStringFields
 	keys              []LValue
 	k2i               map[LValue]int
 	deletedHashKeys   map[LValue]struct{}

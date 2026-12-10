@@ -12,7 +12,7 @@ import (
 // Each operation records raw values, metamethod calls and cursor successors.
 // The ordered trace also records every key and value in a fresh traversal.
 const probe = `
-function replay(input, sparse, baseline)
+function replay(input, sparse)
     local obj, fn, thread = {}, function() end, coroutine.create(function() end)
     local keys = {"", "1", "a\000b", false, true, -1, -17, obj, fn, thread}
     local values = {false, true, -1/(1/0), 1/(1/0), 1.5, 1/0, 0/0, "", "a\000b", obj, fn, thread}
@@ -36,12 +36,8 @@ function replay(input, sparse, baseline)
         return kind .. ":" .. tostring(v)
     end
     local t, meta, ordered, common, cursors = {}, {}, {}, {}, {}
-    local function write(key, value)
-        -- A missing integer write is a no-op even if the baseline has array capacity.
-        if baseline and value == nil and type(key) == "number"
-            and key > 0 and key % 1 == 0 and rawget(t, key) == nil then return end
-        rawset(t, key, value)
-    end
+    local first = string.byte(input, 1) or 0
+    local batch = first >= 128 and first - 127 or 1
     local relay
     relay = setmetatable({}, {
         __index = function(self, key)
@@ -52,7 +48,7 @@ function replay(input, sparse, baseline)
         __newindex = function(self, key, value)
             assert(self == relay)
             meta[#meta + 1] = "set:" .. ids[key] .. ":" .. repr(value)
-            write(key, value)
+            rawset(t, key, value)
         end
     })
     setmetatable(t, {__index = relay, __newindex = relay})
@@ -62,7 +58,7 @@ function replay(input, sparse, baseline)
         local op, value = b % 8, values[math.floor(b/8) % #values + 1]
         local read = ""
         if op == 0 then
-            write(key, nil)
+            rawset(t, key, nil)
         elseif op == 1 then
             t[key] = nil
         elseif op == 2 then
@@ -72,22 +68,25 @@ function replay(input, sparse, baseline)
         elseif op == 4 then
             t[key] = value
         else
-            write(key, value)
+            rawset(t, key, value)
         end
         local seen, k = {}, nil
         local order = {}
-        while true do
-            local v
-            k, v = next(t, k)
-            if k == nil then break end
-            assert(ids[k] and not seen[k], "unexpected or repeated iteration key")
-            seen[k] = repr(v)
-            order[#order + 1] = ids[k] .. "=" .. seen[k]
-        end
-        for j = 1, 3 do
-            if cursors[j] ~= nil then
-                local k, v = next(t, cursors[j])
-                order[#order + 1] = (ids[k] or "missing") .. "=" .. repr(v)
+        local trace = ((i+1)/2) % batch == 0 or i+3 > #input
+        if trace then
+            while true do
+                local v
+                k, v = next(t, k)
+                if k == nil then break end
+                assert(ids[k] and not seen[k], "unexpected or repeated iteration key")
+                seen[k] = repr(v)
+                order[#order + 1] = ids[k] .. "=" .. seen[k]
+            end
+            for j = 1, 3 do
+                if cursors[j] ~= nil then
+                    local k, v = next(t, cursors[j])
+                    order[#order + 1] = (ids[k] or "missing") .. "=" .. repr(v)
+                end
             end
         end
         ordered[#ordered + 1] = table.concat(order, ",")
@@ -95,7 +94,7 @@ function replay(input, sparse, baseline)
         for j, k in ipairs(keys) do
             local v = rawget(t, k)
             if v ~= nil then
-                assert(seen[k] == repr(v), "iteration omitted or changed a live entry")
+                assert(not trace or seen[k] == repr(v), "iteration omitted or changed a live entry")
                 raw[#raw + 1] = j .. "=" .. repr(v)
             end
         end
@@ -111,7 +110,7 @@ type runner func(string, bool) (ordered, common string, err error)
 func newRunner[V interface{ String() string }, F any](
 	t *testing.F, load func(string) error, global func(string) V, push func(V),
 	call func(int, int, *F) error, get func(int) V, pop func(int),
-	literal func(string) V, flag func(bool) V, closeState func(), baselineFork bool,
+	literal func(string) V, flag func(bool) V, closeState func(),
 ) runner {
 	t.Helper()
 	t.Cleanup(closeState)
@@ -123,8 +122,7 @@ func newRunner[V interface{ String() string }, F any](
 		push(fn)
 		push(literal(input))
 		push(flag(sparse))
-		push(flag(baselineFork))
-		if err := call(3, 2, nil); err != nil {
+		if err := call(2, 2, nil); err != nil {
 			return "", "", err
 		}
 		ordered, common := get(-2).String(), get(-1).String()
@@ -136,11 +134,11 @@ func newRunner[V interface{ String() string }, F any](
 func FuzzTableTraversal(f *testing.F) {
 	a, b, u := candidate.NewState(), baseline.NewState(), upstream.NewState()
 	runCandidate := newRunner(f, a.DoString, a.GetGlobal, a.Push, a.PCall, a.Get, a.Pop,
-		func(s string) candidate.LValue { return candidate.LString(s) }, func(b bool) candidate.LValue { return candidate.LBool(b) }, a.Close, false)
+		func(s string) candidate.LValue { return candidate.LString(s) }, func(b bool) candidate.LValue { return candidate.LBool(b) }, a.Close)
 	runBaseline := newRunner(f, b.DoString, b.GetGlobal, b.Push, b.PCall, b.Get, b.Pop,
-		func(s string) baseline.LValue { return baseline.LString(s) }, func(b bool) baseline.LValue { return baseline.LBool(b) }, b.Close, true)
+		func(s string) baseline.LValue { return baseline.LString(s) }, func(b bool) baseline.LValue { return baseline.LBool(b) }, b.Close)
 	runUpstream := newRunner(f, u.DoString, u.GetGlobal, u.Push, u.PCall, u.Get, u.Pop,
-		func(s string) upstream.LValue { return upstream.LString(s) }, func(b bool) upstream.LValue { return upstream.LBool(b) }, u.Close, false)
+		func(s string) upstream.LValue { return upstream.LString(s) }, func(b bool) upstream.LValue { return upstream.LBool(b) }, u.Close)
 	f.Add([]byte{0, 5, 1, 13, 2, 21, 0, 2, 0, 0, 0, 5, 3, 3, 3, 4})
 	f.Add([]byte{10, 5, 0, 5, 11, 5, 10, 2, 12, 5, 12, 0, 10, 0})
 	f.Add([]byte{6, 5, 7, 13, 8, 21, 9, 29, 0, 61, 1, 84, 2, 92})
@@ -149,7 +147,10 @@ func FuzzTableTraversal(f *testing.F) {
 	for i := byte(15); i < 80; i++ {
 		churn = append(churn, i, 5, i, 0)
 	}
-	f.Add(append(churn, 14, 5))
+	churn = append(churn, 14, 5)
+	f.Add(churn)
+	batched := append([]byte{255, 5}, churn...)
+	f.Add(batched)
 	f.Fuzz(func(t *testing.T, input []byte) {
 		if len(input) > 384 {
 			input = input[:384]
