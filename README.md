@@ -58,7 +58,7 @@ See the full summary table of inherited fixes in [Compatibility — Inherited TF
 - **Built to test and fuzz locally:** verify changes from a clean clone with `go test ./...`, `-race` concurrency checks, `-tags=tfsassert`, and `78` native Go fuzz targets covering protocol parsers, map/item loaders, Lua, and persistence.
 - **Startup checks and full diagnostics:** on startup, OTZ checks the configuration and paths, opens the database, and can initialize the default SQLite database. Run `--check` for the full read-only diagnostics, including Lua syntax, SQL tables used by scripts, and 8.60 text encoding.
   On an interactive Linux terminal, `--check --fix-case` previews datapack filename case changes and asks before applying each one.
-- **Security and admission controls:** local-only Admin and Manager protocols, plus optional `bcrypt` passwords with automatic login upgrade, trusted PROXY protocol v1/v2, and per-IP/session connection and packet limits (see [Operate](docs/en/OPERATIONS.md)).
+- **Security and admission controls:** local-only Admin and Manager protocols, plus optional `bcrypt` passwords with automatic login upgrade, trusted PROXY protocol v1/v2, and per-IP/session connection and packet limits. A failed RSA handshake closes the connection, and repeat warnings for the same address are logged at most once a minute (see [Operate](docs/en/OPERATIONS.md)).
 - **Day-to-day operation:** clean shutdown with full world save, `/healthz` and Prometheus `/metrics` (opt-in, on loopback by default in the production profile), slow-script and slow-tick logs, plus ready-to-use Docker Compose, hardened `systemd`, and an online backup script.
 
 <img src="docs/assets/otz-cli.png" alt="OTZ startup preview with SQLite" width="520">
