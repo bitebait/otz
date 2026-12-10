@@ -186,7 +186,7 @@ func (s *Session) readLoginPacket(c *server.Conn, msg *netmsg.NetworkMessage) (l
 	os := enums.OperatingSystem(msg.GetU16())
 	version := msg.GetU16()
 	if err := msg.RSADecrypt(s.d.RSA); err != nil {
-		c.Log().Printf("[Warning - Protocol::RSA_decrypt] %s%s\n", err.Error(), ipSuffix(c))
+		c.Manager().ReportRSADecryptFailure(c.Log(), c.IP(), err)
 		c.CloseWith(server.CloseDecodeInvalid)
 		return loginPacket{}, false
 	}
@@ -348,11 +348,4 @@ func putExtendedOpcode(m *netmsg.OutputMessage, opcode uint8, buffer string) {
 	m.PutU8(0x32)
 	m.PutU8(opcode)
 	m.PutString(buffer)
-}
-
-func ipSuffix(c *server.Conn) string {
-	if c.IP() == 0 {
-		return ""
-	}
-	return " (IP: " + server.IPString(c.IP()) + ")"
 }

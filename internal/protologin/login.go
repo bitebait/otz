@@ -104,13 +104,6 @@ func (p *loginProto) OnRecvFirstMessage(c *server.Conn, msg *netmsg.NetworkMessa
 	p.parseFirstPacket(c, msg)
 }
 
-func ipSuffix(c *server.Conn) string {
-	if c.IP() == 0 {
-		return ""
-	}
-	return " (IP: " + server.IPString(c.IP()) + ")"
-}
-
 func disconnectClient(c *server.Conn, code uint8, text string) {
 	writeDisconnect(c, code, text, false)
 }
@@ -214,8 +207,8 @@ func (p *loginProto) readLoginPacket(c *server.Conn, msg *netmsg.NetworkMessage)
 	version := msg.GetU16()
 	msg.Skip(12) // dat, spr and pic signatures.
 	if err := msg.RSADecrypt(p.d.RSA); err != nil {
-		p.d.Log.Printf("[Warning - Protocol::RSA_decrypt] %s%s\n", err.Error(), ipSuffix(c))
-		c.Close()
+		c.Manager().ReportRSADecryptFailure(p.d.Log, c.IP(), err)
+		c.CloseWith(server.CloseDecodeInvalid)
 		return loginCredentials{}, false
 	}
 
