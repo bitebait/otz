@@ -163,13 +163,13 @@ func TestApiGuidNameIPAccount(t *testing.T) {
 			t.Fatalf("offline by Store with multiworld=true: %d %t %v", guid, ok, st.guidCalls)
 		}
 		if _, ok := g.PlayerGUIDByName("ninguem", false); ok {
-			t.Fatal("nome desconhecido → nil")
+			t.Fatal("unknown name should return nil")
 		}
 		if name, ok := g.NameByGUID(77, true); !ok || name != "Offline" || !slices.Equal(st.nameCalls, []string{"77/true"}) {
 			t.Fatalf("NameByGUID uses only the Store: %q %t %v", name, ok, st.nameCalls)
 		}
 		if _, ok := g.NameByGUID(12345, false); ok {
-			t.Fatal("guid desconhecido → nil")
+			t.Fatal("unknown GUID should return nil")
 		}
 		if ip := g.IPByName("alice"); ip != alice.IP() || ip == 0 {
 			t.Fatalf("Online player's IP: %#x", ip)
@@ -178,13 +178,13 @@ func TestApiGuidNameIPAccount(t *testing.T) {
 			t.Fatalf("IP offline = getLastIPByName: %#x", ip)
 		}
 		if ip := g.IPByName("ninguem"); ip != 0 {
-			t.Fatalf("IP desconhecido = 0: %#x", ip)
+			t.Fatalf("unknown IP should be 0: %#x", ip)
 		}
 		if id := g.AccountIDByName("alice"); id != alice.accountID || id == 0 {
 			t.Fatalf("online account: %d", id)
 		}
 		if id := g.AccountIDByName("Offline"); id != 4242 {
-			t.Fatalf("conta offline: %d", id)
+			t.Fatalf("offline account: %d", id)
 		}
 		if id, miss := g.AccountIDByAccount("conta1"), g.AccountIDByAccount("nenhuma"); id != 99 || miss != 0 {
 			t.Fatalf("AccountIDByAccount: %d and %d (didn't find=0)", id, miss)
@@ -193,7 +193,7 @@ func TestApiGuidNameIPAccount(t *testing.T) {
 			t.Fatal("CreatureByName is case-insensitive")
 		}
 		if g.CreatureByName("") != nil || g.CreatureByName("ninguem") != nil {
-			t.Fatal("empty or unknown name → nil (game.cpp: 705)")
+			t.Fatal("empty or unknown name → nil")
 		}
 		bob := s.pl("Bob")
 		bob.removed = true
@@ -227,13 +227,13 @@ func TestApiMoney(t *testing.T) {
 			t.Fatalf("150=1 platinum + 50 gold: %d money, %v batteries", p.Money(), coins)
 		}
 		if !g.RemoveMoney(p, 120) || p.Money() != 30 {
-			t.Fatalf("RemoveMoney(120) deixa 30: %d", p.Money())
+			t.Fatalf("RemoveMoney(120) should leave 30: %d", p.Money())
 		}
 		if g.RemoveMoney(p, 31) || p.Money() != 30 {
-			t.Fatal("dinheiro insuficiente: false e nada sai")
+			t.Fatal("insufficient funds: return false and leave the balance intact")
 		}
 		if !g.RemoveMoney(p, 0) || !g.RemoveMoney(p, -5) || p.Money() != 30 {
-			t.Fatal("Money <=0 → true without moving (game.cpp: 1953)")
+			t.Fatal("Money <=0 → true without moving")
 		}
 		before := p.Money()
 		g.AddMoney(p, -3)
@@ -287,7 +287,7 @@ func TestApiChangeOutfitIllusionSummon(t *testing.T) {
 		alice.requestedOutfit = true
 		g.ChangeOutfit(&alice.Creature, enums.Outfit{LookType: 130, LookHead: 1})
 		if alice.defaultOutfit.LookType != 130 || alice.currentOutfit.LookType != 130 || alice.requestedOutfit {
-			t.Fatalf("Player:: changeOutfit (outfit, false): %v standard, current %v, requestedOutfit=%t", alice.defaultOutfit, alice.currentOutfit, alice.requestedOutfit)
+			t.Fatalf("outfit change should update the default and current looks and clear the request: default=%v current=%v requested=%t", alice.defaultOutfit, alice.currentOutfit, alice.requestedOutfit)
 		}
 		wantEvents(t, "Bob sees the change", only(since(cl["Bob"], mark), "outfit:"), []string{"outfit:Alice:130"})
 
@@ -321,7 +321,7 @@ func TestApiChangeOutfitIllusionSummon(t *testing.T) {
 		}
 		g.Monsters = monsters
 		if rv := g.IllusionMonster(&alice.Creature, "Name That Does Not Exist", -1); rv != enums.RET_CREATUREDOESNOTEXIST {
-			t.Fatalf("tipo inexistente: %d", rv)
+			t.Fatalf("missing type: %d", rv)
 		}
 		var yes, no *datapack.MonsterType
 		for mt := range monsters.All() {
@@ -350,7 +350,7 @@ func TestApiChangeOutfitIllusionSummon(t *testing.T) {
 		}
 
 		if rv := g.PlaceSummon(&alice.Creature, "Does not exist"); rv != enums.RET_NOTPOSSIBLE {
-			t.Fatalf("tipo desconhecido: %d", rv)
+			t.Fatalf("unknown type: %d", rv)
 		}
 		if rv := g.PlaceSummon(&alice.Creature, "Rat"); rv != enums.RET_NOERROR || len(alice.Summons()) != 1 || alice.Summons()[0].Master() != &alice.Creature {
 			t.Fatalf("Rat factory: %d, summons=%v", rv, alice.Summons())
@@ -384,7 +384,7 @@ func TestApiTables(t *testing.T) {
 		}
 		def := g.Group(99)
 		if def == nil || def.Access != 0 || def.Flags != 0 || !strings.Contains(logBuf.String(), "[Warning - Groups::getGroup] Group 99 not found.") {
-			t.Fatalf("grupo 99: %v, log %q", def, logBuf.String())
+			t.Fatalf("group 99: %v, log %q", def, logBuf.String())
 		}
 		logBuf.Reset()
 		alice.SetGroup(99)
@@ -394,7 +394,7 @@ func TestApiTables(t *testing.T) {
 		m := len(cl["Alice"].events())
 		alice.SetGroup(1)
 		if alice.group != known || alice.GroupID() != 1 || alice.Access() != known.Access || len(since(cl["Alice"], m)) != 0 {
-			t.Fatalf("SetGroup(1): only group and groupId, no packet (player.cpp:5113-5120): %d %v", alice.GroupID(), since(cl["Alice"], m))
+			t.Fatalf("SetGroup(1): only group and groupId, no packet: %d %v", alice.GroupID(), since(cl["Alice"], m))
 		}
 		alice.setGroupID(99)
 		if alice.GroupID() != 99 || alice.group != def {
@@ -416,7 +416,7 @@ func TestApiTables(t *testing.T) {
 			t.Fatal("no item → false")
 		}
 		if _, ok := g.ItemIDByName(""); ok {
-			t.Fatal("empty name → false (items.cpp: 1817)")
+			t.Fatal("empty name → false")
 		}
 
 		g.Monsters = monsters
@@ -604,7 +604,7 @@ func TestNativeAttr(t *testing.T) {
 			t.Fatalf("set bar hello: %q %t", v, ok)
 		}
 		if v, ok := item.attrs.Int("zero"); !ok || v != 0 {
-			t.Fatal(`value "0" vira inteiro (talkaction.cpp:938)`)
+			t.Fatal(`value "0" becomes an integer`)
 		}
 		if v, ok := item.attrs.String("txt"); !ok || v != "olá mundo cruel" {
 			t.Fatalf("parseParams joins tokens in quotes: %q", v)
@@ -619,7 +619,7 @@ func TestNativeAttr(t *testing.T) {
 		}
 		run("action 0")
 		if item.ActionID() != 0 {
-			t.Fatal("aid ≤ 0 apaga o aid (resetActionId)")
+			t.Fatal("aid <= 0 should clear the action ID (resetActionId)")
 		}
 		run("erase foo remove bar")
 		if item.attrs.HasInt("foo") || item.attrs.HasString("bar") {
@@ -707,27 +707,27 @@ func TestNativeBanishmentInfo(t *testing.T) {
 			}
 			return only(since(cl["Alice"], m), "cancel:", "fyi:", "text:")
 		}
-		wantEvents(t, "vazio", run(""), []string{"cancel:Invalid account name or id."})
-		wantEvents(t, "personagem inexistente", run("p, nobody"), []string{"cancel:Invalid character name or id."})
+		wantEvents(t, "empty input", run(""), []string{"cancel:Invalid account name or id."})
+		wantEvents(t, "unknown character", run("p, nobody"), []string{"cancel:Invalid character name or id."})
 		wantEvents(t, "no ban", run("999"), []string{"cancel:That player or account is not banished or deleted."})
 
 		st.guidCalls, st.banQueries = nil, nil
 		want := "fyi:Character has been banished at:\n" + date(added) + " by: Admin God,\nfor the following reason:\nSpamming.\nThe action taken was:\nBanishment.\n" +
 			"The comment given was:\nspam!.\nBanishment will be lifted at:\n" + date(expires) + "."
-		wantEvents(t, "personagem banido", run("player, Offline"), []string{want})
+		wantEvents(t, "banished character", run("player, Offline"), []string{want})
 		if !slices.Equal(st.guidCalls, []string{"Offline/true"}) || len(st.banQueries) != 1 ||
 			st.banQueries[0].Type != persist.BanPlayer || st.banQueries[0].Param != uint32(persist.PlayerBanBanishment) || st.banQueries[0].Value != 77 {
-			t.Fatalf("consulta: %v %+v", st.guidCalls, st.banQueries)
+			t.Fatalf("lookup: %v %+v", st.guidCalls, st.banQueries)
 		}
 		st.banQueries = nil
 		wantDel := "fyi:Account has been deleted at:\n" + date(added) + " by: Automatic deletion,\nfor the following reason:\nHacking.\nThe action taken was:\nDeletion.\n" +
 			"The comment given was:\nhack.\nAccount won't be undeleted.."
-		wantEvents(t, "conta por nome", run("conta1"), []string{wantDel})
+		wantEvents(t, "account by name", run("conta1"), []string{wantDel})
 		wantEvents(t, "account by number", run("123"), []string{wantDel})
 		if len(st.banQueries) != 2 || st.banQueries[0].Type != persist.BanAccount || st.banQueries[0].Value != 123 || st.banQueries[0].Param != 0 {
 			t.Fatalf("account lookups: %+v", st.banQueries)
 		}
-		wantEvents(t, "conta pelo personagem", run("Offline"), []string{"cancel:That player or account is not banished or deleted."})
+		wantEvents(t, "account by character", run("Offline"), []string{"cancel:That player or account is not banished or deleted."})
 		if st.banQueries[len(st.banQueries)-1].Value != 555 {
 			t.Fatalf("The 2 feature is getAccountIdByName: %+v", st.banQueries)
 		}

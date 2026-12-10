@@ -34,7 +34,7 @@ func TestSparseSpectators(t *testing.T) {
 	list := []*Creature{differentFloor, second}
 	g.getSpectators(&list, pos(7, 7, 7), true, false, 2, 2, 2, 2)
 	if want := []*Creature{differentFloor, second, first}; !slices.Equal(list, want) {
-		t.Error("a consulta curta mudou a filtragem ou anexou um espectador repetido")
+		t.Error("short query changed the filter or added a duplicate spectator")
 	}
 }
 

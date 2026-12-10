@@ -34,9 +34,9 @@ func TestMasterAttackTargetReachesSummons(t *testing.T) {
 			}
 		}
 		g.PlayerSetAttackedCreature(alice.id, t1.id)
-		check("o dono mira o primeiro alvo", t1)
+		check("owner targets the first creature", t1)
 		g.PlayerSetAttackedCreature(alice.id, t2.id)
-		check("o dono troca de alvo", t2)
+		check("owner switches targets", t2)
 		g.PlayerSetAttackedCreature(alice.id, upstairs.id)
 		if alice.attacked != nil || sum1.monster.attacked != t2 || sum2.monster.attacked != t2 {
 			t.Errorf("Target on another floor: owner=%v summons=%v / %v, expected nil and %v on both", alice.attacked, sum1.monster.attacked, sum2.monster.attacked, t2)
@@ -49,9 +49,22 @@ func TestMasterAttackTargetReachesSummons(t *testing.T) {
 }
 
 func TestSummonAttackIsAttributedToMaster(t *testing.T) {
-	for _, via := range []string{"aim", "strike"} {
-		for _, targetKind := range []string{"player", "monster", "owner is a monster"} {
-			t.Run(via+"/"+targetKind, func(t *testing.T) {
+	for _, attack := range []struct {
+		name string
+		aim  bool
+	}{
+		{name: "aim", aim: true},
+		{name: "strike"},
+	} {
+		for _, tc := range []struct {
+			name                         string
+			monsterMaster, monsterTarget bool
+		}{
+			{name: "player"},
+			{name: "monster", monsterTarget: true},
+			{name: "owner is a monster", monsterMaster: true},
+		} {
+			t.Run(attack.name+"/"+tc.name, func(t *testing.T) {
 				s, _ := combatScenario(t, "", cfx{"Alice", pos(110, 105, 7), 4}, cfx{"Bob", pos(111, 105, 7), 4})
 				s.must(func() {
 					g := s.g
@@ -65,15 +78,15 @@ func TestSummonAttackIsAttributedToMaster(t *testing.T) {
 					}
 					summon := mk(pos(109, 105, 7))
 					var master *Creature = &alice.Creature
-					if targetKind == "owner is a monster" {
+					if tc.monsterMaster {
 						master = mk(pos(108, 105, 7))
 					}
 					summon.setMaster(master)
 					var target *Creature = &bob.Creature
-					if targetKind == "monster" {
+					if tc.monsterTarget {
 						target = mk(pos(113, 105, 7))
 					}
-					if via == "aim" {
+					if attack.aim {
 						summon.monster.targets = []*Creature{target}
 						if !summon.monster.chooseTarget(target) {
 							t.Fatal("summon should choose the target")
@@ -87,9 +100,9 @@ func TestSummonAttackIsAttributedToMaster(t *testing.T) {
 					}
 					_, inSet := alice.attackedSet[bob.id]
 					if !alice.HasCondition(conditionInFight, 0) {
-						t.Error("The owner must engage in combat with summon attacking (Player:: onAttackedCreature)")
+						t.Error("the summon attack should put its owner in combat")
 					}
-					if targetKind == "player" {
+					if !tc.monsterTarget {
 						if !inSet || !alice.pzLocked || alice.Skull() != enums.SKULL_WHITE {
 							t.Errorf("summon vs. player: attackedSet=%v pzLocked=%v skull=%v, expected true, true and white", inSet, alice.pzLocked, alice.Skull())
 						}

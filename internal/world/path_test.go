@@ -145,7 +145,7 @@ func TestPathNodeOrder(t *testing.T) {
 	nodes.putNode(-1, 65535, 0, -1, 20, 0)
 	nodes.putNode(-1, 0, 65535, -1, 10, 0)
 	if got := nodes.popBest(); got != 2 || nodes.countClosed() != 1 {
-		t.Fatalf("menor custo = %d, fechados = %d", got, nodes.countClosed())
+		t.Fatalf("lowest cost = %d, closed nodes = %d", got, nodes.countClosed())
 	}
 	nodes.putNode(nodes.inList(0, 65535), 0, 65535, 1, 5, 0)
 	nodes.putNode(nodes.inList(65535, 0), 65535, 0, 0, 5, 0)

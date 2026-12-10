@@ -17,7 +17,7 @@ func TestStatusAndWorldAgreeOnNegativeGhostDeadline(t *testing.T) {
 	timed := func(id enums.ConditionId, ticks int32) ConditionSpec {
 		return ConditionSpec{Type: conditionGamemaster, ID: id, Ticks: ticks}
 	}
-	t.Run("fim negativo", func(t *testing.T) {
+	t.Run("negative end time", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
 		e.s.must(func() {
 			g, alice := e.s.g, e.s.pl("Alice")
@@ -185,11 +185,11 @@ func TestStatusSnapshotGhostDeadlineDecidedAtQueryTime(t *testing.T) {
 				if got := v.entry().IsGhostAt(g.now()); got != step.want {
 					t.Errorf("IsGhostAt (%d)=%t, expected %t", step.at, got, step.want)
 				}
-				v.agree("em " + strconv.FormatInt(step.at, 10))
+				v.agree("at " + strconv.FormatInt(step.at, 10))
 			}
 		})
 	})
-	t.Run("renovar o prazo republica o fim", func(t *testing.T) {
+	t.Run("extending the deadline republishes the end time", func(t *testing.T) {
 		v := setup(t)
 		v.e.s.must(func() {
 			alice := v.e.s.pl("Alice")
@@ -200,7 +200,7 @@ func TestStatusSnapshotGhostDeadlineDecidedAtQueryTime(t *testing.T) {
 				t.Errorf("GhostUntil after renewal=%d, expected %d", got, start+105)
 			}
 			v.e.vs.now = start + 20
-			v.agree("depois do prazo antigo")
+			v.agree("after the old deadline")
 			if !v.entry().IsGhostAt(v.e.s.g.now()) {
 				t.Error("the renewal keeps the player hidden after the old deadline")
 			}
@@ -220,7 +220,7 @@ func TestStatusSnapshotGhostDeadlineDecidedAtQueryTime(t *testing.T) {
 				t.Errorf("a shorter deadline after does not lower the end: %d, expected %d", got, start+100)
 			}
 			v.e.vs.now = start + 60
-			v.agree("um dos prazos ainda vale")
+			v.agree("one deadline has not expired")
 			endless, _ := alice.addCondition(timed(enums.CONDITIONID_DEFAULT, 0, -1))
 			if got := v.entry(); !got.Ghost {
 				t.Errorf("Endless condition: %+v vision, want Ghost=true", got)
@@ -240,7 +240,7 @@ func TestStatusSnapshotGhostDeadlineDecidedAtQueryTime(t *testing.T) {
 			if got := v.entry(); got.Ghost || got.GhostUntil != 0 {
 				t.Errorf("Another subID is not ghost: %+v", got)
 			}
-			v.agree("outro subID")
+			v.agree("different sub-ID")
 		})
 	})
 	t.Run("condition suppression publishes again", func(t *testing.T) {
@@ -297,7 +297,7 @@ func TestStatusDimensions(t *testing.T) {
 func TestUptimeTruncationAndWrap(t *testing.T) {
 	start := time.Unix(17, 0)
 	board := NewStatusBoard()
-	mustEq(t, "uptime antes do primeiro status", board.Uptime(start), 0)
+	mustEq(t, "uptime before the first status", board.Uptime(start), 0)
 	board.Touch(start)
 	board.Touch(start.Add(time.Second))
 	for _, tc := range []struct {
@@ -340,7 +340,7 @@ func TestStatusBoardStoresWorldMetadataAndPlayerSnapshots(t *testing.T) {
 		t.Error("atomic values")
 	}
 	if b.State() != GAMESTATE_STARTUP || b.Start().Unix() != 100 {
-		t.Error("estado inicial")
+		t.Error("initial state")
 	}
 }
 

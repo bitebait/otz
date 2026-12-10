@@ -126,19 +126,27 @@ func (s *houseItemBatchStore) TileIDAt(world uint32, at position.Position) (uint
 }
 
 func TestHouseItemsBatch(t *testing.T) {
-	for _, mode := range []string{"batch", "batch error", "legacy positions"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		batchOK         bool
+		legacyPositions bool
+	}{
+		{name: "batch", batchOK: true},
+		{name: "batch error"},
+		{name: "legacy positions", batchOK: true, legacyPositions: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			s, _, store, h, _ := newHouseScenario(t, "useHouseDataStorage = false\nworldId = 7\n")
 			s.must(func() {
 				g := s.g
-				batch := &houseItemBatchStore{houseStore: store, batchOK: mode != "batch error"}
+				batch := &houseItemBatchStore{houseStore: store, batchOK: tc.batchOK}
 				g.SetPersistence(batch)
 				for i := uint32(0); i < 16; i++ {
 					at := pos(130+uint16(i), 106, 7)
 					tile := newTile(at, true, h)
 					replaceTile(g, tile)
 					h.AddTile(tile)
-					if mode == "legacy positions" {
+					if tc.legacyPositions {
 						store.oldTiles[at] = i
 					} else {
 						store.tiles[h.id] = append(store.tiles[h.id], persist.TileRow{ID: i, Pos: at})
@@ -157,18 +165,18 @@ func TestHouseItemsBatch(t *testing.T) {
 				if !g.LoadHouseItems() || batch.batches != 1 || batch.worldID != g.houseWorldID() || batch.lastHouseID != h.id {
 					t.Fatalf("batch calls=%d, world=%d, house=%d", batch.batches, batch.worldID, batch.lastHouseID)
 				}
-				switch mode {
-				case "batch":
+				switch {
+				case tc.legacyPositions:
+					if batch.tiles != 0 || batch.items != 16 || batch.positions != len(h.tiles) {
+						t.Fatal("missing house rows did not use the positional lookup")
+					}
+				case tc.batchOK:
 					if batch.tiles != 0 || batch.items != 0 || batch.positions != 0 {
 						t.Fatal("batch took the per-tile path")
 					}
-				case "batch error":
+				default:
 					if batch.tiles != 1 || batch.items != 16 || batch.positions != 0 {
 						t.Fatal("failed batch did not use the house lookup")
-					}
-				case "legacy positions":
-					if batch.tiles != 0 || batch.items != 16 || batch.positions != len(h.tiles) {
-						t.Fatal("missing house rows did not use the positional lookup")
 					}
 				}
 				if len(g.Map.TileAt(pos(130, 106, 7)).Items()) != 0 {
@@ -280,28 +288,28 @@ func TestTruncatedHouseData(t *testing.T) {
 		kept     uint32
 		transfer bool
 	}{
-		{name: "cabecalho", bad: func(_ uint16) []byte {
+		{name: "header", bad: func(_ uint16) []byte {
 			return header(at, 2).bytes()[:8]
 		}},
 		{name: "id", bad: func(id uint16) []byte {
 			return header(at, 1).u8(uint8(id)).bytes()
 		}},
-		{name: "atributo", bad: func(id uint16) []byte {
+		{name: "attribute", bad: func(id uint16) []byte {
 			return header(at, 1).u16(id).u8(uint8(ATTR_ACTION_ID), 1).bytes()
 		}},
-		{name: "fim-do-item", bad: func(id uint16) []byte {
+		{name: "end of item", bad: func(id uint16) []byte {
 			return header(at, 1).u16(id).bytes()
 		}},
-		{name: "fim-do-container", bad: func(_ uint16) []byte {
+		{name: "end of container", bad: func(_ uint16) []byte {
 			return header(at, 1).u16(bagID).u8(uint8(ATTR_CONTAINER_ITEMS)).u32(0).bytes()
 		}},
-		{name: "prefixo-valido", bad: func(id uint16) []byte {
+		{name: "valid prefix", bad: func(id uint16) []byte {
 			return header(at, 2).u16(id).u8(uint8(ATTR_END)).bytes()
 		}, kept: 1},
-		{name: "contagem-maxima", bad: func(id uint16) []byte {
+		{name: "maximum count", bad: func(id uint16) []byte {
 			return header(at, math.MaxUint32).u16(id).u8(uint8(ATTR_END)).bytes()
 		}, kept: 1},
-		{name: "transferencia-pendente", bad: func(id uint16) []byte {
+		{name: "pending transfer", bad: func(id uint16) []byte {
 			return header(at, math.MaxUint32).u16(id).u8(uint8(ATTR_END)).bytes()
 		}, kept: 1, transfer: true},
 	} {
@@ -528,9 +536,9 @@ func TestHouseAuctionKeepsExistingTileItemsAcrossBidOutcomes(t *testing.T) {
 		premium bool
 		owner   uint32
 	}{
-		{name: "recusa", premium: false, owner: 0},
-		{name: "elegivel_online", premium: true, owner: 1},
-		{name: "elegivel_offline", offline: true, premium: true, owner: 3},
+		{name: "ineligible bidder", premium: false, owner: 0},
+		{name: "eligible online bidder", premium: true, owner: 1},
+		{name: "eligible offline bidder", offline: true, premium: true, owner: 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, hs, h, _ := newHouseScenario(t, cfg)
@@ -592,13 +600,13 @@ func TestGuildHallAuctionChecksEligibilityAndChargesGuildLeader(t *testing.T) {
 		wantOwner string
 		charge    string
 	}{
-		{name: "guilda_do_vencedor", member: true, onFile: true, leader: "alice", premium: true, wantOK: true, wantOwner: "guild", charge: "alice"},
-		{name: "sem_guilda", premium: true, wantOwner: "previous"},
-		{name: "guilda_sem_registro", member: true, premium: true, wantOwner: "previous"},
-		{name: "lider_diferente", member: true, onFile: true, leader: "carol", premium: true, wantOK: true, wantOwner: "guild", charge: "carol"},
-		{name: "lider_inexistente", member: true, onFile: true, leader: "missing", premium: true, wantOwner: "previous"},
-		{name: "inelegivel_com_guilda", member: true, onFile: true, leader: "alice", wantOK: true, wantOwner: "none"},
-		{name: "inelegivel_sem_guilda", wantOwner: "previous"},
+		{name: "winner's guild", member: true, onFile: true, leader: "alice", premium: true, wantOK: true, wantOwner: "guild", charge: "alice"},
+		{name: "no guild", premium: true, wantOwner: "previous"},
+		{name: "guild without a record", member: true, premium: true, wantOwner: "previous"},
+		{name: "different guild leader", member: true, onFile: true, leader: "carol", premium: true, wantOK: true, wantOwner: "guild", charge: "carol"},
+		{name: "missing guild leader", member: true, onFile: true, leader: "missing", premium: true, wantOwner: "previous"},
+		{name: "ineligible bidder with a guild", member: true, onFile: true, leader: "alice", wantOK: true, wantOwner: "none"},
+		{name: "ineligible bidder without a guild", wantOwner: "previous"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, hs, h, _ := newHouseScenario(t, cfg)

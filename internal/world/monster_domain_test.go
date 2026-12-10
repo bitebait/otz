@@ -109,9 +109,9 @@ func TestGateJ2MonsterMasterLeaves(t *testing.T) {
 		name, cfg       string
 		teleport, retry bool
 	}{
-		{"idle e retorno", "", false, false},
-		{"teleporte imediato", "teleportPlayerSummons = true\n", true, false},
-		{"nova tentativa", "teleportPlayerSummons = true\n", true, true},
+		{"goes idle and returns", "", false, false},
+		{"immediate teleport", "teleportPlayerSummons = true\n", true, false},
+		{"retry", "teleportPlayerSummons = true\n", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := combatScenario(t, tc.cfg, cfx{"Alice", pos(109, 105, 7), 4})
@@ -134,7 +134,7 @@ func TestGateJ2MonsterMasterLeaves(t *testing.T) {
 					}
 				}
 				if ret := g.TeleportThing(owner, nil, far, false, false); ret != enums.RET_NOERROR {
-					t.Errorf("afastar o mestre: %v", ret)
+					t.Errorf("move master away: %v", ret)
 					return
 				}
 				if tc.retry {
@@ -294,7 +294,7 @@ func TestGateJ2MonsterConvinceFiltersSpectators(t *testing.T) {
 			return
 		}
 		if len(master.monster.targets) != 0 || len(neutral.monster.targets) != 0 {
-			t.Error("convencente e observador neutro foram reavaliados")
+			t.Error("the new master and neutral observer were reevaluated")
 		}
 		if !slices.Contains(opponent.monster.targets, target) || opponent.monster.idle {
 			t.Error("opponent has not been reevaluated")
@@ -330,7 +330,7 @@ func TestGateJMonsterEnter(t *testing.T) {
 		}
 		friend := placeMonsterFromType(t, g, typ, pos(109, 106, 7))
 		if !slices.Equal(m.targets, []*Creature{direct}) || !slices.Equal(m.friends, []*Creature{friend}) || m.idle {
-			t.Errorf("entrada direta: alvos=%v amigos=%v ocioso=%t", m.targets, m.friends, m.idle)
+			t.Errorf("direct entry: targets=%v friends=%v idle=%t", m.targets, m.friends, m.idle)
 		}
 		if !m.chooseTarget(direct) {
 			t.Error("the first target should be followed up.")

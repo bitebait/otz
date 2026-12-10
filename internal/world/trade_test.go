@@ -557,8 +557,8 @@ func TestInventoryTradeNotifications(t *testing.T) {
 				if tc.closes {
 					wantClose = []string{"SendCloseTrade"}
 				}
-				wantEvents(t, "fechamento de Alice", only(since(aliceClient, markAlice), "SendCloseTrade"), wantClose)
-				wantEvents(t, "fechamento de Bob", only(since(bobClient, markBob), "SendCloseTrade"), wantClose)
+				wantEvents(t, "close for Alice", only(since(aliceClient, markAlice), "SendCloseTrade"), wantClose)
+				wantEvents(t, "close for Bob", only(since(bobClient, markBob), "SendCloseTrade"), wantClose)
 				if (alice.trade.phase == tradeNone) != tc.closes || (bob.trade.phase == tradeNone) != tc.closes {
 					t.Error("Final phase of the exchange differs from the notification")
 				}
@@ -568,8 +568,14 @@ func TestInventoryTradeNotifications(t *testing.T) {
 }
 
 func TestContainerListDuringTradeClose(t *testing.T) {
-	for _, op := range []string{"remove", "replace"} {
-		t.Run(op, func(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		replace bool
+	}{
+		{name: "remove"},
+		{name: "replace", replace: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			s, clients := moveScenario(t)
 			s.must(func() {
 				g, alice, bob := s.g, s.pl("Alice"), s.pl("Bob")
@@ -593,7 +599,7 @@ func TestContainerListDuringTradeClose(t *testing.T) {
 				packet := "remcont:7:1"
 				delta := -old.Weight()
 				boxDuring := box.Weight()
-				if op == "replace" {
+				if tc.replace {
 					replacement = mustItem(t, g, goldCoin, 5)
 					during = []*Item{first, replacement, old, last}
 					after = []*Item{first, replacement, last}
@@ -607,20 +613,20 @@ func TestContainerListDuringTradeClose(t *testing.T) {
 				calls := 0
 				alice.client = &tradeCloseCaptureClient{client, func() {
 					calls++
-					wantEvents(t, "pacote antes do fechamento", only(since(client, mark), "updcont:", "remcont:"), []string{packet})
+					wantEvents(t, "packet before trade closes", only(since(client, mark), "updcont:", "remcont:"), []string{packet})
 					if !slices.Equal(box.Contents(), during) {
-						t.Errorf("List during %s: %d items, wanted %d in original positions", op, len(box.Contents()), len(during))
+						t.Errorf("List during %s: %d items, wanted %d in original positions", tc.name, len(box.Contents()), len(during))
 					}
 					if old.parentContainer() != box || offer.parentContainer() != old || (replacement != nil && replacement.parentContainer() != box) {
 						t.Error("incorrect parent chain during closing")
 					}
 					if math.Abs(box.Weight()-boxDuring) > 0.000001 || math.Abs(root.Weight()-rootDuring) > 0.000001 {
-						t.Errorf("weights during %s: %g container, ancestral %g; wanted %g and %g", op, box.Weight(), root.Weight(), boxDuring, rootDuring)
+						t.Errorf("weights during %s: %g container, ancestral %g; wanted %g and %g", tc.name, box.Weight(), root.Weight(), boxDuring, rootDuring)
 					}
 				}}
 				if replacement == nil {
 					if ret := g.internalRemoveItem(old, -1); ret != enums.RET_NOERROR {
-						t.Fatalf("retirada: %d", ret)
+						t.Fatalf("removal: %d", ret)
 					}
 				} else {
 					g.replaceThing(cyl{c: box}, old, replacement)
@@ -677,8 +683,8 @@ func TestCloseTradeTransferWarning(t *testing.T) {
 				} else {
 					g.PlayerCloseTrade(alice.ID())
 				}
-				wantEvents(t, "aviso", logs.lines(), tc.wantNotice)
-				wantEvents(t, "pacote de retirada", only(since(clients["Alice"], amark), "remcont:"), packet)
+				wantEvents(t, "notice", logs.lines(), tc.wantNotice)
+				wantEvents(t, "removal packet", only(since(clients["Alice"], amark), "remcont:"), packet)
 				var closeEvents []string
 				if len(tc.wantNotice) == 0 {
 					a, b = playerTrade{}, playerTrade{}
@@ -687,8 +693,8 @@ func TestCloseTradeTransferWarning(t *testing.T) {
 				if alice.trade != a || bob.trade != b {
 					t.Error("the close attempt changed the state incorrectly")
 				}
-				wantEvents(t, "fechamento Alice", only(since(clients["Alice"], amark), "text:", "SendCloseTrade"), closeEvents)
-				wantEvents(t, "fechamento Bob", only(since(clients["Bob"], bmark), "text:", "SendCloseTrade"), closeEvents)
+				wantEvents(t, "close for Alice", only(since(clients["Alice"], amark), "text:", "SendCloseTrade"), closeEvents)
+				wantEvents(t, "close for Bob", only(since(clients["Bob"], bmark), "text:", "SendCloseTrade"), closeEvents)
 			})
 		})
 	}
@@ -756,8 +762,8 @@ func TestTradeWarningOnItemRemoval(t *testing.T) {
 					}
 				}
 				checkPackets := func() {
-					wantEvents(t, "pacote Alice", only(since(ac, am), "remtile@", "reminv:", "updtile:"), alicePacket)
-					wantEvents(t, "pacote Bob", only(since(bc, bm), "remtile@", "reminv:", "updtile:"), bobPacket)
+					wantEvents(t, "packet for Alice", only(since(ac, am), "remtile@", "reminv:", "updtile:"), alicePacket)
+					wantEvents(t, "packet for Bob", only(since(bc, bm), "remtile@", "reminv:", "updtile:"), bobPacket)
 				}
 				logs := &tradeWarningRecorder{beforeWrite: func() {
 					checkPackets()
@@ -772,7 +778,7 @@ func TestTradeWarningOnItemRemoval(t *testing.T) {
 						t.Error("the substitute did not stay on the tile")
 					}
 				} else if ret := g.internalRemoveItem(removed, -1); ret != enums.RET_NOERROR {
-					t.Fatalf("retirada: %d", ret)
+					t.Fatalf("removal: %d", ret)
 				}
 				if removed.HasParent() {
 					t.Error("the old item still has a parent")
@@ -782,8 +788,8 @@ func TestTradeWarningOnItemRemoval(t *testing.T) {
 				if alice.trade != wantAlice || bob.trade != wantBob {
 					t.Error("the withdrawal closed the exchange despite the transfer of the partner")
 				}
-				wantEvents(t, "fechamento Alice", only(since(ac, am), "SendCloseTrade", "text:"), nil)
-				wantEvents(t, "fechamento Bob", only(since(bc, bm), "SendCloseTrade", "text:"), nil)
+				wantEvents(t, "close for Alice", only(since(ac, am), "SendCloseTrade", "text:"), nil)
+				wantEvents(t, "close for Bob", only(since(bc, bm), "SendCloseTrade", "text:"), nil)
 			})
 		})
 	}
@@ -883,8 +889,14 @@ func (c *tradeCancelCaptureClient) SendStats() {
 }
 
 func TestCancelHouseDeedTradeRemovesDeedFromDepotAndNotifiesViewers(t *testing.T) {
-	for _, initiator := range []string{"Alice", "Beto"} {
-		t.Run(initiator, func(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		buyerStarts bool
+	}{
+		{name: "Alice"},
+		{name: "Beto", buyerStarts: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			s := newScenario(t, "houseRentPeriod = 'never'\nbuyableAndSellableHouses = true")
 			s.store.add("Alice", s.record(1, position.New(105, 105, 7)))
 			s.store.add("Beto", s.record(2, position.New(106, 105, 7)))
@@ -911,7 +923,7 @@ func TestCancelHouseDeedTradeRemovesDeedFromDepotAndNotifiesViewers(t *testing.T
 				}
 
 				first, second := seller, buyer
-				if initiator == buyer.name {
+				if tc.buyerStarts {
 					first, second = buyer, seller
 				}
 				var events []string
@@ -1028,7 +1040,7 @@ func TestTradeCompletionUnregistersUniqueID(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		refuse bool
-	}{{"sucesso", false}, {"capacidade", true}} {
+	}{{"success", false}, {"insufficient capacity", true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newScenario(t, "")
 			s.store.add("Alice", s.record(1, position.New(105, 105, 7)))
@@ -1258,26 +1270,35 @@ func TestTradeWeightUsesShowCount(t *testing.T) {
 }
 
 func TestAutoDestinationSkipsTradeOffer(t *testing.T) {
-	for _, name := range []string{"slot-stack", "nested-stack", "slot-bag", "nested-bag"} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		nested   bool
+		offerBag bool
+	}{
+		{name: "slot-stack"},
+		{name: "nested-stack", nested: true},
+		{name: "slot-bag", offerBag: true},
+		{name: "nested-bag", nested: true, offerBag: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			s, _ := moveScenario(t)
 			s.must(func() {
 				g, alice, bob := s.g, s.pl("Alice"), s.pl("Bob")
 				bag := equip(t, g, alice, SLOT_BACKPACK, bagID, 1)
 				var offer, stack *Item
-				switch name {
-				case "slot-stack":
+				switch {
+				case !tc.nested && !tc.offerBag:
 					stack = equip(t, g, alice, SLOT_AMMO, arrowsID, 5)
 					offer = stack
-				case "nested-stack":
+				case !tc.offerBag:
 					stack = mustItem(t, g, arrowsID, 5)
 					bag.internalAddThing(stack)
 					offer = stack
-				case "slot-bag":
+				case !tc.nested:
 					offer = bag
 					stack = mustItem(t, g, arrowsID, 5)
 					bag.internalAddThing(stack)
-				case "nested-bag":
+				default:
 					offer = mustItem(t, g, bagID, 1)
 					bag.internalAddThing(offer)
 					stack = mustItem(t, g, arrowsID, 5)
@@ -1489,8 +1510,14 @@ func TestStoreFailureTradeRollback(t *testing.T) {
 
 func TestTradeCancellationConservesOffers(t *testing.T) {
 	const depth = 6
-	for _, reason := range []string{"distance", "relog"} {
-		t.Run(reason, func(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		moveAway bool
+	}{
+		{name: "distance", moveAway: true},
+		{name: "relog"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			s, clients := moveScenario(t)
 			aWant := map[uint16]uint32{bagID: depth, goldCoin: 29}
 			bWant := map[uint16]uint32{platinumCoin: 4}
@@ -1519,7 +1546,7 @@ func TestTradeCancellationConservesOffers(t *testing.T) {
 				}
 				check("one confirmation", a, b)
 
-				if reason == "distance" {
+				if tc.moveAway {
 					if ret := g.internalTeleport(&a.Creature, nil, pos(110, 104, 7), true, 0, false); ret != enums.RET_NOERROR || b.trade.phase != tradeAccept {
 						t.Errorf("within two squares: trade should remain pending, got %v", ret)
 					}
@@ -1537,11 +1564,11 @@ func TestTradeCancellationConservesOffers(t *testing.T) {
 					t.Error("cancellation must clear both offers and close the other player's trade exactly once")
 				}
 				g.PlayerAcceptTrade(b.id)
-				if reason == "distance" {
+				if tc.moveAway {
 					check("out of range", a, b)
 				}
 			})
-			if reason != "relog" || t.Failed() {
+			if tc.moveAway || t.Failed() {
 				return
 			}
 			if c := s.login("Alice", 10); c.accepted == 0 {

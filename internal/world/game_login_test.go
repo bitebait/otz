@@ -138,8 +138,14 @@ func TestRejectLoginRollbackKeepsOrphanLinks(t *testing.T) {
 }
 
 func TestLoginKickDuringAppearance(t *testing.T) {
-	for _, event := range []string{"equip", "record"} {
-		t.Run(event, func(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		kickOnEquip bool
+	}{
+		{name: "equip", kickOnEquip: true},
+		{name: "record"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			s := newScenario(t, "")
 			rec := s.record(1, pos(110, 105, 7))
 			rec.Inventory = []persist.ItemRecord{
@@ -157,13 +163,13 @@ func TestLoginKickDuringAppearance(t *testing.T) {
 			s.scripts.onEquip = func(p *Player, _ *Item, _ Slot, check bool) bool {
 				if !check {
 					equips++
-					if event == "equip" && equips == 1 {
+					if tc.kickOnEquip && equips == 1 {
 						kick(p)
 					}
 				}
 				return true
 			}
-			if event == "record" {
+			if !tc.kickOnEquip {
 				s.do(func() { s.g.Scripts = loginRecordScripts{s.scripts, kick} })
 			}
 
@@ -182,7 +188,7 @@ func TestLoginKickDuringAppearance(t *testing.T) {
 			mustEq(t, "logout callbacks", s.scripts.logouts, []string{"Alice:true"})
 			mustEq(t, "player saves", s.store.saves, 1)
 			mustEq(t, "login callbacks", len(s.scripts.logins), 0)
-			if event == "equip" {
+			if tc.kickOnEquip {
 				mustEq(t, "equip callbacks", equips, 1)
 				mustEq(t, "record callbacks", len(s.scripts.records), 0)
 			}
@@ -320,17 +326,17 @@ func TestLogoutBattleManual(t *testing.T) {
 		wantHook   string
 		wantLogout bool
 	}{
-		{name: "conta comum em batalha", account: 10, character: 1, battle: true, wantCancel: fightCancel},
+		{name: "regular account in battle", account: 10, character: 1, battle: true, wantCancel: fightCancel},
 		{name: "privileged account without the character flag remains in fight", account: 20, character: 1, battle: true, wantCancel: fightCancel},
-		{name: "flag no personagem libera batalha", account: 10, character: 6, battle: true, wantHook: "Alice:true", wantLogout: true},
+		{name: "character flag allows logout during combat", account: 10, character: 6, battle: true, wantHook: "Alice:true", wantLogout: true},
 		{name: "in-fight condition with sub-ID blocks manual logout", account: 10, character: 1, battle: true, subID: 7, wantCancel: fightCancel},
 		{name: "in-fight condition with sub-ID blocks timeout logout", account: 10, character: 1, battle: true, subID: 7, timeout: true},
 		{name: "protection zone with in-fight condition and PZ lock", account: 10, character: 1, tile: TILESTATE_PROTECTIONZONE, battle: true, pzLocked: true, wantHook: "Alice:false", wantLogout: true},
 		{name: "no-logout tile without in-fight condition", account: 10, character: 1, tile: TILESTATE_NOLOGOUT, wantCancel: tileCancel},
-		{name: "NOLOGOUT precede batalha", account: 10, character: 1, tile: TILESTATE_NOLOGOUT, battle: true, wantCancel: tileCancel},
-		{name: "NOLOGOUT prevalece em PZ", account: 10, character: 1, tile: TILESTATE_NOLOGOUT | TILESTATE_PROTECTIONZONE, battle: true, wantCancel: tileCancel},
+		{name: "NOLOGOUT takes precedence over combat", account: 10, character: 1, tile: TILESTATE_NOLOGOUT, battle: true, wantCancel: tileCancel},
+		{name: "NOLOGOUT applies in a protection zone", account: 10, character: 1, tile: TILESTATE_NOLOGOUT | TILESTATE_PROTECTIONZONE, battle: true, wantCancel: tileCancel},
 		{name: "character flag bypasses no-logout tiles, combat, and veto", account: 10, character: 6, tile: TILESTATE_NOLOGOUT, battle: true, pzLocked: true, veto: true, wantHook: "Alice:true", wantLogout: true},
-		{name: "OnLogout veta em PZ", account: 10, character: 1, tile: TILESTATE_PROTECTIONZONE, battle: true, veto: true, wantHook: "Alice:false"},
+		{name: "OnLogout vetoes logout in a protection zone", account: 10, character: 1, tile: TILESTATE_PROTECTIONZONE, battle: true, veto: true, wantHook: "Alice:false"},
 		{name: "OnLogout vetoes timeout despite the character flag", account: 10, character: 6, veto: true, timeout: true, wantHook: "Alice:true"},
 		{name: "PZ lock without in-fight condition", account: 10, character: 1, pzLocked: true, wantHook: "Alice:false", wantLogout: true},
 	} {
@@ -530,15 +536,26 @@ func (s logoutCaptureStore) SavePlayer(rec *persist.PlayerRecord, preSave, shall
 }
 
 func TestLogoutOrder(t *testing.T) {
-	for _, mode := range []string{"logout", "logout-save", "tentativas", "morte", "morte-sem-save"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		death          bool
+		moveInCallback bool
+		saveInCallback bool
+		failSaves      int
+	}{
+		{name: "logout", moveInCallback: true},
+		{name: "logout with callback save", moveInCallback: true, saveInCallback: true},
+		{name: "logout retries after save failures", failSaves: 3},
+		{name: "death", death: true},
+		{name: "death with save failures", death: true, failSaves: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			start, moved := pos(110, 105, 7), pos(109, 105, 7)
 			s, clients := combatScenario(t, "", cfx{"Alice", start, 1}, cfx{"Bob", pos(111, 105, 7), 1})
 			s.must(func() {
 				g, alice, bob := s.g, s.pl("Alice"), s.pl("Bob")
 				guid := alice.GUID()
-				movesInCallback := mode == "logout" || mode == "logout-save"
-				if movesInCallback {
+				if tc.moveInCallback {
 					alice.loginPos = moved // Explicit save can restore the previous login position.
 				}
 				g.PlayerInviteToParty(alice.id, bob.id)
@@ -557,12 +574,12 @@ func TestLogoutOrder(t *testing.T) {
 						t.Error("store callback should see shop closed, exchange and party still active")
 					}
 					p.SetStorage(1201, "salvo pelo callback")
-					if movesInCallback {
+					if tc.moveInCallback {
 						if ret := g.MoveCreature(&p.Creature, position.WEST, 0); ret != enums.RET_NOERROR {
 							t.Errorf("callback movement: %v", ret)
 						}
 					}
-					if mode == "logout-save" {
+					if tc.saveInCallback {
 						if !p.Save(false) {
 							t.Error("doPlayerSave failed in the callback")
 						}
@@ -572,12 +589,11 @@ func TestLogoutOrder(t *testing.T) {
 					}
 				}}
 				mark := len(clients["Alice"].events())
-				death := mode == "morte" || mode == "morte-sem-save"
-				if death {
+				if tc.death {
 					alice.loginPos, alice.lastLogout = pos(105, 105, 7), 12
 				}
 				wantLogin := start
-				if mode == "logout-save" {
+				if tc.saveInCallback {
 					wantLogin = moved
 				}
 				tradeAndPartyOpen := func() bool {
@@ -589,22 +605,22 @@ func TestLogoutOrder(t *testing.T) {
 					}
 					if !preSave {
 						order = append(order, "save-lua")
-						if mode != "logout-save" || rec.LoginPos != moved || alice.trade.partner != bob || alice.party == nil {
-							t.Errorf("callback save: mode=%s position=%v exchange=%v party=%v", mode, rec.LoginPos, alice.trade.partner == bob, alice.party != nil)
+						if !tc.saveInCallback || rec.LoginPos != moved || alice.trade.partner != bob || alice.party == nil {
+							t.Errorf("callback save: case=%s position=%v exchange=%v party=%v", tc.name, rec.LoginPos, alice.trade.partner == bob, alice.party != nil)
 						}
 						return
 					}
 					order = append(order, "save")
-					if death && (rec.LoginPos != pos(105, 105, 7) || rec.LastLogout != 12) {
+					if tc.death && (rec.LoginPos != pos(105, 105, 7) || rec.LastLogout != 12) {
 						t.Errorf("death record = %v/%d", rec.LoginPos, rec.LastLogout)
 					}
-					if movesInCallback && (rec.LoginPos != wantLogin || alice.Position() != moved) {
+					if tc.moveInCallback && (rec.LoginPos != wantLogin || alice.Position() != moved) {
 						t.Errorf("logout record = %v, expected %v; post callback position = %v", rec.LoginPos, wantLogin, alice.Position())
 					}
 					if alice.shop != nil {
 						t.Error("save before closing shop")
 					}
-					if death {
+					if tc.death {
 						if alice.party != nil || bob.party != nil || alice.trade.partner != nil || bob.trade.partner != nil {
 							t.Error("save from death before closing exchange and party")
 						}
@@ -616,18 +632,18 @@ func TestLogoutOrder(t *testing.T) {
 					}
 				}})
 				want := []string{"loja", "save"}
-				switch mode {
-				case "morte", "morte-sem-save":
-					if mode == "morte-sem-save" {
-						s.store.failSaves = 3
+				switch {
+				case tc.death:
+					if tc.failSaves > 0 {
+						s.store.failSaves = tc.failSaves
 						want = []string{"loja", "save", "save", "save"}
 					}
 					g.removeCreatureDeath(alice)
 					if alice.client == nil {
 						t.Error("death removal ended session before 0x28")
 					}
-				case "tentativas":
-					s.store.failSaves = 3
+				case tc.failSaves > 0:
+					s.store.failSaves = tc.failSaves
 					g.PlayerLogout(alice.id)
 					if alice.IsRemoved() || alice.client == nil {
 						t.Error("save failure discarded player or session")
@@ -640,7 +656,7 @@ func TestLogoutOrder(t *testing.T) {
 					}
 					g.PlayerLogout(alice.id)
 					want = []string{"loja", "save", "save", "save", "save"}
-				case "logout-save":
+				case tc.saveInCallback:
 					g.PlayerLogout(alice.id)
 					want = []string{"loja", "save-lua", "save"}
 				default:
@@ -653,7 +669,7 @@ func TestLogoutOrder(t *testing.T) {
 					t.Error("exit did not close exchange and party")
 				}
 				wantPackets := []string{"SendCloseShop"}
-				if !death {
+				if !tc.death {
 					wantPackets = append(wantPackets, recordedMagicEffect(enums.MAGIC_EFFECT_POFF, start))
 					if saved := s.store.get(guid).LoginPos; saved != wantLogin {
 						t.Errorf("last save position = %v, expected %v", saved, wantLogin)

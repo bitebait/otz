@@ -215,14 +215,14 @@ func TestInstantSpellExhaustion(t *testing.T) {
 			if healed {
 				g.PostSpell(alice.id, heal)
 			}
-			label := fmt.Sprintf("em %d ms", elapsed)
+			label := fmt.Sprintf("at %d ms", elapsed)
 			// The r3777 condition remains active at its recorded end time.
 			wantCast := elapsed == 0 || elapsed > exhaustion
-			mustEq(t, "ataque "+label, attacked, wantCast)
-			mustEq(t, "cura "+label, healed, wantCast)
+			mustEq(t, "attack "+label, attacked, wantCast)
+			mustEq(t, "healing "+label, healed, wantCast)
 			casts := int32(1 + elapsed/(exhaustion+1))
-			mustEq(t, "vida do alvo "+label, bob.health, 300-20*casts)
-			mustEq(t, "vida do conjurador "+label, alice.health, 300+20*casts)
+			mustEq(t, "target health "+label, bob.health, 300-20*casts)
+			mustEq(t, "caster health "+label, alice.health, 300+20*casts)
 			mustEq(t, "mana "+label, alice.mana, 100-20*casts)
 			var wantCancels []string
 			if !wantCast {
@@ -267,7 +267,7 @@ func TestRuneExhaustion(t *testing.T) {
 				}
 				mustEq(t, "health after the second attempt", bob.health, wantHealth)
 				mustEq(t, "charges after the second attempt", rune.ItemCount(), wantCharges)
-				wantEvents(t, "segunda tentativa", only(since(client, mark), "cancel:"), wantCancels)
+				wantEvents(t, "second attempt", only(since(client, mark), "cancel:"), wantCancels)
 			})
 		})
 	}
@@ -299,9 +299,9 @@ func TestSpellManaCost(t *testing.T) {
 		want    int32
 	}{
 		{"negative fractional percent", -1, 0},
-		{"percentual negativo exato", -100, 0},
+		{"exact negative percentage", -100, 0},
 		{"positive fractional percent", 3, 1},
-		{"mana fixa", 0, 17},
+		{"fixed mana cost", 0, 17},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rules := SpellRules{Mana: 17, ManaPercent: tc.percent}
@@ -359,7 +359,7 @@ func TestSpellConditionsAndPersistenceBlob(t *testing.T) {
 		}
 		faster := p.StepSpeed()
 		p.addCondition(haste)
-		mustEq(t, "merge velocidade", p.StepSpeed(), faster)
+		mustEq(t, "speed after merge", p.StepSpeed(), faster)
 		haste.SubID = 9
 		p.addCondition(haste)
 		p.conditionSuppressions = conditionHaste
@@ -428,7 +428,7 @@ func TestSpellConditionsAndPersistenceBlob(t *testing.T) {
 		out := p.toRecord()
 		want := []byte{1, 0, 16, 0, 0, 2, 255, 255, 255, 255, 3, 244, 1, 0, 0, 26, 0, 0, 0, 0, 27, 2, 0, 0, 0, 254}
 		if !bytes.Equal(out.Conditions, append(append([]byte(nil), opaque...), want...)) {
-			t.Fatalf("blob salvo %x", out.Conditions)
+			t.Fatalf("saved blob %x", out.Conditions)
 		}
 		q := g.newPlayer("Alice", nil)
 		q.rec = &out
@@ -440,7 +440,13 @@ func TestSpellConditionsAndPersistenceBlob(t *testing.T) {
 }
 
 func TestRuneSuddenDeath(t *testing.T) {
-	for _, mode := range []string{"battle", "aim"} {
+	for _, tc := range []struct {
+		name         string
+		battleWindow bool
+	}{
+		{name: "battle", battleWindow: true},
+		{name: "aim"},
+	} {
 		s, cl := runeFixture(t, "", cfx{"Alice", pos(110, 105, 7), 1}, cfx{"Bob", pos(114, 105, 7), 4})
 		wireRunes(s, map[uint16]*runeDef{2268: suddenDeath()})
 		s.do(func() {
@@ -453,33 +459,33 @@ func TestRuneSuddenDeath(t *testing.T) {
 			markA, markB := len(cl["Alice"].events()), len(cl["Bob"].events())
 			check := expectRolls(t, g, rs(-129, -174, tools.DistroNormal, -150), rsAny(0, 100, tools.DistroUniform))
 			from := position.Position{X: 0xFFFF, Y: 6, Z: 0}
-			if mode == "battle" {
+			if tc.battleWindow {
 				g.PlayerUseBattleWindow(alice.id, from, 0, bob.id, sprite, false)
 			} else {
 				g.PlayerUseItemEx(alice.id, from, 0, sprite, bob.Position(), 0, 0, false)
 			}
 			check()
 			if bob.health != 225 {
-				t.Errorf("%s: life of T %d, expected 225 (−150 / 2=75)", mode, bob.health)
+				t.Errorf("%s: life of T %d, expected 225 (−150 / 2=75)", tc.name, bob.health)
 			}
 			if alice.nextAction != now+950 {
-				t.Errorf("%s: nextAction %d, expected %d (0x84 / 0x83 record + 950)", mode, alice.nextAction, now+950)
+				t.Errorf("%s: nextAction %d, expected %d (0x84 / 0x83 record + 950)", tc.name, alice.nextAction, now+950)
 			}
 			evB := since(cl["Bob"], markB)
-			wantEvents(t, mode+": T", only(evB, "square:", "text:", "animated:", "effect:", "shoot:"),
+			wantEvents(t, tc.name+": target", only(evB, "square:", "text:", "animated:", "effect:", "shoot:"),
 				[]string{"square:Alice:0", "text:0x17:You lose 75 hitpoints due to an attack by Alice.", "effect:38@114,105,7", "animated:108:75",
 					"effect:17@114,105,7", "shoot:31@110,105,7>114,105,7"})
-			wantEvents(t, mode+": ganchos de T", only(evB, "icons:", "skull:"), []string{"skull:Alice:3", "icons:128"})
+			wantEvents(t, tc.name+": target combat effects", only(evB, "icons:", "skull:"), []string{"skull:Alice:3", "icons:128"})
 			evA := since(cl["Alice"], markA)
-			wantEvents(t, mode+": C", only(evA, "icons:", "skull:", "text:", "updinv:", "reminv:"),
+			wantEvents(t, tc.name+": caster", only(evA, "icons:", "skull:", "text:", "updinv:", "reminv:"),
 				[]string{"icons:128", "icons:8320", "skull:Alice:3", "text:0x18:You deal 75 damage to Bob.", "icons:8320", "updinv:6:2268:2"})
 			if rune.ItemCount() != 2 {
-				t.Errorf("%s: %d charge, expected 2", mode, rune.ItemCount())
+				t.Errorf("%s: %d charge, expected 2", tc.name, rune.ItemCount())
 			}
 			if !alice.HasCondition(conditionExhaust, exhaustCombat) || alice.mana != 100 {
-				t.Errorf("%s: exhaustion or mana: %v %d", mode, alice.HasCondition(conditionExhaust, exhaustCombat), alice.mana)
+				t.Errorf("%s: exhaustion or mana: %v %d", tc.name, alice.HasCondition(conditionExhaust, exhaustCombat), alice.mana)
 			}
-			wantEvents(t, mode+": carga", only(evA[len(evA)-3:], "stats", "updinv:"), []string{"stats", "updinv:6:2268:2", "stats"})
+			wantEvents(t, tc.name+": rune charge", only(evA[len(evA)-3:], "stats", "updinv:"), []string{"stats", "updinv:6:2268:2", "stats"})
 		})
 	}
 }
@@ -558,7 +564,7 @@ func TestRuneGreatFireball(t *testing.T) {
 			t.Errorf("HITBY_FIRE %d effects, expected Tile 37 + Damage 1 effects", len(fires))
 		}
 		wantFirst := []string{"effect:15@113,102,7", "effect:15@114,102,7", "effect:15@115,102,7"}
-		wantEvents(t, "primeira linha", fires[:3], wantFirst)
+		wantEvents(t, "first row", fires[:3], wantFirst)
 		wantEvents(t, "hooks and T exits", only(evB, "square:", "text:", "animated:"),
 			[]string{"square:Alice:0", "text:0x17:You lose 27 hitpoints due to an attack by Alice.", "animated:192:27"})
 		if last := lastOf(only(since(cl["Alice"], mark), "shoot:")); last != "shoot:3@110,105,7>114,105,7" {
@@ -640,7 +646,7 @@ func TestRuneRefusals(t *testing.T) {
 		check = noRolls()
 		got = step(func() { g.PlayerUseBattleWindow(alice.id, from, 0, bob.id, sprite, false) })
 		check()
-		wantEvents(t, "exausto", got, []string{text(enums.RET_YOUAREEXHAUSTED)})
+		wantEvents(t, "exhausted", got, []string{text(enums.RET_YOUAREEXHAUSTED)})
 		if rune.ItemCount() != 2 {
 			t.Errorf("charges %d, expected 2", rune.ItemCount())
 		}
@@ -689,7 +695,7 @@ func TestRuneRefusals(t *testing.T) {
 		alice.nextAction = 0
 		rune2 := mustItem(t, g, 2268, 1)
 		if rv, _ := g.AddPlayerItem(alice, rune2, true, SLOT_WHEREEVER); rv != enums.RET_NOERROR {
-			t.Fatalf("segunda pilha: %d", rv)
+			t.Fatalf("second stack: %d", rv)
 		}
 		g.Config, _ = g.Config.WithBool(config.AimbotHotkeyEnabled, true)
 		got = step(func() {
@@ -719,7 +725,7 @@ func TestConjureRuneConsumesSingleReagentAndResources(t *testing.T) {
 		wantEvents(t, "conjure", only(since(cl["Alice"], mark), "stats", "updinv:", "icons:", "effect:", "say:"),
 			[]string{"stats", "updinv:6:2287:10", "stats", "stats", "stats", "stats", "icons:0", "effect:13@110,105,7", "say:Alice:1:adori min vis@110,105,7"})
 		if reagent.ID != 2287 || reagent.ItemCount() != 10 || alice.mana != 80 || alice.soul != 49 || alice.manaSpent != 360 || alice.magLevelPct != 5 {
-			t.Errorf("item %d×%d, mana %d, alma %d, manaSpent %d (%d%%)", reagent.ID, reagent.ItemCount(), alice.mana, alice.soul, alice.manaSpent, alice.magLevelPct)
+			t.Errorf("item %d×%d, mana %d, soul %d, manaSpent %d (%d%%)", reagent.ID, reagent.ItemCount(), alice.mana, alice.soul, alice.manaSpent, alice.magLevelPct)
 		}
 		if !alice.HasCondition(conditionExhaust, exhaustHealing) {
 			t.Error("HEALING exhaustion (conjure is not aggressive)")
@@ -740,7 +746,7 @@ func TestConjureRuneConsumesSingleReagentAndResources(t *testing.T) {
 			t.Error("a stack of 2 should refuse")
 		}
 		cancel, _ = CancelMessage(enums.RET_YOUNEEDTOSPLITYOURSPEARS)
-		wantEvents(t, "pilha", only(since(cl["Alice"], mark), "cancel:", "effect:"), []string{"cancel:" + cancel, "effect:2@110,105,7"})
+		wantEvents(t, "stack", only(since(cl["Alice"], mark), "cancel:", "effect:"), []string{"cancel:" + cancel, "effect:2@110,105,7"})
 		alice.tile.SetFlag(TILESTATE_HARDCOREZONE)
 		mark = len(cl["Alice"].events())
 		g.ConjureItem(alice.id, conjureRules, conjureSpec)
@@ -756,8 +762,8 @@ func TestConjureWideReagent(t *testing.T) {
 		name      string
 		reagentID uint32
 	}{
-		{"mesmos_bits_do_reagente", (1 << 16) + 2260},
-		{"mesmos_bits_de_zero", 1 << 16},
+		{"same low bits as the reagent", (1 << 16) + 2260},
+		{"same low bits as zero", 1 << 16},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, clients := runeFixture(t, "", cfx{"Alice", pos(110, 105, 7), 1})

@@ -23,10 +23,10 @@ func TestMonsterFollowPostsRecalcBeforeInvalidating(t *testing.T) {
 		move    func(g *Game, m *monster, bob *Player) enums.ReturnValue
 		tasks   int
 	}{
-		{"o seguido muda de andar", true, func(g *Game, _ *monster, bob *Player) enums.ReturnValue {
+		{"followed target changes floors", true, func(g *Game, _ *monster, bob *Player) enums.ReturnValue {
 			return g.internalTeleport(&bob.Creature, nil, pos(112, 105, 6), true, FLAG_NOLIMIT, false)
 		}, 1},
-		{"o seguido sai da janela", true, func(g *Game, _ *monster, bob *Player) enums.ReturnValue {
+		{"followed target leaves the viewport", true, func(g *Game, _ *monster, bob *Player) enums.ReturnValue {
 			return g.internalTeleport(&bob.Creature, nil, pos(135, 125, 7), true, FLAG_NOLIMIT, false)
 		}, 1},
 		{"the monster itself changes floor", true, func(g *Game, m *monster, _ *Player) enums.ReturnValue {
@@ -81,7 +81,7 @@ func TestMonsterKeepsPathStateWhenFollowIsDropped(t *testing.T) {
 		m.forceFollowUpdate = true
 		return g, m, target
 	}
-	t.Run("seguido nulo", func(t *testing.T) {
+	t.Run("nil follow target", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
 		e.s.must(func() {
 			_, m, _ := setup(t, e)
@@ -106,7 +106,7 @@ func TestMonsterKeepsPathStateWhenFollowIsDropped(t *testing.T) {
 				t.Error("Target outside canSee returns false")
 			}
 			if m.followed != nil {
-				t.Error("invalid target clears the followed creature (creature.cpp:1078)")
+				t.Error("invalid target clears the followed creature")
 			}
 			if !m.hasFollowPath || !m.forceFollowUpdate || len(m.c.walkDirs) != 3 {
 				t.Errorf("invalid target does not move the route: hasFollowPath=%v forceFollowUpdate=%v steps=%d (expected true, true, 3)",
@@ -123,7 +123,7 @@ func TestMonsterKeepsPathStateWhenFollowIsDropped(t *testing.T) {
 				t.Fatal("the new target is followed")
 			}
 			if m.forceFollowUpdate || !m.updatingFollowPath || !m.hasFollowPath || len(m.c.walkDirs) != 3 {
-				t.Errorf("Follow a new target zera forceFollowUpdate, connect isUpdatingPath and redo the route: force=%v mark=%v route=%v steps=%d",
+				t.Errorf("following a new target should clear the forced update, mark the path for updating, and recalculate the route: force=%v mark=%v route=%v steps=%d",
 					m.forceFollowUpdate, m.updatingFollowPath, m.hasFollowPath, len(m.c.walkDirs))
 			}
 		})
@@ -281,8 +281,8 @@ func TestMasterTileAndShuffledNeighbors(t *testing.T) {
 		reverse  bool
 		want     position.Position
 	}{
-		{"tile do mestre primeiro", true, true, pos(126, 105, 7)},
-		{"primeiro vizinho", false, false, pos(125, 104, 7)},
+		{"master's tile first", true, true, pos(126, 105, 7)},
+		{"first neighboring tile", false, false, pos(125, 104, 7)},
 		{"the last neighbor becomes the first", false, true, pos(128, 105, 7)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -310,7 +310,7 @@ func TestMasterTileAndShuffledNeighbors(t *testing.T) {
 					return order
 				}
 				if ret := g.TeleportThing(owner, nil, pos(126, 105, 7), false, false); ret != enums.RET_NOERROR {
-					t.Fatalf("mover mestre: %v", ret)
+					t.Fatalf("move master: %v", ret)
 				}
 				if pet.Position() != tc.want || pet.monster.teleportToMaster || shuffles != 1 {
 					t.Errorf("summon in %v, pending=%t, shuffles=%d; expected %v, false, 1",
@@ -356,7 +356,7 @@ func TestPendingMasterTeleportKeepsThinking(t *testing.T) {
 		bob, cara := clients["Bob"], clients["Cara"]
 		bobMark, caraMark := len(bob.events()), len(cara.events())
 		if ret := g.TeleportThing(owner, nil, far, false, false); ret != enums.RET_NOERROR {
-			t.Fatalf("mover mestre: %v", ret)
+			t.Fatalf("move master: %v", ret)
 		}
 		if pet.Position() != origin || !pet.monster.teleportToMaster {
 			t.Errorf("initial attempt: summon in %v, pending=%t", pet.Position(), pet.monster.teleportToMaster)
@@ -382,7 +382,7 @@ func TestPendingMasterTeleportKeepsThinking(t *testing.T) {
 		}
 		g.monsterThink(pet.monster, 500)
 		wantEvents(t, "effect at the origin once", only(since(cara, caraMark), "effect:"), []string{"effect:2@110,105,7"})
-		wantEvents(t, "efeito no destino uma vez", only(since(bob, bobMark), "effect:"), []string{"effect:10@128,105,7"})
+		wantEvents(t, "one effect at the destination", only(since(bob, bobMark), "effect:"), []string{"effect:10@128,105,7"})
 	})
 }
 
@@ -502,13 +502,13 @@ func TestMonsterDespawnRadius(t *testing.T) {
 		target  position.Position
 		removed bool
 	}{
-		{name: "XY ilimitado no mesmo andar", radius: -1, floors: 1, target: pos(125, 120, 7)},
-		{name: "andar no limite", radius: -1, floors: 1, target: pos(125, 120, 8)},
+		{name: "unlimited XY range on the same floor", radius: -1, floors: 1, target: pos(125, 120, 7)},
+		{name: "floor at the limit", radius: -1, floors: 1, target: pos(125, 120, 8)},
 		{name: "floor outside the limit", radius: -1, floors: 1, target: pos(109, 106, 9), removed: true},
-		{name: "andares ilimitados", radius: -1, target: pos(125, 120, 9)},
-		{name: "raio positivo na borda", radius: 2, floors: 1, target: pos(111, 108, 7)},
+		{name: "unlimited floors", radius: -1, target: pos(125, 120, 9)},
+		{name: "at the edge of a positive radius", radius: 2, floors: 1, target: pos(111, 108, 7)},
 		{name: "positive radius outside", radius: 2, floors: 1, target: pos(111, 109, 7), removed: true},
-		{name: "raio zero desativa despawn", floors: 1, target: pos(125, 120, 9)},
+		{name: "zero radius disables despawn", floors: 1, target: pos(125, 120, 9)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newScenario(t, fmt.Sprintf("deSpawnRadius = %d\ndeSpawnRange = %d\n", tt.radius, tt.floors))
@@ -611,7 +611,7 @@ func TestMonsterPathRange(t *testing.T) {
 		}
 		// A tile adjacent to x=114 lies beyond the 12-tile search radius.
 		if dirs, ok := g.getPathToEx(rat, pos(114, 105, 7), rat.monster.followPathParams(&alice.Creature)); ok {
-			t.Errorf("busca excedeu 12 casas: %v", dirs)
+			t.Errorf("search exceeded 12 tiles: %v", dirs)
 		}
 	})
 }
@@ -619,7 +619,7 @@ func TestMonsterPathRange(t *testing.T) {
 func TestMonsterRepaths(t *testing.T) {
 	e := stateScenario(t, "", time.Unix(10, 0))
 	g := e.s.g
-	blockerID := find(t, g, "parede", func(it *items.ItemType) bool { return !it.IsGroundTile() && it.BlockSolid && !it.Moveable })
+	blockerID := find(t, g, "wall", func(it *items.ItemType) bool { return !it.IsGroundTile() && it.BlockSolid && !it.Moveable })
 	var rat *Creature
 	var checkPath func(*Creature)
 	e.s.must(func() {
@@ -710,17 +710,17 @@ func TestMonsterReprioritizesFailedRoute(t *testing.T) {
 		speed    int32
 		noMove   bool
 	}{
-		{name: "selvagem", speed: 200},
-		{name: "invocado", summoned: true, speed: 200},
+		{name: "wild", speed: 200},
+		{name: "summoned", summoned: true, speed: 200},
 		{name: "immobile wild creature"},
 		{name: "immobile summon", summoned: true},
-		{name: "selvagem noMove", speed: 200, noMove: true},
-		{name: "invocado noMove", summoned: true, speed: 200, noMove: true},
+		{name: "wild with movement disabled", speed: 200, noMove: true},
+		{name: "summoned with movement disabled", summoned: true, speed: 200, noMove: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			e := stateScenario(t, "", time.Unix(10, 0))
 			g := e.s.g
-			wallID := find(t, g, "parede", func(it *items.ItemType) bool {
+			wallID := find(t, g, "wall", func(it *items.ItemType) bool {
 				return !it.IsGroundTile() && it.BlockSolid && !it.Moveable
 			})
 			e.s.must(func() {
@@ -800,14 +800,14 @@ func TestMonsterWalkAfterFailedRoute(t *testing.T) {
 		haste  int32
 		summon bool
 	}{
-		{name: "selvagem", haste: 200},
+		{name: "wild", haste: 200},
 		{name: "no speed"},
-		{name: "invocado", haste: 200, summon: true},
+		{name: "summoned", haste: 200, summon: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			e := stateScenario(t, "", time.Unix(10, 0))
 			g := e.s.g
-			wall := find(t, g, "parede", func(it *items.ItemType) bool {
+			wall := find(t, g, "wall", func(it *items.ItemType) bool {
 				return !it.IsGroundTile() && it.BlockSolid && !it.Moveable
 			})
 			ground := find(t, g, "fast ground", func(it *items.ItemType) bool {
@@ -897,21 +897,26 @@ func TestMonsterWalkAfterFailedRoute(t *testing.T) {
 }
 
 func TestMonsterWalkWithExhaustedRoute(t *testing.T) {
-	for _, name := range []string{"adjacent", "dance", "idle"} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		origin, wantPosition position.Position
+		exhaustRoute, idle   bool
+		wantTimer            bool
+	}{
+		{name: "adjacent", origin: pos(109, 105, 7), wantPosition: pos(109, 105, 7)},
+		{name: "dance", origin: pos(108, 105, 7), wantPosition: pos(109, 104, 7), exhaustRoute: true, wantTimer: true},
+		{name: "idle", origin: pos(109, 105, 7), wantPosition: pos(109, 105, 7), idle: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			e := stateScenario(t, "", time.Unix(10, 0))
 			g := e.s.g
-			wall := find(t, g, "parede", func(it *items.ItemType) bool {
+			wall := find(t, g, "wall", func(it *items.ItemType) bool {
 				return !it.IsGroundTile() && it.BlockSolid && !it.Moveable
 			})
 			e.s.must(func() {
-				origin := pos(109, 105, 7)
-				if name == "dance" {
-					origin.X--
-				}
 				rat := g.newMonster(&datapack.MonsterType{Health: 20, HealthMax: 20, BaseSpeed: 200,
 					IsHostile: true, TargetDistance: 1, StaticAttackChance: 100})
-				if !g.placeNewMonster(rat, origin, false, false, false) {
+				if !g.placeNewMonster(rat, tc.origin, false, false, false) {
 					t.Error("placement from Rat failed")
 					return
 				}
@@ -924,7 +929,7 @@ func TestMonsterWalkWithExhaustedRoute(t *testing.T) {
 					t.Error("valid route should promote target and schedule a timer")
 					return
 				}
-				if name == "dance" {
+				if tc.exhaustRoute {
 					e.vs.advance(int64(rat.walkDelay()))
 					if rat.Position() != pos(109, 105, 7) || len(rat.walkDirs) != 0 || rat.eventWalk == 0 || len(e.vs.evs) != 1 {
 						t.Error("Previous step should exhaust the route and maintain timer")
@@ -935,10 +940,7 @@ func TestMonsterWalkWithExhaustedRoute(t *testing.T) {
 				} else if len(rat.walkDirs) != 0 {
 					t.Error("adjacent target shall produce valid route without directions")
 				}
-				want := rat.Position()
-				if name == "dance" {
-					want = pos(109, 104, 7)
-				} else if name == "idle" {
+				if tc.idle {
 					m.typ().StaticAttackChance = 0
 					m.setIdle(true)
 					if rat.eventWalk == 0 || len(e.vs.evs) != 1 {
@@ -946,8 +948,8 @@ func TestMonsterWalkWithExhaustedRoute(t *testing.T) {
 					}
 				}
 				e.vs.advance(int64(rat.walkDelay()))
-				if rat.Position() != want || (rat.eventWalk != 0) != (name == "dance") {
-					t.Errorf("deadline: position=%v, expected %v, timer=%d", rat.Position(), want, rat.eventWalk)
+				if rat.Position() != tc.wantPosition || (rat.eventWalk != 0) != tc.wantTimer {
+					t.Errorf("deadline: position=%v, expected %v, timer=%d", rat.Position(), tc.wantPosition, rat.eventWalk)
 				}
 			})
 		})
@@ -961,7 +963,13 @@ func TestMonsterStepAtSpawnBoundary(t *testing.T) {
 	if !ok {
 		t.Fatalf("Rat load: %v", warnings)
 	}
-	for _, walk := range []string{"random", "dance"} {
+	for _, walk := range []struct {
+		name  string
+		dance bool
+	}{
+		{name: "random"},
+		{name: "dance", dance: true},
+	} {
 		for _, tt := range []struct {
 			name       string
 			xmlRadius  int32
@@ -969,11 +977,11 @@ func TestMonsterStepAtSpawnBoundary(t *testing.T) {
 			noMove     bool
 			crosses    bool
 		}{
-			{name: "raio -1", xmlRadius: -1, wantRadius: ^uint32(0), crosses: true},
-			{name: "raio 7", xmlRadius: 7, wantRadius: 7},
+			{name: "radius -1", xmlRadius: -1, wantRadius: ^uint32(0), crosses: true},
+			{name: "radius 7", xmlRadius: 7, wantRadius: 7},
 			{name: "noMove", xmlRadius: -1, wantRadius: ^uint32(0), noMove: true},
 		} {
-			t.Run(walk+"/"+tt.name, func(t *testing.T) {
+			t.Run(walk.name+"/"+tt.name, func(t *testing.T) {
 				e := stateScenario(t, "deSpawnRadius = 1\n", time.Unix(10, 0))
 				g := e.s.g
 				doc, err := tools.ParseXML("spawn.xml", fmt.Appendf(nil,
@@ -983,9 +991,9 @@ func TestMonsterStepAtSpawnBoundary(t *testing.T) {
 				}
 				spawn, warnings := datapack.ParseSpawnNode(doc.Root, doc.Path)
 				if spawn == nil || spawn.Radius != tt.xmlRadius || len(warnings) != 0 {
-					t.Fatalf("carga do spawn: %+v, avisos=%v", spawn, warnings)
+					t.Fatalf("load spawn: %+v, warnings=%v", spawn, warnings)
 				}
-				wall := find(t, g, "parede", func(it *items.ItemType) bool {
+				wall := find(t, g, "wall", func(it *items.ItemType) bool {
 					return !it.IsGroundTile() && it.BlockSolid && !it.Moveable
 				})
 				e.s.must(func() {
@@ -1011,7 +1019,7 @@ func TestMonsterStepAtSpawnBoundary(t *testing.T) {
 					if tt.noMove {
 						rat.SetNoMove(true)
 					}
-					if walk == "dance" {
+					if walk.dance {
 						g.MonsterRandom = func(_, hi int32) int32 { return hi }
 						m := rat.monster
 						if !m.chooseTarget(&e.s.pl("Alice").Creature) || !m.hasFollowPath || len(rat.walkDirs) != 0 {
@@ -1162,7 +1170,7 @@ func TestPushObstaclesRemovesBlockedItemsAndKillsBlockedMonster(t *testing.T) {
 		typ := &datapack.MonsterType{Name: "Pusher", Health: 60, HealthMax: 60, CanPushItems: true, CanPushCreatures: true}
 		c := placeMonsterFromType(t, g, typ, pos(109, 105, 7))
 		blocked := placeMonsterFromType(t, g, &datapack.MonsterType{Name: "Rat", Health: 20, HealthMax: 20, BaseSpeed: 150, Pushable: true}, dest)
-		wall := find(t, g, "parede", func(it *items.ItemType) bool { return !it.IsGroundTile() && it.BlockSolid && !it.Moveable })
+		wall := find(t, g, "wall", func(it *items.ItemType) bool { return !it.IsGroundTile() && it.BlockSolid && !it.Moveable })
 		for d := position.NORTH; d <= position.NORTHEAST; d++ {
 			placeItem(t, g, nextPosition(d, dest), wall)
 		}
@@ -1175,7 +1183,7 @@ func TestPushObstaclesRemovesBlockedItemsAndKillsBlockedMonster(t *testing.T) {
 		if !item.IsRemoved() || blocked.health != 0 || blocked.lootDrop != lootDropNone || blocked.IsRemoved() {
 			t.Errorf("blocked: item removed=%t monster hp=%d loot=%v removed=%t", item.IsRemoved(), blocked.health, blocked.lootDrop, blocked.IsRemoved())
 		}
-		wantEvents(t, "efeitos do tile", only(since(clients["Alice"], mark), "effect:"),
+		wantEvents(t, "tile effects", only(since(clients["Alice"], mark), "effect:"),
 			[]string{"effect:2@110,105,7", "effect:3@110,105,7"})
 	})
 }
@@ -1475,7 +1483,7 @@ func TestMonsterSearchesWhenFollowHasNoPath(t *testing.T) {
 	})
 	t.Run("the list puts reachable creatures first", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
-		wall := find(t, e.s.g, "parede", func(it *items.ItemType) bool { return !it.IsGroundTile() && it.BlockSolid && !it.Moveable })
+		wall := find(t, e.s.g, "wall", func(it *items.ItemType) bool { return !it.IsGroundTile() && it.BlockSolid && !it.Moveable })
 		e.s.must(func() {
 			g, alice, bob := e.s.g, e.s.pl("Alice"), e.s.pl("Bob")
 			m := newMonster(e)
@@ -1553,7 +1561,7 @@ func TestMonsterKeepsInvalidTargetInList(t *testing.T) {
 			t.Errorf("the invisible target is on the list and the monster is not idle: list=%v idle=%v", mon.targets, mon.idle)
 		}
 		if !mon.extraMelee {
-			t.Error("Monster::onAttackedCreatureDisappear liga extraMeleeAttack")
+			t.Error("losing the target should let the monster retry its next melee swing")
 		}
 		bob.removeConditions(conditionInvisible)
 		g.monsterThink(mon, 500)

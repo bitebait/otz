@@ -318,7 +318,7 @@ func TestStateSetGameStateRulesAndInit(t *testing.T) {
 		g.setGameState(GAMESTATE_SHUTDOWN)
 		g.setGameState(GAMESTATE_NORMAL)
 		if g.GameState() != GAMESTATE_SHUTDOWN {
-			t.Errorf("SHUTDOWN foi desfeito: %d", g.GameState())
+			t.Errorf("SHUTDOWN was reversed: %d", g.GameState())
 		}
 	})
 }
@@ -466,7 +466,7 @@ func TestStateGlobalSaveSchedule(t *testing.T) {
 				t.Errorf("%s: %v flags, expected %v", where, g.globalSaveMsg, r.flags)
 			}
 			if got := only(since(e.cl["Alice"], mark), "text:0x15"); len(got) != r.warns {
-				t.Errorf("%s: avisos imediatos: %v", where, got)
+				t.Errorf("%s: immediate warnings: %v", where, got)
 			}
 			switch {
 			case r.warns > 0:
@@ -584,7 +584,7 @@ func TestStateGlobalSaveFlow(t *testing.T) {
 			t.Error("CLOSED kicks out those who don't have CanAlwaysLogin and NORMAL reopens")
 		}
 		if g.GameState() != GAMESTATE_NORMAL {
-			t.Errorf("estado final %d", g.GameState())
+			t.Errorf("final state %d", g.GameState())
 		}
 		if e.store.temporals != 1 || e.store.premium != 1 {
 			t.Errorf("clearTemporials=%d updatePremiumDays=%d", e.store.temporals, e.store.premium)
@@ -692,7 +692,7 @@ func TestStateReloadInfoTypes(t *testing.T) {
 		}
 		out := strings.Join(e.logs.lines()[before:], "\n")
 		if !strings.Contains(out, errP+"actions.") || !strings.Contains(out, errP+"mods.") {
-			t.Errorf("falhas: %q", out)
+			t.Errorf("failures: %q", out)
 		}
 		e.h.reloadOK = nil
 		pending := len(e.vs.evs)
@@ -834,15 +834,15 @@ func TestStateWorldUpTimeAndStatusTouch(t *testing.T) {
 		g := s.g
 		g.Status = NewStatusBoard()
 		if up := g.WorldUpTime(); up != 0 {
-			t.Errorf("a 1ª getWorldUpTime vale 0, deu %d", up)
+			t.Errorf("first getWorldUpTime call should return 0, got %d", up)
 		}
 		e.vs.now += 5999
 		if up := g.WorldUpTime(); up != 5 {
-			t.Errorf("5999 ms → 5, deu %d", up)
+			t.Errorf("5999 ms should return 5, got %d", up)
 		}
 		e.vs.now += 1
 		if up := g.WorldUpTime(); up != 6 {
-			t.Errorf("6 s → 6, deu %d", up)
+			t.Errorf("6 s should return 6, got %d", up)
 		}
 		g.Status.Touch(time.UnixMilli(e.vs.now + 1_000_000))
 		if up := g.WorldUpTime(); up != 6 {
@@ -1098,14 +1098,14 @@ func TestCancelMessageMatchesPlayerCpp(t *testing.T) {
 		values[m[1]] = v
 	}
 	if len(values) != 66 {
-		t.Fatalf("thing.h has %d values, expected 66", len(values))
+		t.Fatalf("reference return values: got %d, expected 66", len(values))
 	}
 
 	body := string(playerCpp)
 	i := regexp.MustCompile(`void Player::sendCancelMessage\(ReturnValue message\) const`).FindStringIndex(body)
 	j := regexp.MustCompile(`Item\* Player::getWriteItem`).FindStringIndex(body)
 	if i == nil || j == nil {
-		t.Fatal("I couldn't find Player:: sendCancelMessage")
+		t.Fatal("missing cancel-message implementation in the reference")
 	}
 	body = body[i[0]:j[0]]
 
@@ -1129,7 +1129,7 @@ func TestCancelMessageMatchesPlayerCpp(t *testing.T) {
 			}
 		case texts[name] != "":
 			if !ok || got != texts[name] {
-				t.Errorf("%s = %q, fonte %q", name, got, texts[name])
+				t.Errorf("%s = %q, reference %q", name, got, texts[name])
 			}
 		default:
 			if !ok || got != "Sorry, not possible." {
@@ -1156,7 +1156,7 @@ func TestStatusBoard(t *testing.T) {
 	start := time.Unix(1700000000, 5)
 	b := NewStatusBoard(start)
 	if b.State() != GAMESTATE_STARTUP {
-		t.Error("estado inicial")
+		t.Error("initial state")
 	}
 	if got, want := b.Start(), time.UnixMilli(1_700_000_000_000); !got.Equal(want) {
 		t.Errorf("start in milliseconds=%v, expected %v", got, want)
@@ -1184,7 +1184,7 @@ func TestStatusBoard(t *testing.T) {
 	}
 	wg.Wait()
 	if int(GAMESTATE_SHUTDOWN) != 7 || int(WORLDTYPE_HARDCORE) != 3 || int(WORLDTYPE_OPTIONAL) != 1 {
-		t.Error("valores de GameState_t/WorldType_t")
+		t.Error("GameState_t and WorldType_t values")
 	}
 }
 
@@ -1246,7 +1246,7 @@ func TestCheckCreaturesThinksEveryHalfSecond(t *testing.T) {
 		s.g.Start()
 	})
 	// The game clock is fake, while the queue and scheduler use real time.
-	s.waitFor("o primeiro think", 3*time.Second, func() bool {
+	s.waitFor("first think tick", 3*time.Second, func() bool {
 		s.scripts.mu.Lock()
 		defer s.scripts.mu.Unlock()
 		return s.scripts.thinks >= 1

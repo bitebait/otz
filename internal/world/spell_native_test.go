@@ -77,7 +77,7 @@ func TestSpellWhirlwindThrow(t *testing.T) {
 		}
 		check()
 		if fmt.Sprint(cb.args) != "[[35 10 14 1]]" {
-			t.Errorf("argumentos do callback: %v", cb.args)
+			t.Errorf("callback arguments: %v", cb.args)
 		}
 		if tg.health != 288 || k.mana != 60 || k.manaSpent != 120 || k.magLevelPct != 7 {
 			t.Errorf("T %d (expected 288), Mana %d, manaSpent %d, %d %%", tg.health, k.mana, k.manaSpent, k.magLevelPct)
@@ -106,7 +106,7 @@ func TestSpellWhirlwindThrow(t *testing.T) {
 		k.attacked = &tg.Creature
 		tg.tile.removeCreature(&tg.Creature)
 		g.Map.TileAt(pos(116, 105, 7)).addCreature(&tg.Creature)
-		wantEvents(t, "a 6 casas", run(), []string{cancelOf(enums.RET_CREATUREISNOTREACHABLE), "effect:2@110,105,7"})
+		wantEvents(t, "6 tiles away", run(), []string{cancelOf(enums.RET_CREATUREISNOTREACHABLE), "effect:2@110,105,7"})
 	})
 }
 
@@ -136,7 +136,7 @@ func TestSpellEtherealSpear(t *testing.T) {
 		}
 		check()
 		if fmt.Sprint(cb.args) != "[[30 10 25 1]]" {
-			t.Errorf("argumentos do callback: %v", cb.args)
+			t.Errorf("callback arguments: %v", cb.args)
 		}
 		if tg.health != 285 || pl.mana != 75 || pl.manaSpent != 75 || pl.magLevelPct != 4 {
 			t.Errorf("T %d (expected 285), Mana %d, manaSpent %d, %d %%", tg.health, pl.mana, pl.manaSpent, pl.magLevelPct)

@@ -105,10 +105,10 @@ func TestMapSinkValidatesDiscardedItemTree(t *testing.T) {
 		t.Error("valid tree refused")
 	}
 	if scripts.uniqueAdds != 0 {
-		t.Errorf("o item a descartar publicou %d UID(s)", scripts.uniqueAdds)
+		t.Errorf("the item queued for discard registered %d UID(s)", scripts.uniqueAdds)
 	}
 	if err := sink.Tile(pos(110, 105, 7), 0, false, 0, []otbm.ItemData{data}); err != nil || scripts.uniqueAdds != 1 {
-		t.Errorf("carga normal: err=%v, %d UID(s)", err, scripts.uniqueAdds)
+		t.Errorf("normal load: err=%v, %d UID(s)", err, scripts.uniqueAdds)
 	}
 }
 
@@ -120,8 +120,8 @@ func TestLoadMapOTBMHouseTileIDs(t *testing.T) {
 		node    byte
 		houseID uint32
 	}{
-		{"comum", otbm.NodeTile, 0},
-		{"casa zero", otbm.NodeHouseTile, 0},
+		{"regular tile", otbm.NodeTile, 0},
+		{"house ID zero", otbm.NodeHouseTile, 0},
 		{"house at maximum uint32", otbm.NodeHouseTile, 0xffffffff},
 	}
 

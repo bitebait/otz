@@ -82,9 +82,9 @@ func TestCombatDamageTypesSelectImpactAndTextColor(t *testing.T) {
 			{"fire", enums.COMBAT_FIREDAMAGE, enums.MAGIC_EFFECT_HITBY_FIRE, enums.COLOR_ORANGE},
 			{"ice", enums.COMBAT_ICEDAMAGE, enums.MAGIC_EFFECT_ICEATTACK, enums.COLOR_TEAL},
 			{"sagrado", enums.COMBAT_HOLYDAMAGE, enums.MAGIC_EFFECT_HOLYDAMAGE, enums.COLOR_YELLOW},
-			{"morte", enums.COMBAT_DEATHDAMAGE, enums.MAGIC_EFFECT_SMALLCLOUDS, enums.COLOR_DARKRED},
+			{"death", enums.COMBAT_DEATHDAMAGE, enums.MAGIC_EFFECT_SMALLCLOUDS, enums.COLOR_DARKRED},
 			{"afogamento", enums.COMBAT_DROWNDAMAGE, enums.MAGIC_EFFECT_LOSE_ENERGY, enums.COLOR_LIGHTBLUE},
-			{"dreno de vida", enums.COMBAT_LIFEDRAIN, enums.MAGIC_EFFECT_WRAPS_RED, enums.COLOR_RED},
+			{"life drain", enums.COMBAT_LIFEDRAIN, enums.MAGIC_EFFECT_WRAPS_RED, enums.COLOR_RED},
 		}
 		for _, tc := range cases {
 			bob.health = 300
@@ -133,7 +133,7 @@ func TestCombatDamageTypesSelectImpactAndTextColor(t *testing.T) {
 			params.Type = tc.t
 			mark := len(cl["Bob"].events())
 			g.CombatHealth(alice.id, bob.id, -10, -10, params)
-			wantEvents(t, "imune", only(since(cl["Bob"], mark), "effect:"), []string{fmt.Sprintf("effect:%d@112,105,7", tc.effect)})
+			wantEvents(t, "immune", only(since(cl["Bob"], mark), "effect:"), []string{fmt.Sprintf("effect:%d@112,105,7", tc.effect)})
 			if bob.health != 300 {
 				t.Errorf("Immune lost life: %d", bob.health)
 			}
@@ -167,11 +167,11 @@ func TestDamageRatioUsesUnsignedTotals(t *testing.T) {
 				t.Errorf("%s: XP Alice / Bob=%d / %d, expected %d / %d", name, a, b, wantAlice, wantBob)
 			}
 		}
-		kill("mapa vazio", 0, 0, func(*Creature) {})
+		kill("empty damage map", 0, 0, func(*Creature) {})
 		kill("total zero", 0, 0, func(rat *Creature) {
 			rat.addDamagePoints(&alice.Creature, 0)
 		})
-		kill("acima do limite i32", 99, 0, func(rat *Creature) {
+		kill("above the int32 limit", 99, 0, func(rat *Creature) {
 			rat.addDamagePoints(&alice.Creature, math.MaxInt32)
 			rat.addDamagePoints(&alice.Creature, 1)
 			rat.addDamagePoints(&bob.Creature, 1)
@@ -179,7 +179,7 @@ func TestDamageRatioUsesUnsignedTotals(t *testing.T) {
 				t.Errorf("DeathEntry must continue i 32: %v", killers)
 			}
 		})
-		kill("retorno a zero em u32", 0, 100, func(rat *Creature) {
+		kill("uint32 wraps to zero", 0, 100, func(rat *Creature) {
 			rat.addDamagePoints(&alice.Creature, math.MaxInt32)
 			rat.addDamagePoints(&alice.Creature, math.MaxInt32)
 			rat.addDamagePoints(&alice.Creature, 2)
@@ -296,11 +296,11 @@ func TestHealPointsTicks(t *testing.T) {
 		now += 700
 		bob.addHealPoints(&alice.Creature, 5)
 		if b := bob.healMap[alice.id]; b.total != 15 || b.ticks != now {
-			t.Errorf("soma: %+v", b)
+			t.Errorf("accumulated healing: %+v", b)
 		}
 		bob.addHealPoints(&alice.Creature, 0)
 		if b := bob.healMap[alice.id]; b.total != 15 {
-			t.Errorf("ganho 0: %+v", b)
+			t.Errorf("zero healing gain: %+v", b)
 		}
 	})
 }
@@ -481,6 +481,6 @@ func TestManaDrainByNonPlayerIsCredited(t *testing.T) {
 		if got := bob.damageMap[summon.id].total; got != 30 {
 			t.Errorf("summon: participation registered %d, expected 30", got)
 		}
-		wantEvents(t, "mensagem ao dono", only(since(cl["Alice"], mark), "text:"), []string{"text:0x17:Your Pet deals 30 damage to Bob."})
+		wantEvents(t, "message to the owner", only(since(cl["Alice"], mark), "text:"), []string{"text:0x17:Your Pet deals 30 damage to Bob."})
 	})
 }

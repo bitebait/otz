@@ -108,7 +108,7 @@ func TestMRWiringWorldDestinationFlags(t *testing.T) {
 			var stack *Item
 			got := p.playerQueryDestination(&index, incoming, &stack, &flags)
 			if got != tc.want || stack != tc.stack || flags != tc.flags {
-				t.Errorf("flags=%#x: cilindro=%+v index=%d pilha=%p flags devolvidas=%#x", tc.flags, got, index, stack, flags)
+				t.Errorf("flags=%#x: cylinder=%+v index=%d stack=%p returned flags=%#x", tc.flags, got, index, stack, flags)
 			}
 		}
 
@@ -238,7 +238,7 @@ func TestMRWiringWorldBedSendsStats(t *testing.T) {
 		if bob.health != 130 || bob.mana != 50 || bob.soul != 51 || bed.Sleeper() != 0 {
 			t.Errorf("health=%d mana=%d soul=%d sleeper=%d", bob.health, bob.mana, bob.soul, bed.Sleeper())
 		}
-		wantEvents(t, "stats do despertar", only(since(client, mark), "stats"), []string{"stats", "stats", "stats"})
+		wantEvents(t, "stats on waking up", only(since(client, mark), "stats"), []string{"stats", "stats", "stats"})
 	})
 }
 
@@ -269,7 +269,7 @@ func TestMRWiringWorldMailDeliversLiveItem(t *testing.T) {
 				events = append(events, phase)
 				if sender != alice || receiver != bob || !opened || it.parentContainer() != locker ||
 					it.ID != tc.delivered || (it != original) != tc.replaced || it.Text() != "item enviado" {
-					t.Errorf("%s: ID=%d item vivo=%t trocou objeto=%t aberto=%t", phase, it.ID, it.parentContainer() == locker, it != original, opened)
+					t.Errorf("%s: ID=%d live item=%t replaced=%t opened=%t", phase, it.ID, it.parentContainer() == locker, it != original, opened)
 				}
 			}
 			hooks.receive = func(receiver, sender *Player, it *Item, opened bool) bool {
@@ -283,7 +283,7 @@ func TestMRWiringWorldMailDeliversLiveItem(t *testing.T) {
 			if !g.PlayerMail(&alice.Creature, "Bob", 2, original) {
 				t.Fatalf("sending %d refused", tc.id)
 			}
-			wantEvents(t, "eventos de correio", events, []string{"receive", "send"})
+			wantEvents(t, "mail events", events, []string{"receive", "send"})
 		}
 	})
 }
@@ -426,7 +426,7 @@ func TestMRWiringWorldGuildJoinFailure(t *testing.T) {
 		if !g.TalkFunction("guildJoin", &p.Creature, "!joinguild", "Clan") || p.guildID != guildID || p.isGuildInvited(guildID) {
 			t.Fatalf("New attempt: guild=%d invitations=%v", p.guildID, p.guild.invites)
 		}
-		wantEvents(t, "resposta ao ingresso", only(since(client, mark), "text:", "cancel:"), []string{infoText("You have joined the guild.")})
+		wantEvents(t, "join response", only(since(client, mark), "text:", "cancel:"), []string{infoText("You have joined the guild.")})
 	})
 }
 
@@ -458,11 +458,11 @@ func TestMRWiringWorldOfflineStamina(t *testing.T) {
 		gain, threshold int
 		start, want     uint64
 	}{
-		{"ganho geral zero", 0, 12, top - 5000, top - 5000},
-		{"ganho geral negativo", -3, 12, top + 5000, top + 5000},
-		{"ganho premium zero", 3, 0, top + 5000, top + 5000},
-		{"ganho premium negativo", 3, -12, top - 5000, top},
-		{"ganho premium positivo", 3, 12, top - 5000, top + 3750},
+		{"zero global gain", 0, 12, top - 5000, top - 5000},
+		{"negative global gain", -3, 12, top + 5000, top + 5000},
+		{"zero premium gain", 3, 0, top + 5000, top + 5000},
+		{"negative premium gain", 3, -12, top - 5000, top},
+		{"positive premium gain", 3, 12, top - 5000, top + 3750},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newScenario(t, fmt.Sprintf("staminaRatingLimitTop = 100\nrateStaminaGain = %d\nrateStaminaThresholdGain = %d\n", tc.gain, tc.threshold))

@@ -21,7 +21,7 @@ func TestMutedConditionAndYell(t *testing.T) {
 		alice.addCondition(ConditionSpec{Type: conditionMuted, ID: enums.CONDITIONID_DEFAULT, Ticks: 5000})
 		mark := len(cl["Alice"].events())
 		g.PlayerSay(alice.id, 0, enums.SPEAK_SAY, "", "oi")
-		wantEvents(t, "mudo", only(since(cl["Alice"], mark), "text:", "say:"), []string{"text:0x1a:You are still muted for 5 seconds."})
+		wantEvents(t, "muted", only(since(cl["Alice"], mark), "text:", "say:"), []string{"text:0x1a:You are still muted for 5 seconds."})
 		*now += 6000
 		alice.tickConditions(500)
 		if alice.HasCondition(conditionMuted, 0) {
@@ -29,10 +29,10 @@ func TestMutedConditionAndYell(t *testing.T) {
 		}
 		mark = len(cl["Alice"].events())
 		g.PlayerSay(alice.id, 0, enums.SPEAK_YELL, "", "oi")
-		wantEvents(t, "grito", only(since(cl["Alice"], mark), "icons", "say:"), []string{"icons:0", fmt.Sprintf("say:Alice:%d:OI@110,105,7", enums.SPEAK_YELL)})
+		wantEvents(t, "yell", only(since(cl["Alice"], mark), "icons", "say:"), []string{"icons:0", fmt.Sprintf("say:Alice:%d:OI@110,105,7", enums.SPEAK_YELL)})
 		mark = len(cl["Alice"].events())
 		g.PlayerSay(alice.id, 0, enums.SPEAK_YELL, "", "oi")
-		wantEvents(t, "grito 2", only(since(cl["Alice"], mark), "cancel:", "say:"), []string{"cancel:You are exhausted."})
+		wantEvents(t, "second yell", only(since(cl["Alice"], mark), "cancel:", "say:"), []string{"cancel:You are exhausted."})
 		alice.level = 1
 		alice.conditions = nil
 		mark = len(cl["Alice"].events())
@@ -70,7 +70,7 @@ func TestIsMutedPrivateAndGuildChannelsEscape(t *testing.T) {
 		check(0, enums.SPEAK_PRIVATE_PN, false)
 		am := mark(cl["Alice"])
 		g.PlayerSay(alice.id, 5, enums.SPEAK_CHANNEL_Y, "", "x")
-		wantEvents(t, "calado", chatEv(cl["Alice"], am, "text:"), []string{"text:0x1a:You are still muted for 30 seconds."})
+		wantEvents(t, "muted", chatEv(cl["Alice"], am, "text:"), []string{"text:0x1a:You are still muted for 30 seconds."})
 		g.PlayerSay(alice.id, 100, enums.SPEAK_CHANNEL_Y, "", "privado")
 		if !cl["Alice"].has("tochan:100:15:Alice:privado:0") {
 			t.Fatal("the private escapes the silence")

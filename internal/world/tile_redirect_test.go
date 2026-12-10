@@ -73,8 +73,8 @@ func TestTileRedirectSelection(t *testing.T) {
 		kind itemKind
 		flag TileFlags
 	}{
-		{"lixeira", kindTrashHolder, TILESTATE_TRASHHOLDER},
-		{"correio", kindMailbox, TILESTATE_MAILBOX},
+		{"trash holder", kindTrashHolder, TILESTATE_TRASHHOLDER},
+		{"mailbox", kindMailbox, TILESTATE_MAILBOX},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tile := newTile(pos(100, 100, 7), true, nil)
@@ -142,7 +142,7 @@ func TestTileRedirectControl(t *testing.T) {
 				} else if incoming.tile != g.Map.TileAt(tc.wantTile) {
 					t.Errorf("item did not reach the Tile %v", tc.wantTile)
 				}
-				wantEvents(t, "efeitos no tile", only(since(client, mark), "effect:", "cancel:"), tc.wantEvents)
+				wantEvents(t, "effects on the tile", only(since(client, mark), "effect:", "cancel:"), tc.wantEvents)
 			})
 		})
 	}

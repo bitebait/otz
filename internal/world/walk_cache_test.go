@@ -124,7 +124,7 @@ func TestMonsterWalkCacheItemNotifications(t *testing.T) {
 			return it
 		}
 
-		expect("piso inicial", east, position.EAST, true)
+		expect("initial ground", east, position.EAST, true)
 		eastGround = g.TransformItem(eastGround, 294, -1)
 		expect("old bit 1 after a floor change", east, position.EAST, true)
 		if rat.monster.canWalkTo(position.EAST) || g.MoveCreature(rat, position.EAST, FLAG_PATHFINDING) == enums.RET_NOERROR {
@@ -140,7 +140,7 @@ func TestMonsterWalkCacheItemNotifications(t *testing.T) {
 		add(east, 293)
 		expect("ground addition", east, position.EAST, true)
 
-		expect("campo antes de aparecer", south, position.SOUTH, false)
+		expect("field before it becomes visible", south, position.SOUTH, false)
 		remove(field, 1)
 		expect("old bit 0 after removing the field", south, position.SOUTH, false)
 		if rat.monster.canWalkTo(position.SOUTH) {
@@ -153,7 +153,7 @@ func TestMonsterWalkCacheItemNotifications(t *testing.T) {
 		expect("solid removal on another floor", south, position.SOUTH, false)
 		remove(stack, 1)
 		if stack.ItemCount() != 4 {
-			t.Errorf("pilha parcial: %d", stack.ItemCount())
+			t.Errorf("partial stack: %d", stack.ItemCount())
 		}
 		expect("partial reduction without flags", south, position.SOUTH, false)
 		add(south, uint16(arrowsID))
@@ -263,14 +263,14 @@ func TestMonsterConditionRefreshesWalkCache(t *testing.T) {
 				t.Errorf("%s: cache=(%t, %t) idle=%t, expected free=%t idle=%t", stage, got, known, m.idle, walkable, idle)
 			}
 		}
-		check("antes", false, true)
+		check("before adding the condition", false, true)
 		spec := ConditionSpec{Type: conditionFire, Ticks: 4000, Delayed: true, Damage: &DamageSpec{Period: -5, TickInterval: 2000}}
 		if _, ok := c.addCondition(spec); !ok {
 			t.Fatal("condition of fire refused")
 		}
 		check("with fire", true, false)
 		c.removeConditions(conditionFire)
-		check("removida", false, true)
+		check("after removing the condition", false, true)
 	})
 }
 

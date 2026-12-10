@@ -148,7 +148,7 @@ func TestTargetEntersPZPostsOnlyWithPendingSwing(t *testing.T) {
 		name  string
 		extra bool
 		tasks int
-	}{{"golpe pendente", true, 1}, {"no pending swing", false, 0}} {
+	}{{"pending swing", true, 1}, {"no pending swing", false, 0}} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := stateScenario(t, "", time.Unix(10, 0))
 			e.s.must(func() {
@@ -172,7 +172,7 @@ func TestTargetEntersPZPostsOnlyWithPendingSwing(t *testing.T) {
 }
 
 func TestPostedMonsterSwingResolvesIDAtDispatch(t *testing.T) {
-	t.Run("removido antes do despacho", func(t *testing.T) {
+	t.Run("removed before dispatch", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
 		e.s.must(func() {
 			g, bob := e.s.g, e.s.pl("Bob")
@@ -192,8 +192,21 @@ func TestPostedMonsterSwingResolvesIDAtDispatch(t *testing.T) {
 			}
 		})
 	})
-	for _, via := range []string{"helper", "escolha do alvo", "passo do alvo"} {
-		t.Run("ID reciclado: "+via, func(t *testing.T) {
+	type swingTrigger uint8
+	const (
+		postSwing swingTrigger = iota
+		chooseTarget
+		targetMoves
+	)
+	for _, tc := range []struct {
+		name    string
+		trigger swingTrigger
+	}{
+		{name: "post swing directly", trigger: postSwing},
+		{name: "choose target", trigger: chooseTarget},
+		{name: "target moves", trigger: targetMoves},
+	} {
+		t.Run("reused ID: "+tc.name, func(t *testing.T) {
 			e := stateScenario(t, "", time.Unix(10, 0))
 			e.s.must(func() {
 				g, bob := e.s.g, e.s.pl("Bob")
@@ -205,14 +218,14 @@ func TestPostedMonsterSwingResolvesIDAtDispatch(t *testing.T) {
 				if !b.c.setAttackedCreature(&bob.Creature) {
 					t.Fatal("cannot set target")
 				}
-				switch via {
-				case "helper":
+				switch tc.trigger {
+				case postSwing:
 					g.postMonsterSwing(a.c.id)
-				case "escolha do alvo":
+				case chooseTarget:
 					if !a.chooseTarget(&bob.Creature) || len(e.vs.tasks) != 1 {
 						t.Fatalf("the choice posts one task: %d", len(e.vs.tasks))
 					}
-				case "passo do alvo":
+				case targetMoves:
 					a.c.setAttackedCreature(&bob.Creature)
 					if rv := g.MoveCreature(&bob.Creature, position.WEST, 0); rv != enums.RET_NOERROR {
 						t.Fatalf("Bob step: %d", rv)
@@ -427,7 +440,7 @@ func TestMonsterCombatValuesAndDrain(t *testing.T) {
 			t.Error("explicit elements must prevail over the mask of immunity")
 		}
 		if _, ok := c.addCondition(ConditionSpec{Type: conditionInvisible, Ticks: 5000}); !ok || !c.IsInvisible() {
-			t.Fatal("invisibilidade inicial")
+			t.Fatal("initial invisibility")
 		}
 		c.drainHealth(alice, enums.COMBAT_PHYSICALDAMAGE, 7)
 		if c.health != 53 || c.damageMap[alice.id].total != 7 || c.IsInvisible() {
@@ -537,7 +550,7 @@ func TestPostedMonsterSwingPreservesAttackTicks(t *testing.T) {
 			}
 		})
 	})
-	t.Run("o think (interval > 0) continua reiniciando", func(t *testing.T) {
+	t.Run("think keeps rescheduling with a positive interval", func(t *testing.T) {
 		e := stateScenario(t, "", time.Unix(10, 0))
 		e.s.must(func() {
 			g, bob := e.s.g, e.s.pl("Bob")

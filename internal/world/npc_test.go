@@ -33,14 +33,14 @@ func TestNPCIsNotPushable(t *testing.T) {
 			t.Fatalf("fixture: NPC expected stop (npc=%v)", npc != nil)
 		}
 		if npc.IsPushable() {
-			t.Error("Npc:: isPushable is always fake")
+			t.Error("NPCs cannot be pushed")
 		}
 		mark := len(cl["Alice"].events())
 		g.playerMoveCreature(alice.id, npc.id, at, to)
 		if npc.Position() != at {
 			t.Errorf("NPC left the place: %v", npc.Position())
 		}
-		wantEvents(t, "recusa", only(since(cl["Alice"], mark), "cancel:"), []string{"cancel:You cannot move this object."})
+		wantEvents(t, "rejection", only(since(cl["Alice"], mark), "cancel:"), []string{"cancel:You cannot move this object."})
 		withFlag(alice, enums.PlayerFlag_CanPushAllCreatures)
 		g.playerMoveCreature(alice.id, npc.id, at, to)
 		if npc.Position() != to {
@@ -145,7 +145,7 @@ func TestNPCReloadXMLResetDefaults(t *testing.T) {
 			}
 		}
 
-		checkDialogue("XML inicial", true, 2, 0)
+		checkDialogue("initial XML", true, 2, 0)
 		if value, ok := g.NPCParameter(n, "role"); !ok || value != "old" || !n.attackable() ||
 			!n.IsWalkable() || len(n.responses) != 1 || n.responses[0].Public {
 			t.Error("fixture XML initial lost parameters, flags or private response")
@@ -225,11 +225,11 @@ func TestNPCReloadPartialHealthAndLook(t *testing.T) {
 		failLua        bool
 		want           appearance
 	}{
-		{"elementos ausentes", "", false, appearance{41, 133, original, liveOutfit}},
+		{"missing elements", "", false, appearance{41, 133, original, liveOutfit}},
 		{"partial look with a Lua failure", `<health now="52"/><look type="130" typeex="700" head="0" addons="0"/>`, true, appearance{52, 100, partial, partial}},
 		{"typeex without type", `<health max="61"/><look typeex="1452" feet="1"/>`, false, appearance{100, 61, itemLook, itemLook}},
-		{"elementos vazios", `<health/><look/>`, false, appearance{100, 100, original, original}},
-		{"looks sucessivos", `<look type="233" head="0"/><look typeex="1480"/><look type="0" feet="0"/>`, false, appearance{41, 133, merged, merged}},
+		{"empty elements", `<health/><look/>`, false, appearance{100, 100, original, original}},
+		{"successive appearances", `<look type="233" head="0"/><look typeex="1480"/><look type="0" feet="0"/>`, false, appearance{41, 133, merged, merged}},
 	}
 
 	s := newScenario(t, "")
@@ -335,15 +335,16 @@ func TestNPCReloadPartialRootAttributes(t *testing.T) {
 	customDesc.description = ""
 	cleared := attributes{speed: 110}
 	cases := []struct {
-		stage, xml string
-		want       attributes
+		stage, xml          string
+		want                attributes
+		checkSharedWalkable bool
 	}{
-		{"invalid XML", `<npc name="Invalid">`, broken},
-		{"atributos omitidos", `<npc name="Guard"/>`, guard},
-		{"name omitted with an empty description", `<npc namedescription="" nameDescription="ignored"/>`, customDesc},
-		{"name and description omitted", `<npc/>`, guard},
-		{"explicit zero", `<npc name="" hideName="0" hideHealth="0" walkable="0" skull="0" shield="0" emblem="0"/>`, cleared},
-		{"omission after zero", `<npc/>`, cleared},
+		{stage: "invalid XML", xml: `<npc name="Invalid">`, want: broken},
+		{stage: "omitted attributes", xml: `<npc name="Guard"/>`, want: guard, checkSharedWalkable: true},
+		{stage: "name omitted with an empty description", xml: `<npc namedescription="" nameDescription="ignored"/>`, want: customDesc},
+		{stage: "name and description omitted", xml: `<npc/>`, want: guard},
+		{stage: "explicit zero", xml: `<npc name="" hideName="0" hideHealth="0" walkable="0" skull="0" shield="0" emblem="0"/>`, want: cleared},
+		{stage: "omission after zero", xml: `<npc/>`, want: cleared},
 	}
 	s := newScenario(t, "")
 	s.must(func() {
@@ -372,7 +373,7 @@ func TestNPCReloadPartialRootAttributes(t *testing.T) {
 			if got := read(n); got != tc.want {
 				t.Errorf("%s: after reload %+v, expected %+v", tc.stage, got, tc.want)
 			}
-			if tc.stage == "atributos omitidos" && raw.Walkable() {
+			if tc.checkSharedWalkable && raw.Walkable() {
 				t.Error("the reload changed the shared definition")
 			}
 		}
@@ -442,14 +443,14 @@ func TestNPCReloadAutowalkNotice(t *testing.T) {
 			t.Errorf("CreateNPC initial failed: id %d, loaded %t, %v error", id, loaded, loadErr)
 			return
 		}
-		check("CreateNPC inicial", c.npc, "", "Sentinela", 2000)
+		check("initial CreateNPC", c.npc, "", "Sentinela", 2000)
 
 		for _, tc := range []struct {
 			stage, xml, previousName, name string
 			walkTicks                      uint32
 		}{
-			{"omite nome", "<npc autowalk=\"1\"/>", "Sentinela", "Sentinela", 2000},
-			{"omite novamente", "<npc autowalk=\"1\"/>", "Sentinela", "Sentinela", 2000},
+			{"omits name", "<npc autowalk=\"1\"/>", "Sentinela", "Sentinela", 2000},
+			{"omits name again", "<npc autowalk=\"1\"/>", "Sentinela", "Sentinela", 2000},
 			{"explicit empty name", "<npc name=\"\" autowalk=\"1\"/>", "Sentinela", "", 2000},
 			{"omits after clearing", "<npc autowalk=\"1\"/>", "", "", 2000},
 			{"explicit name and interval", "<npc name=\"Vigia\" autowalk=\"1\" walkinterval=\"500\"/>", "", "Vigia", 500},
@@ -602,7 +603,7 @@ func TestNPCPlacementAndDiscard(t *testing.T) {
 			t.Errorf("API did not use valid neighbor: id=%d, loaded=%t", id, loaded)
 		}
 		if len(discarded) != 1 || appearedNPC != loadedNPC {
-			t.Error("API descartou NPC colocado ou omitiu appear")
+			t.Error("API discarded the placed NPC or skipped appear")
 		}
 
 		if !g.PrepareNPC(def, isolated.pos, -1, position.NORTH) {

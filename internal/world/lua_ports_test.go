@@ -16,7 +16,7 @@ import (
 
 func TestStepOutClosesDoor(t *testing.T) {
 	t.Run("empty", func(t *testing.T) { checkDoorStepOutNotificationOrder(t, false) })
-	t.Run("ocupado", func(t *testing.T) { checkDoorStepOutNotificationOrder(t, true) })
+	t.Run("occupied", func(t *testing.T) { checkDoorStepOutNotificationOrder(t, true) })
 }
 
 func TestLuaScriptHostBehavior(t *testing.T) {
@@ -93,7 +93,7 @@ func TestLuaScriptHostBehavior(t *testing.T) {
 				t.Fatalf("nest container: ret=%d added=%t", ret, added)
 			}
 			if ret, added := g.AddContainerItem(bag, torch); ret != enums.RET_NOERROR || !added {
-				t.Fatalf("item aninhado: ret=%d adicionado=%t", ret, added)
+				t.Fatalf("nested item: ret=%d added=%t", ret, added)
 			}
 			virtual := mustItem(t, g, s.ids.plain, 0)
 			virtual.SetVirtualParent()

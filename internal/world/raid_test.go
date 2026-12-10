@@ -26,7 +26,7 @@ func TestRaidSpawnDiagnostic(t *testing.T) {
 		continues bool
 	}{
 		{
-			name:  "tipo_inexistente",
+			name:  "unknown type",
 			event: `<singlespawn delay="100" name="Tipo Inexistente" x="115" y="110" z="7"/>`,
 			log:   "[Error - SingleSpawnEvent::executeEvent] Cannot create monster Tipo Inexistente",
 		},
@@ -42,7 +42,7 @@ func TestRaidSpawnDiagnostic(t *testing.T) {
 			allocated: 1, placed: true, continues: true,
 		},
 		{
-			name:      "areaspawn_sem_tile",
+			name:      "area spawn without a tile",
 			event:     `<areaspawn delay="100" radius="0" centerx="160" centery="110" centerz="7"><monster name="Rat" amount="1"/></areaspawn>`,
 			allocated: 1, continues: true,
 		},
@@ -130,9 +130,9 @@ func TestRaidItemReference(t *testing.T) {
 			name string
 			seed uint16
 		}{
-			{name: "absorvido", seed: 70},
-			{name: "sobra_recriada", seed: 90},
-			{name: "item_publicado"},
+			{name: "absorbed into existing stack", seed: 70},
+			{name: "remainder recreated", seed: 90},
+			{name: "item published"},
 		} {
 			t.Run(mode+"/"+tc.name, func(t *testing.T) {
 				dir := t.TempDir()
@@ -301,7 +301,7 @@ func TestModRaidRunsManuallyWithInvalidIndex(t *testing.T) {
 	}
 	mod, warnings := datapack.ParseRaidNode(doc.Root, filepath.Join(dir, "mods"), dir, datapack.RaidOptions{})
 	if mod == nil || len(warnings) != 0 {
-		t.Fatalf("carga do mod: %v, %v", mod, warnings)
+		t.Fatalf("load mod: %v, %v", mod, warnings)
 	}
 	var prior *datapack.Raids
 	prior, _ = prior.WithRaid(mod, false)
@@ -507,7 +507,7 @@ func TestRetiredRaidReleasesDefinitionButKeepsItems(t *testing.T) {
 	}
 	raids, warns, err := datapack.LoadRaids(index)
 	if err != nil || len(warns) != 0 || raids.Len() != 1 {
-		t.Fatalf("raid do teste: %v %v", err, warns)
+		t.Fatalf("test raid: %v %v", err, warns)
 	}
 	e := stateScenario(t, "", time.Unix(10, 0))
 	e.s.must(func() {
