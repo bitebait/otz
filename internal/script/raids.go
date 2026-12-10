@@ -68,6 +68,36 @@ func (m *ScriptManager) RunRaidScriptFile(path string) bool {
 
 // RunRaidScript runs the supplied Lua source in the raid VM.
 func (m *ScriptManager) RunRaidScript(buffer string) bool {
+	return m.runRaidBuffer(func(in *luavm.Interface) bool { return in.LoadBuffer(buffer) })
+}
+
+func (m *ScriptManager) runRegisteredRaidBuffer(raid *datapack.Raid, index int, source string) bool {
+	return m.runRaidBuffer(func(in *luavm.Interface) bool {
+		if source == "" {
+			return false
+		}
+		if m.raidBuffers == nil {
+			m.raidBuffers = make(map[*datapack.Raid]map[int]*eventBuffer)
+		}
+		events := m.raidBuffers[raid]
+		if events == nil {
+			events = make(map[int]*eventBuffer)
+			m.raidBuffers[raid] = events
+		}
+		cell := events[index]
+		generation := in.StateGeneration()
+		if cell == nil || cell.generation != generation {
+			cell = &eventBuffer{
+				bound:      in.BindBuffer(m.deps.compileBuffer(source, 0)),
+				generation: generation,
+			}
+			events[index] = cell
+		}
+		return in.RunBuffer(cell.bound, luavm.BufferInvocation{LoadingText: source}, nil)
+	})
+}
+
+func (m *ScriptManager) runRaidBuffer(run func(*luavm.Interface) bool) bool {
 	in := m.raidVM
 	if in == nil || !in.ReserveEnv() {
 		m.deps.log("[Error - ScriptEvent::executeEvent] Call stack overflow.\n")
@@ -75,7 +105,7 @@ func (m *ScriptManager) RunRaidScript(buffer string) bool {
 	}
 	defer in.ReleaseEnv()
 
-	if in.LoadBuffer(buffer) {
+	if run(in) {
 		return in.GlobalBool("_result", true)
 	}
 	return true
@@ -94,6 +124,7 @@ func (m *ScriptManager) RaidInterface() *luavm.Interface { return m.raidVM }
 // CloseRaidVM cancels pending Lua timers before releasing the state.
 func (m *ScriptManager) CloseRaidVM() {
 	m.raidFiles = nil
+	m.raidBuffers = nil
 	if m.raidVM != nil {
 		m.raidVM.Close()
 		m.raidVM = nil
@@ -107,6 +138,28 @@ func (h *Hooks) ConfigureRaidScript(source datapack.RaidScriptSource) (bool, []d
 
 // RunRaidScript runs the supplied Lua source through the script manager's raid VM.
 func (h *Hooks) RunRaidScript(buffer string) bool { return h.m.RunRaidScript(buffer) }
+
+// RunRegisteredRaidBuffer runs the cached chunk belonging to a raid event.
+func (h *Hooks) RunRegisteredRaidBuffer(raid *datapack.Raid, index int, source string) bool {
+	return h.m.runRegisteredRaidBuffer(raid, index, source)
+}
+
+// RetainRaidBuffers removes cached chunks for definitions outside the catalog.
+func (h *Hooks) RetainRaidBuffers(catalog *datapack.Raids) {
+	buffers := h.m.raidBuffers
+	if len(buffers) == 0 {
+		return
+	}
+	live := make(map[*datapack.Raid]bool)
+	for _, raid := range catalog.All() {
+		live[raid] = true
+	}
+	for raid := range buffers {
+		if !live[raid] {
+			delete(buffers, raid)
+		}
+	}
+}
 
 // RunRaidScriptFile runs the raid callback that the script manager registered for the path.
 func (h *Hooks) RunRaidScriptFile(path string) bool { return h.m.RunRaidScriptFile(path) }

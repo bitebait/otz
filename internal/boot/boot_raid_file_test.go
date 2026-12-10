@@ -12,6 +12,8 @@ import (
 	"github.com/bitebait/otz/internal/world"
 )
 
+var _ world.RaidBufferScripts = (*scriptHooks)(nil)
+
 func TestRaidFilesExecuteRegisteredCallbacks(t *testing.T) {
 	w := startObservedGame(t, observedGameConfig{
 		manualTime:      true,
@@ -32,9 +34,10 @@ func TestRaidFilesExecuteRegisteredCallbacks(t *testing.T) {
 	}
 	index := write("raids.xml", `<raids><raid name="Probe" file="probe.xml" interval2="1" margin="0"/></raids>`)
 	write("probe.xml", `<raid>
-		<script delay="100" file="first.lua">doSetStorage(996503, "shadowed")</script>
-		<script delay="200" file="second.lua"/>
-		<script delay="300">doSetStorage(996503, "after veto")</script>
+		<script delay="100">record(996500, "inline")</script>
+		<script delay="200" file="first.lua">doSetStorage(996503, "shadowed")</script>
+		<script delay="300" file="second.lua"/>
+		<script delay="400">doSetStorage(996503, "after veto")</script>
 	</raid>`)
 	write("lib/helpers.lua", `function record(k, v) doSetStorage(k, v) end`)
 	first := write("scripts/first.lua", `local value = "first"
@@ -47,7 +50,7 @@ func TestRaidFilesExecuteRegisteredCallbacks(t *testing.T) {
 	w.onQueue(func(g *world.Game) {
 		catalog, warnings, err = datapack.LoadRaidsWith(index, w.s.raidOptions(nil))
 	})
-	if err != nil || len(warnings) != 0 || catalog.Len() != 1 || len(catalog.At(0).Events()) != 3 {
+	if err != nil || len(warnings) != 0 || catalog.Len() != 1 || len(catalog.At(0).Events()) != 4 {
 		t.Fatalf("Raid load: %v, %v, %v", catalog, warnings, err)
 	}
 	if err := os.Remove(first); err != nil {
@@ -66,7 +69,7 @@ func TestRaidFilesExecuteRegisteredCallbacks(t *testing.T) {
 		got := make(map[uint32]string)
 		w.onQueue(func(g *world.Game) {
 			for _, entry := range g.GlobalStorageList() {
-				if key, numeric := entry.Key.Uint32(); numeric && key >= 996501 && key <= 996503 {
+				if key, numeric := entry.Key.Uint32(); numeric && key >= 996500 && key <= 996503 {
 					got[key] = entry.Value
 				}
 			}
@@ -77,16 +80,18 @@ func TestRaidFilesExecuteRegisteredCallbacks(t *testing.T) {
 	}
 	check(nil)
 	w.advance(100)
-	check(map[uint32]string{996501: "first"})
+	check(map[uint32]string{996500: "inline"})
+	w.advance(100)
+	check(map[uint32]string{996500: "inline", 996501: "first"})
 	w.advance(100)
 	w.advance(100)
-	check(map[uint32]string{996501: "first", 996502: "second"})
+	check(map[uint32]string{996500: "inline", 996501: "first", 996502: "second"})
 
 	var reloading, oldCallback bool
 	w.onQueue(func(g *world.Game) { reloading = g.ReloadInfo(world.RELOAD_RAIDS, 0) })
 	w.advance(50)
 	w.onQueue(func(*world.Game) {
-		oldCallback = w.s.Scripts.RunRaidScriptFile(catalog.At(0).Events()[0].(datapack.RaidScriptEvent).File)
+		oldCallback = w.s.Scripts.RunRaidScriptFile(catalog.At(0).Events()[1].(datapack.RaidScriptEvent).File)
 	})
 	if !reloading || oldCallback {
 		t.Fatalf("reload did not discard the old callback: reload=%v, callback=%v", reloading, oldCallback)

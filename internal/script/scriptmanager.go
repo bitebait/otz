@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/bitebait/otz/internal/datapack"
 	"github.com/bitebait/otz/internal/luavm"
 	"github.com/bitebait/otz/internal/tools"
 )
@@ -57,6 +58,7 @@ type ScriptManager struct {
 	npc            npcRuntime
 	raidVM         *luavm.Interface
 	raidFiles      map[string]int32
+	raidBuffers    map[*datapack.Raid]map[int]*eventBuffer
 	managerVM      *luavm.Interface
 
 	Handlers ModHandlers
