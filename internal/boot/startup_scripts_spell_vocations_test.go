@@ -124,8 +124,8 @@ func TestOriginalModsRegisterRuneSpells860(t *testing.T) {
 		}
 		switch tc.index {
 		case 1:
-			require("efeito verde", "Alice", matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_GREEN))
-			require("visual de item escolhido por Polymorph", "Alice", func(e testclient.Event) bool {
+			require("green magic effect", "Alice", matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_GREEN))
+			require("appearance of the item chosen by Polymorph", "Alice", func(e testclient.Event) bool {
 				return e.Op == 0x8E && e.ID == bob.V.Self && e.Current != nil &&
 					e.Current.LookType == 0 && e.Current.LookTypeEx == sprite(231)
 			})
@@ -153,12 +153,12 @@ func TestOriginalModsRegisterRuneSpells860(t *testing.T) {
 				}
 			}
 		case 5:
-			require("efeito vermelho", "Alice", matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_RED))
+			require("red magic effect", "Alice", matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_RED))
 			require("Invisible target visual", "Alice", func(e testclient.Event) bool {
 				return e.Op == 0x8E && e.ID == bob.V.Self && e.Flag
 			})
 		case 6:
-			require("efeito vermelho", "Alice", matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_RED))
+			require("red magic effect", "Alice", matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_RED))
 			require("drunkenness icon", "Bob", func(e testclient.Event) bool {
 				return e.Op == 0xA2 && e.Value&uint32(enums.ICON_DRUNK) != 0
 			})
@@ -311,8 +311,8 @@ func TestSpellVocationsIncludePromotions860(t *testing.T) {
 		if tc.haste {
 			debit := cost(100, 0)
 			hist := cast("utani gran hur", debit)
-			requireGameEventSequence(t, tc.name+" velocidade de Strong Haste", hist, faster)
-			requireGameEventSequence(t, tc.name+" efeito azul de Strong Haste", hist, blue)
+			requireGameEventSequence(t, tc.name+" Strong Haste speed", hist, faster)
+			requireGameEventSequence(t, tc.name+" Strong Haste blue magic effect", hist, blue)
 		} else {
 			hist := cast("utani gran hur", vocationRefusal)
 			requireGameEventSequence(t, tc.name+" rejected Strong Haste cast", hist, poff)
@@ -331,7 +331,7 @@ func TestSpellVocationsIncludePromotions860(t *testing.T) {
 		if tc.growth {
 			hist := use(right, growthRune, north, matchesInventorySlotItem(right, sprite(growthRune), 1))
 			requireGameEventSequence(t, tc.name+" Wild Growth projectile", hist, earth)
-			requireGameEventSequence(t, tc.name+" planta de Wild Growth", hist, placed)
+			requireGameEventSequence(t, tc.name+" Wild Growth plant", hist, placed)
 			slot(right, growthRune, 1)
 		} else {
 			hist := use(right, growthRune, north, vocationRefusal)
@@ -349,7 +349,7 @@ func TestSpellVocationsIncludePromotions860(t *testing.T) {
 		if tc.ml >= 20 {
 			hist := use(ammo, combustion, south, matchesInventorySlotItem(ammo, 0, 0))
 			requireGameEventSequence(t, tc.name+" Fuel projectile", hist, fire)
-			requireGameEventSequence(t, tc.name+" efeito de Combustion", hist, fireArea)
+			requireGameEventSequence(t, tc.name+" Combustion effect", hist, fireArea)
 			if c.V.Inventory[ammo] != nil {
 				t.Fatalf("%s: Fuel load remained in the inventory", tc.name)
 			}
@@ -420,7 +420,7 @@ func TestDefaultSpellVocationRules860(t *testing.T) {
 	}
 	hist = say(druid, conjure, matchesInventorySlotItem(left, sprite(runeID), 2))
 	require("red effect of conjuring", hist, magicAt(druid, enums.MAGIC_EFFECT_WRAPS_RED))
-	require("Conjuration debt (600 de mana, 5 de soul)", hist, func(e testclient.Event) bool {
+	require("Conjuration debt (600 mana, 5 soul)", hist, func(e testclient.Event) bool {
 		return e.Op == 0xA0 && e.Stats != nil && e.Stats.Mana == 900 && e.Stats.Soul == 35
 	})
 
@@ -437,10 +437,10 @@ func TestDefaultSpellVocationRules860(t *testing.T) {
 	hist = say(druid, instant, func(e testclient.Event) bool {
 		return e.Op == 0xA0 && e.Stats != nil && e.Stats.Mana == 800
 	})
-	require("Strong Haste aumentou a velocidade", hist, func(e testclient.Event) bool {
+	require("Strong Haste speed increase", hist, func(e testclient.Event) bool {
 		return e.Op == 0x8F && e.ID == druid.V.Self && e.Value > uint32(beforeSpeed)
 	})
-	require("efeito azul de Strong Haste", hist, magicAt(druid, enums.MAGIC_EFFECT_WRAPS_BLUE))
+	require("Strong Haste blue magic effect", hist, magicAt(druid, enums.MAGIC_EFFECT_WRAPS_BLUE))
 
 	useRune := func(c *testclient.Game, slot int) error {
 		t.Helper()
@@ -468,7 +468,7 @@ func TestDefaultSpellVocationRules860(t *testing.T) {
 	}
 	hist = w.sendAndObserveGameAction(druid, func() error { return useRune(druid, left) }, matchesInventorySlotItem(left, sprite(runeID), 1))["Alice"]
 	require("Rune earth projectile", hist, projectile(druid))
-	require("planta criada no tile", hist, func(e testclient.Event) bool {
+	require("plant spawned on tile", hist, func(e testclient.Event) bool {
 		return e.Op == 0x6A && e.Pos == at && e.Thing != nil && e.Thing.Item != nil && e.Thing.Item.ClientID == sprite(growth)
 	})
 	if druid.V.Stats.Mana != 800 || druid.V.Stats.Soul != 35 {

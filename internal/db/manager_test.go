@@ -113,7 +113,7 @@ func TestCheckEncryptionConvertsEveryAccount(t *testing.T) {
 			}
 			r.Close()
 			if rows != 4 {
-				t.Errorf("%d contas", rows)
+				t.Errorf("%d accounts", rows)
 			}
 			if !strings.Contains(lb.String(), "Encryption") {
 				t.Errorf("without a message of conversion:\n%s", lb.String())
@@ -194,7 +194,7 @@ func TestEncryptionReadFailure(t *testing.T) {
 		t.Errorf("retry: encryption = %d (%t), expected SHA256", got, ok)
 	}
 	if n := count(t, h, "SELECT COUNT(*) AS n FROM accounts WHERE password = '"+hashHex(EncryptionSHA256, "senha2")+"'"); n != 1 {
-		t.Errorf("retry: %d accounts convertidas with the expected password", n)
+		t.Errorf("retry: %d accounts converted to the expected password, want 1", n)
 	}
 }
 
@@ -242,7 +242,7 @@ func TestCheckTriggersRecreatesSchemaTriggers(t *testing.T) {
 	}
 	r.Close()
 	if len(names) != 37 {
-		t.Fatalf("%d triggers no schema", len(names))
+		t.Fatalf("%d triggers in the schema", len(names))
 	}
 	for _, n := range names {
 		if err := h.Query("DROP TRIGGER `" + n + "`;"); err != nil {
@@ -263,7 +263,7 @@ func TestCheckTriggersRecreatesSchemaTriggers(t *testing.T) {
 		name := r.String("name")
 		n++
 		if got := norm(r.String("sql")); got != orig[name] {
-			t.Errorf("trigger %s difere do schema:\n  schema: %s\n  manager: %s", name, orig[name], got)
+			t.Errorf("trigger %s differs from the schema:\n  schema: %s\n  manager: %s", name, orig[name], got)
 		}
 		if !r.Next() {
 			break
@@ -497,11 +497,20 @@ func TestRecreatedGuildTriggerCreatesRanks(t *testing.T) {
 func itoa(n int64) string { return fmt.Sprint(n) }
 
 func TestBcryptManagerStartup(t *testing.T) {
-	for _, tc := range []struct{ name, column, marker, explicit string }{
-		{"preserve", "VARCHAR(60)", "02", "sha1"},
-		{"absent", "TEXT", "", "plain"},
-		{"mismatch", "TEXT", "1", "sha1"},
-		{"narrow", "VARCHAR(59)", "", ""},
+	type startupOutcome int
+	const (
+		migrates startupOutcome = iota
+		rejectsOrigin
+		rejectsColumn
+	)
+	for _, tc := range []struct {
+		name, column, marker, explicit string
+		want                           startupOutcome
+	}{
+		{"preserve", "VARCHAR(60)", "02", "sha1", migrates},
+		{"absent", "TEXT", "", "plain", migrates},
+		{"mismatch", "TEXT", "1", "sha1", rejectsOrigin},
+		{"narrow", "VARCHAR(59)", "", "", rejectsColumn},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, _, _ := newSQLite(t, false)
@@ -522,16 +531,16 @@ func TestBcryptManagerStartup(t *testing.T) {
 			}
 			m := NewManager(d, ManagerConfig{Bcrypt: true, BcryptLegacyType: tc.explicit, AccountManager: true}, nil)
 			err := m.Startup(false)
-			switch tc.name {
-			case "mismatch":
+			switch tc.want {
+			case rejectsOrigin:
 				if err == nil || m.GetDatabaseVersion() != 24 {
 					t.Fatal("startup accepted conflicting origin or migrated before refusing it")
 				}
-			case "narrow":
+			case rejectsColumn:
 				if !errors.Is(err, ErrBcryptPasswordColumn) || m.GetDatabaseVersion() != 24 {
 					t.Fatalf("narrow column: %v", err)
 				}
-			default:
+			case migrates:
 				got, found := m.GetDatabaseConfigString("encryption")
 				if err != nil || m.GetDatabaseVersion() != 25 || got != tc.marker || found != (tc.marker != "") {
 					t.Fatalf("migration changed encryption marker: %q, found=%v, err=%v", got, found, err)

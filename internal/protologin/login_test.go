@@ -86,7 +86,7 @@ func (s *fakeStore) HasFlag(account uint32, f enums.PlayerFlags) bool {
 }
 func (s *fakeStore) GetNameByGUID(guid uint32, multiworld bool) (string, bool) {
 	if !multiworld {
-		panic("o login pede multiworld=true")
+		panic("login requires multiworld=true")
 	}
 	n, ok := s.names[guid]
 	return n, ok
@@ -321,7 +321,7 @@ func TestAccountManagerList(t *testing.T) {
 		lstr("Alice"), lstr("Forgotten"), u32(ip4(7, 7, 7, 7)), u16(7172), u16(3)))
 
 	// An empty account uses the built-in Account Manager credentials.
-	wantLoginBytes(t, e, loginPacket(0x01, 860, "", "", true), "conta 1", cat([]byte{0x14}, lstr("0\nHello"), []byte{0x64, 0}, u16(0)))
+	wantLoginBytes(t, e, loginPacket(0x01, 860, "", "", true), "account 1", cat([]byte{0x14}, lstr("0\nHello"), []byte{0x64, 0}, u16(0)))
 	if st.lookups[len(st.lookups)-1] != "1" {
 		t.Fatalf("GetAccountID called with %q", st.lookups[len(st.lookups)-1])
 	}

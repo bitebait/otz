@@ -283,14 +283,15 @@ func TestWriteBurstPublishesQueueSlotsTogether(t *testing.T) {
 
 func TestWriteLoopClosesDuringBurst(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		action func(*Conn) bool
-		err    error
-		want   string
+		name        string
+		action      func(*Conn) bool
+		err         error
+		want        string
+		wantAborted bool
 	}{
-		{"close", func(c *Conn) bool { c.Close(); return false }, nil, "firstsecondthird"},
-		{"abort", func(c *Conn) bool { c.Abort(); return false }, nil, "firsts"},
-		{"fatal", func(c *Conn) bool { return c.Send(netmsg.GetOutputMessage()) }, syscall.EPIPE, "firsts"},
+		{"close", func(c *Conn) bool { c.Close(); return false }, nil, "firstsecondthird", false},
+		{"abort", func(c *Conn) bool { c.Abort(); return false }, nil, "firsts", true},
+		{"fatal", func(c *Conn) bool { return c.Send(netmsg.GetOutputMessage()) }, syscall.EPIPE, "firsts", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sender, receiver := net.Pipe()
@@ -335,7 +336,7 @@ func TestWriteLoopClosesDuringBurst(t *testing.T) {
 				t.Errorf("wire=%q err=%v, want %q", got, err, tc.want)
 			}
 			awaitTCPEvent(t, writerDone)
-			if !c.Closing() || c.aborted.Load() != (tc.name != "close") || c.outStaged != 0 {
+			if !c.Closing() || c.aborted.Load() != tc.wantAborted || c.outStaged != 0 {
 				t.Errorf("closing=%v aborted=%v reserved=%d", c.Closing(), c.aborted.Load(), c.outStaged)
 			}
 		})

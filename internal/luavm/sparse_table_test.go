@@ -149,7 +149,7 @@ func TestSparseTableMaxN(t *testing.T) {
 		t[3.5] = true
 		assert(table.maxn(t) == 3.5, "largest fractional key")
 		t[2147483647] = true
-		assert(table.maxn(t) == 2147483647, "chave grande inteira")
+		assert(table.maxn(t) == 2147483647, "large integer key")
 		t[2147483647] = nil
 		assert(table.maxn(t) == 3.5)
 		t[3.5] = nil

@@ -60,7 +60,7 @@ func TestContainerCapAndInstantSpellInfo(t *testing.T) {
 		assert(getContainerCap(0) == false)
 		assert(getInstantSpellInfo("No Such Instant Spell") == false)
 	`); got != enums.RET_NOERROR {
-		t.Fatalf("controles retornaram %v: %s", got, w.log.String())
+		t.Fatalf("controls returned %v: %s", got, w.log.String())
 	}
 	w.wantLog(t, "(luaGetContainerCap) Container not found", "(luaGetInstantSpellInfo) Spell not found")
 }

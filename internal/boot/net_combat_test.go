@@ -680,8 +680,8 @@ func TestPartyIconUpdateOrder860(t *testing.T) {
 	}
 
 	invite := func() error { return alice.InviteParty(bobID) }
-	check("convite", alice, invite, true, enums.SHIELD_WHITEBLUE, enums.SHIELD_WHITEYELLOW, enums.SKULL_NONE)
-	check("ingresso", bob, func() error { return bob.JoinParty(aliceID) }, true, enums.SHIELD_BLUE, enums.SHIELD_YELLOW, enums.SKULL_GREEN)
+	check("invite", alice, invite, true, enums.SHIELD_WHITEBLUE, enums.SHIELD_WHITEYELLOW, enums.SKULL_NONE)
+	check("join", bob, func() error { return bob.JoinParty(aliceID) }, true, enums.SHIELD_BLUE, enums.SHIELD_YELLOW, enums.SKULL_GREEN)
 
 	w.onQueue(func(g *world.Game) {
 		g.PlayerLeaveParty(bobID)
@@ -697,7 +697,7 @@ func TestPartyIconUpdateOrder860(t *testing.T) {
 		}
 	})
 	for _, p := range peers {
-		barrier("fim da party e teleporte", p)
+		barrier("party disband and teleport", p)
 	}
 	check("invitation out of sight", alice, invite, false, enums.SHIELD_NONE, enums.SHIELD_NONE, enums.SKULL_NONE)
 	w.onQueue(func(g *world.Game) {

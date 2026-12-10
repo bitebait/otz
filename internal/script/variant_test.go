@@ -431,7 +431,7 @@ func TestVariantUnsignedNumber(t *testing.T) {
 	if err := vm.State().DoString(`
 		local function check(number, want)
 			local got = variantToNumber({type = 1, number = number})
-			assert(got == want, string.format("%.17g: obtido %.0f, esperado %.0f", number, got, want))
+			assert(got == want, string.format("%.17g: got %.0f, expected %.0f", number, got, want))
 		end
 
 		check(2^63 + 2048, 2048)

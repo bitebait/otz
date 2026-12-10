@@ -124,10 +124,10 @@ func TestOriginalPotionsRestoreHealthAndMana860(t *testing.T) {
 	refused(bob, healthPotion, stack, true, "Only knights and paladins of level 50 or above may drink this fluid.")
 	checkScriptCallEnterExit(t, takeCalls(), reg(50, healthPotion, "potions"), true)
 	hist := use(alice, healthPotion, stack, true, matchesTileItemEvent(0x6C, at, int(stack), 0))
-	require("cura de 200 HP", hist, func(e testclient.Event) bool { return e.Op == 0xA0 && e.Stats != nil && e.Stats.Health == 300 })
+	require("heal for 200 HP", hist, func(e testclient.Event) bool { return e.Op == 0xA0 && e.Stats != nil && e.Stats.Health == 300 })
 	// When several equipment slots can hold the empty vial, automatic placement chooses the first free compatible slot.
 	require("empty bottle 7634", hist, matchesInventorySlotItem(int(world.SLOT_RIGHT), sprite(healthVial), 1))
-	require("efeito azul", hist, matchesMagicEffectAt(alice.V.Pos, enums.MAGIC_EFFECT_WRAPS_BLUE))
+	require("blue magic effect", hist, matchesMagicEffectAt(alice.V.Pos, enums.MAGIC_EFFECT_WRAPS_BLUE))
 	require("speech when drinking", hist, matchesCreatureSpeech("Aaaah..."))
 	checkScriptCallEnterExit(t, takeCalls(), reg(50, healthPotion, "potions"), true)
 	var healthDraws int
@@ -138,8 +138,8 @@ func TestOriginalPotionsRestoreHealthAndMana860(t *testing.T) {
 
 	stack = place(berserk)
 	hist = use(alice, berserk, stack, false, matchesTileItemEvent(0x6C, at, int(stack), 0))
-	require("efeito vermelho", hist, matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_RED))
-	require("espada +5 e escudo -10", hist, func(e testclient.Event) bool {
+	require("red magic effect", hist, matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_RED))
+	require("sword +5 and shielding -10", hist, func(e testclient.Event) bool {
 		return e.Op == 0xA1 && e.Skills != nil && e.Skills[enums.SKILL_SWORD][0] == 35 && e.Skills[enums.SKILL_SHIELD][0] == 20
 	})
 	checkScriptCallEnterExit(t, takeCalls(), reg(51, berserk, "berserk_potion"), true)
@@ -148,16 +148,16 @@ func TestOriginalPotionsRestoreHealthAndMana860(t *testing.T) {
 	refused(alice, mastermind, stack, false, "Only sorcerers and druids may drink this fluid.")
 	checkScriptCallEnterExit(t, takeCalls(), reg(52, mastermind, "mastermind_potion"), true)
 	hist = use(bob, mastermind, stack, false, matchesTileItemEvent(0x6C, at, int(stack), 0))
-	require("efeito vermelho", hist, matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_RED))
+	require("red magic effect", hist, matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_RED))
 	require("Magic level +3", hist, func(e testclient.Event) bool {
 		return e.Op == 0xA0 && e.Stats != nil && e.Stats.MagicLevel == 23
 	})
-	require("fala de Mastermind", hist, matchesCreatureSpeech("You feel smarter."))
+	require("Mastermind potion speech", hist, matchesCreatureSpeech("You feel smarter."))
 	checkScriptCallEnterExit(t, takeCalls(), reg(52, mastermind, "mastermind_potion"), true)
 
 	stack = place(bullseye)
 	hist = use(alice, bullseye, stack, false, matchesTileItemEvent(0x6C, at, int(stack), 0))
-	require("efeito vermelho", hist, matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_RED))
+	require("red magic effect", hist, matchesMagicEffectAt(at, enums.MAGIC_EFFECT_WRAPS_RED))
 	require("distance +5 and shield -10", hist, func(e testclient.Event) bool {
 		return e.Op == 0xA1 && e.Skills != nil && e.Skills[enums.SKILL_DIST][0] == 35 && e.Skills[enums.SKILL_SHIELD][0] == 20
 	})
@@ -440,7 +440,7 @@ func TestModRuneCasting860(t *testing.T) {
 			}
 		}
 		switch id {
-		case 2270: // Polymorph: AREA_SQUARE1X1.
+		case 2270: // Polymorph covers a 3x3 square centered on the target.
 			effectArea(enums.MAGIC_EFFECT_WRAPS_GREEN, expectedSpellArea(at, -1, -1, "111", "111", "111"))
 			if firstMatchingGameEvent(hist, func(e testclient.Event) bool {
 				return e.Op == 0x8E && e.ID == bob.V.Self && e.Current != nil && e.Current.LookTypeEx == sprite(231)
