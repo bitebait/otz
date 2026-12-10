@@ -20,14 +20,8 @@ trap 'rc=$?; cleanup || rc=2; exit "$rc"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-clean_path=$PATH
-if [[ ${GO_HEAVY_LOCK_HELD:-} == 1 ]]; then
-    # Use the toolchain directly because the clean environment drops the lock marker.
-    toolchain=$(GOTOOLCHAIN=local go env GOROOT) || exit 2
-    clean_path="$toolchain/bin:$PATH"
-fi
 mkdir "$scratch/home" "$scratch/build-cache" "$scratch/module-cache" || exit 2
-clean=(env -i PATH="$clean_path" HOME="$scratch/home" GOCACHE="$scratch/build-cache"
+clean=(env -i PATH="$PATH" HOME="$scratch/home" GOCACHE="$scratch/build-cache"
     GOMODCACHE="$scratch/module-cache")
 modules=(. third_party/gopher-lua)
 failures=0
