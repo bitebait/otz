@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Gera as linhas "xbits ybits resultado" de pow_golden.txt.gz (casos de PowGlibc) com o oráculo pow_oracle.c.
+"""Generate the "xbits ybits result" rows in pow_golden.txt.gz for PowGlibc using pow_oracle.c.
 
-Uso: gcc -O2 pow_oracle.c -o pow_oracle -lm && python3 pow_gen.py ./pow_oracle | gzip -9 > pow_golden.txt.gz
-Com um segundo argumento (quantidade) gera só casos aleatórios, para a checagem em escala (POW_SCALE_FILE); com "f32" como
-terceiro, só multiplicadores float aleatórios em [0.5, 5] e expoentes inteiros -1..250 (o regime de getReqSkillTries).
-Determinístico (semente fixa).
+Usage: gcc -O2 pow_oracle.c -o pow_oracle -lm && python3 pow_gen.py ./pow_oracle | gzip -9 > pow_golden.txt.gz
+Pass a case count as the second argument to generate only random cases for POW_SCALE_FILE.
+Pass "f32" as the third argument for random float32 multipliers in [0.5, 5] and integer exponents from -1 to 250, as in getReqSkillTries.
+The fixed seed makes generation deterministic.
 """
 import math, random, struct, subprocess, sys
 
