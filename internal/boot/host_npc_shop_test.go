@@ -189,7 +189,7 @@ func TestLuaShopBuysAndSellsItems860(t *testing.T) {
 	var tile position.Position
 	alice := levelEightKnight
 	alice.items = [][3]int{{int(world.SLOT_BACKPACK), 1988, 1}}
-	w := startObservedGame(t, observedGameConfig{place: placeObservedGameCharacters(alice, levelEightKnight, [][2]int32{{1, 0}}, func(_ *Server, x, y, z int32) { tile = gameTestPosition(x+1, y, z) }), seed: func(t *testing.T, d *sql.DB) {
+	w := startObservedGame(t, observedGameConfig{manualTime: true, place: placeObservedGameCharacters(alice, levelEightKnight, [][2]int32{{1, 0}}, func(_ *Server, x, y, z int32) { tile = gameTestPosition(x+1, y, z) }), seed: func(t *testing.T, d *sql.DB) {
 		execFixtureSQL(t, d, `INSERT INTO player_items (player_id,sid,pid,itemtype,count,attributes) VALUES (11,300,101,2152,3,X''),(11,301,101,2148,60,X'')`)
 	}})
 	a := w.clients["Alice"]
@@ -264,15 +264,16 @@ func TestLuaShopBuysAndSellsItems860(t *testing.T) {
 	if !zero {
 		t.Fatalf("7B without zero balance: %s", formatGameEventHistory(a.Hist[mark:]))
 	}
+	w.advance(400)
 	if err := a.SellItem(sprite, 1, 1, false); err != nil {
 		t.Fatal(err)
 	}
-	w.settle()
+	w.syncClient(a)
 	w.onQueue(func(g *world.Game) { count = g.PlayerByName("Alice").ItemCount(2455, -1) })
 	if count != 1 {
 		t.Fatalf("sale during exhaust removed item: %d", count)
 	}
-	w.advance(5000)
+	w.advance(200)
 	mark = len(a.Hist)
 	if err := a.SellItem(sprite, 1, 1, false); err != nil {
 		t.Fatal(err)

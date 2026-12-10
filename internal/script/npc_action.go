@@ -8,6 +8,7 @@ import (
 
 	lua "github.com/yuin/gopher-lua"
 
+	"github.com/bitebait/otz/internal/datapack"
 	"github.com/bitebait/otz/internal/luavm"
 	"github.com/bitebait/otz/internal/world"
 )
@@ -220,7 +221,10 @@ func (h *Hooks) RunNPCAction(npc *world.NPC, p *world.Player, action world.NPCAc
 func (h *Hooks) runTemporaryNPCAction(npc *world.NPC, player Player, action world.NPCActionContext, audit *auditCall) (world.NPCState, bool) {
 	in := h.d.newNPCInterface()
 	defer in.Close()
+	return h.runNPCActionBuffer(in, npc, player, action, audit)
+}
 
+func (h *Hooks) runNPCActionBuffer(in *luavm.Interface, npc *world.NPC, player Player, action world.NPCActionContext, audit *auditCall) (world.NPCState, bool) {
 	const args = "__tfs_npc_action_args"
 	const prefix = "local cid, text, name, idletime, idleinterval, itemlist = " + args + "()\n"
 	// Only buffer loading installs the current NPC. popState restores the outer environment.
@@ -235,7 +239,7 @@ func (h *Hooks) runTemporaryNPCAction(npc *world.NPC, player Player, action worl
 	if h.d.profiler != nil {
 		reg = npcActionProfileRegistration(npc, "ACTION_SCRIPT", AuditBuffer, action.XMLFile, action.Line)
 	}
-	if !h.d.loadLuaBuffer(in, prefix+action.Code, func(inner *luavm.Env) {
+	setup := func(inner *luavm.Env) {
 		se := h.npcContext(inner, npc)
 		cid := se.addThing(creatureThing(player))
 		h.d.NPCControl.SetNPCState(npc, player.ID(), action.State)
@@ -252,9 +256,39 @@ func (h *Hooks) runTemporaryNPCAction(npc *world.NPC, player Player, action worl
 			return 6
 		}))
 		audit.enter()
-	}, &reg) {
+	}
+	code := prefix + action.Code
+	var ok bool
+	if action.Action == nil {
+		ok = h.d.loadLuaBuffer(in, code, setup, &reg)
+	} else {
+		template := h.npcActionTemplate(npc, action.Action, code)
+		bound := in.BindBuffer(template)
+		ok = h.d.profileLuaBuffer(func(setup func(*luavm.Env)) bool {
+			return in.RunBuffer(bound, luavm.BufferInvocation{LoadingText: code}, setup)
+		}, setup, &reg)
+	}
+	if !ok {
 		audit.ensureError("Npc::executeResponse", "Call stack overflow.")
 		return action.State, false
 	}
 	return readNPCActionState(in, h.d.NPCControl, npc, player.ID())
+}
+
+func (h *Hooks) npcActionTemplate(npc *world.NPC, action *datapack.NpcAction, code string) *luavm.BufferTemplate {
+	rt := &h.m.npc
+	if rt.actionBuffers == nil {
+		rt.actionBuffers = make(map[*world.NPC]map[*datapack.NpcAction]*luavm.BufferTemplate)
+	}
+	actions := rt.actionBuffers[npc]
+	if actions == nil {
+		actions = make(map[*datapack.NpcAction]*luavm.BufferTemplate)
+		rt.actionBuffers[npc] = actions
+	}
+	template := actions[action]
+	if template == nil {
+		template = h.d.compileBuffer(code, 0)
+		actions[action] = template
+	}
+	return template
 }

@@ -59,6 +59,8 @@ type NPCListItem struct {
 
 // NPCActionContext holds the values available to the current dialogue action.
 type NPCActionContext struct {
+	// Action identifies the live NPC's catalog entry. It is nil for ad hoc and named calls.
+	Action                 *datapack.NpcAction
 	Code, Text, XMLFile    string
 	Line                   int
 	Temporary              bool

@@ -433,7 +433,7 @@ func (g *Game) npcRespond(n *NPC, p *Player, s *npcInteraction, r *datapack.NpcR
 // applyNPCActions reports refused when a charge failed, which skips the rest of the response.
 func (g *Game) applyNPCActions(n *NPC, p *Player, s *npcInteraction, actions []datapack.NpcAction, context *NPCActionContext) (resetTopic, refused bool) {
 	resetTopic = true
-	for _, a := range actions {
+	for i, a := range actions {
 		switch a.Kind {
 		case datapack.NpcActionSetTopic:
 			s.Topic, resetTopic = a.IntValue, false
@@ -518,6 +518,7 @@ func (g *Game) applyNPCActions(n *NPC, p *Player, s *npcInteraction, actions []d
 		case datapack.NpcActionScript:
 			if g.Scripts != nil {
 				ctx := *context
+				ctx.Action = &actions[i]
 				ctx.Code, ctx.State, ctx.Temporary = a.StrValue, s.NPCState, true
 				ctx.Line = a.Line
 				if state, ok := g.Scripts.RunNPCAction(n, p, ctx); ok {

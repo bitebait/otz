@@ -24,13 +24,13 @@ func TestNPCActionXMLLocation(t *testing.T) {
 		},
 	}
 	g.npcRespond(n, p, s, r, -1)
-	if got := hooks.context; got.XMLFile != file || got.Line != 15 || !got.Temporary || got.Code != "return 1" {
+	if got := hooks.context; got.XMLFile != file || got.Line != 15 || !got.Temporary || got.Code != "return 1" || got.Action != &r.Actions[0] {
 		t.Errorf("inline action context = %+v", got)
 	}
 
 	r.Function, r.Output = true, "answer"
 	g.npcRespond(n, p, s, r, -1)
-	if got := hooks.context; got.XMLFile != file || got.Line != 12 || got.Temporary || got.Code != "answer" {
+	if got := hooks.context; got.XMLFile != file || got.Line != 12 || got.Temporary || got.Code != "answer" || got.Action != nil {
 		t.Errorf("response function context = %+v", got)
 	}
 }
