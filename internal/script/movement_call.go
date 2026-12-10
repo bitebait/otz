@@ -4,7 +4,6 @@ package script
 
 import (
 	"fmt"
-	"strconv"
 
 	lua "github.com/yuin/gopher-lua"
 
@@ -12,7 +11,7 @@ import (
 	"github.com/bitebait/otz/internal/world"
 )
 
-func (m *MoveEvent) execMoveEvent(who string, pos position.Position, locals func(*scriptEnv) string, args func(*lua.LState, *scriptEnv) int, key AuditSelector) bool {
+func (m *MoveEvent) execMoveEvent(who string, pos position.Position, locals func(*scriptEnv, *eventLocals), args func(*lua.LState, *scriptEnv) int, key AuditSelector) bool {
 	previous := m.owner.lastScriptEvent
 	m.owner.lastScriptEvent = m
 	defer func() { m.owner.lastScriptEvent = previous }()
@@ -75,20 +74,20 @@ func (m *MoveEvents) callFunction(L *lua.LState) int {
 
 func (m *MoveEvent) executeStep(actor, creature Creature, item *world.Item, pos, lastPos, fromPos, toPos position.Position, key AuditSelector) bool {
 	return m.execMoveEvent("MoveEvent::executeStep", creature.Position(),
-		func(env *scriptEnv) string {
+		func(env *scriptEnv, b *eventLocals) {
 			fields := thingTableFields(itemThing(item), env, 0)
-			var buf [384]byte
-			dst := strconv.AppendUint(append(buf[:0], "local cid = "...), uint64(env.addThing(creatureThing(creature))), 10)
-			dst = fields.appendLua(append(dst, "\nlocal item = {"...), ", ")
-			dst = append(dst, "}\n"...)
+			bufferNumber(b, "cid", env.addThing(creatureThing(creature)))
+			var buf [96]byte
+			dst := fields.appendLua(append(buf[:0], '{'), ", ")
+			b.add("item", string(append(dst, '}')), fields.bufferTable(b.L))
 			for _, arg := range []struct {
 				name string
 				pos  position.Position
 			}{{"position", pos}, {"lastPosition", lastPos}, {"fromPosition", fromPos}, {"toPosition", toPos}} {
-				dst = fmt.Appendf(dst, "local %s = {x = %d, y = %d, z = %d, stackpos = 0}\n", arg.name, arg.pos.X, arg.pos.Y, arg.pos.Z)
+				text := fmt.Sprintf("{x = %d, y = %d, z = %d, stackpos = 0}", arg.pos.X, arg.pos.Y, arg.pos.Z)
+				b.add(arg.name, text, pushPosition(b.L, arg.pos, 0))
 			}
-			dst = strconv.AppendUint(append(dst, "local actor = "...), uint64(env.addThing(creatureThing(actor))), 10)
-			return string(append(dst, '\n'))
+			bufferNumber(b, "actor", env.addThing(creatureThing(actor)))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(creature))))
@@ -104,10 +103,11 @@ func (m *MoveEvent) executeStep(actor, creature Creature, item *world.Item, pos,
 
 func (m *MoveEvent) executeEquip(p Player, item *world.Item, slot world.Slot, boolean bool, key AuditSelector) bool {
 	return m.execMoveEvent("MoveEvent::executeEquip", p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-				streamThing("item", itemThing(item), env, env.addThing(itemThing(item))) +
-				"local slot = " + strconv.Itoa(int(slot)) + "\nlocal boolean = " + strconv.FormatBool(boolean) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+			b.thingTable("item", itemThing(item), env, env.addThing(itemThing(item)))
+			bufferNumber(b, "slot", slot)
+			b.boolean("boolean", boolean)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))
@@ -120,11 +120,11 @@ func (m *MoveEvent) executeEquip(p Player, item *world.Item, slot world.Slot, bo
 
 func (m *MoveEvent) executeAddRemItem(actor Creature, item, tileItem *world.Item, pos position.Position, key AuditSelector) bool {
 	return m.execMoveEvent("MoveEvent::executeAddRemItem", pos,
-		func(env *scriptEnv) string {
-			return streamThing("moveItem", itemThing(item), env, env.addThing(itemThing(item))) +
-				streamThing("tileItem", itemThing(tileItem), env, env.addThing(itemThing(tileItem))) +
-				streamPosition("position", pos, 0) +
-				"local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(actor))), 10) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			b.thingTable("moveItem", itemThing(item), env, env.addThing(itemThing(item)))
+			b.thingTable("tileItem", itemThing(tileItem), env, env.addThing(itemThing(tileItem)))
+			b.position("position", pos, 0)
+			bufferNumber(b, "cid", env.addThing(creatureThing(actor)))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(pushThing(L, itemThing(item), env, env.addThing(itemThing(item))))

@@ -4,7 +4,6 @@ package script
 
 import (
 	"sort"
-	"strconv"
 	"time"
 
 	lua "github.com/yuin/gopher-lua"
@@ -301,14 +300,13 @@ func (g *GlobalEvents) timer(now time.Time) {
 
 func (g *GlobalEvent) executeEvent() bool {
 	return g.execEvent("GlobalEvent::executeEvent", position.Position{},
-		func(*scriptEnv) string {
+		func(_ *scriptEnv, b *eventLocals) {
 			switch g.eventType {
 			case GlobalEventNone:
-				return "local interval = " + strconv.FormatInt(int64(g.interval), 10) + "\n"
+				bufferNumber(b, "interval", g.interval)
 			case GlobalEventTimer:
-				return "local time = " + strconv.FormatInt(int64(g.interval), 10) + "\n"
+				bufferNumber(b, "time", g.interval)
 			}
-			return ""
 		},
 		func(L *lua.LState, _ *scriptEnv) int {
 			if g.eventType == GlobalEventNone || g.eventType == GlobalEventTimer {
@@ -402,10 +400,10 @@ func (g *GlobalEvent) executeRecord(current, old uint32, p Player) bool {
 		}))
 	}
 	return g.execEvent("GlobalEvent::executeRecord", position.Position{},
-		func(env *scriptEnv) string {
-			return "local current = " + strconv.FormatUint(uint64(current), 10) + "\n" +
-				"local old = " + strconv.FormatUint(uint64(old), 10) + "\n" +
-				"local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "current", current)
+			bufferNumber(b, "old", old)
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(current))

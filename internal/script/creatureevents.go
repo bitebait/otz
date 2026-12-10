@@ -14,9 +14,10 @@ import (
 
 func (c *CreatureEvent) executeDirection(creature Creature, old, current position.Direction) bool {
 	return c.execEvent("CreatureEvent::executeDirection", creature.Position(),
-		func(env *scriptEnv) string {
-			return fmt.Sprintf("local cid = %d\nlocal old = %d\nlocal current = %d\n",
-				env.addThing(creatureThing(creature)), old, current)
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(creature)))
+			bufferNumber(b, "old", old)
+			bufferNumber(b, "current", current)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(creature))))
@@ -35,9 +36,10 @@ func streamOutfit(local string, outfit enums.Outfit) string {
 
 func (c *CreatureEvent) executeOutfit(creature Creature, old, current enums.Outfit) bool {
 	return c.execEvent("CreatureEvent::executeOutfit", creature.Position(),
-		func(env *scriptEnv) string {
-			return fmt.Sprintf("local cid = %d\n", env.addThing(creatureThing(creature))) +
-				streamOutfit("old", old) + streamOutfit("current", current)
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(creature)))
+			b.table("old", streamOutfit("old", old), pushOutfit(b.L, old))
+			b.table("current", streamOutfit("current", current), pushOutfit(b.L, current))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(creature))))
@@ -49,9 +51,12 @@ func (c *CreatureEvent) executeOutfit(creature Creature, old, current enums.Outf
 
 func (c *CreatureEvent) executeStatsChange(creature, attacker Creature, kind uint32, combat enums.CombatType, value int32) bool {
 	return c.execEvent("CreatureEvent::executeStatsChange", creature.Position(),
-		func(env *scriptEnv) string {
-			return fmt.Sprintf("local cid = %d\nlocal attacker = %d\nlocal type = %d\nlocal combat = %d\nlocal value = %d\n",
-				env.addThing(creatureThing(creature)), env.addThing(creatureThing(attacker)), kind, uint32(combat), value)
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(creature)))
+			bufferNumber(b, "attacker", env.addThing(creatureThing(attacker)))
+			bufferNumber(b, "type", kind)
+			bufferNumber(b, "combat", uint32(combat))
+			bufferNumber(b, "value", value)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(creature))))
@@ -66,10 +71,11 @@ func (c *CreatureEvent) executeStatsChange(creature, attacker Creature, kind uin
 func (c *CreatureEvent) executeCombatArea(creature Creature, tile *world.Tile, aggressive bool) bool {
 	ground := itemThing(tile.Ground())
 	return c.execEvent("CreatureEvent::executeAreaCombat", creature.Position(),
-		func(env *scriptEnv) string {
-			cid := env.addThing(creatureThing(creature))
-			return fmt.Sprintf("local cid = %d\n", cid) + streamThing("ground", ground, env, env.addThing(ground)) +
-				streamPosition("position", tile.Position(), 0) + fmt.Sprintf("local aggressive = %t\n", aggressive)
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(creature)))
+			b.thingTable("ground", ground, env, env.addThing(ground))
+			b.position("position", tile.Position(), 0)
+			b.boolean("aggressive", aggressive)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(creature))))
@@ -94,9 +100,9 @@ func (c *CreatureEvent) executeFollow(creature, target Creature) bool {
 
 func (c *CreatureEvent) executeCreatureTarget(who string, creature, target Creature) bool {
 	return c.execEvent(who, creature.Position(),
-		func(env *scriptEnv) string {
-			return fmt.Sprintf("local cid = %d\nlocal target = %d\n",
-				env.addThing(creatureThing(creature)), env.addThing(creatureThing(target)))
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(creature)))
+			bufferNumber(b, "target", env.addThing(creatureThing(target)))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(creature))))

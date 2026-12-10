@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"weak"
 
 	lua "github.com/yuin/gopher-lua"
 	"github.com/yuin/gopher-lua/parse"
@@ -54,6 +55,8 @@ type Interface struct {
 
 	lastError    string
 	loadingFile  string
+	bufferValues []lua.LValue
+	boundBuffers []weak.Pointer[BoundBuffer]
 	runningEvent int32
 	events       map[int32]*lua.LFunction
 	callbacks    map[int32]struct{}
@@ -159,6 +162,7 @@ func (in *Interface) CloseState() bool {
 	in.events = nil
 	in.callbacks = nil
 	in.callHandler = nil
+	in.clearBoundBuffers()
 	in.L.Close()
 	in.L = nil
 	return true
@@ -182,12 +186,20 @@ func (in *Interface) LoadBuffer(text string) bool { return in.LoadBufferWith(tex
 // LoadBufferWith compiles and runs the supplied Lua source with optional environment setup.
 func (in *Interface) LoadBufferWith(text string, setup func(*Env)) bool {
 	in.assertOwner("LoadBuffer")
-	fn, err := in.compile([]byte(text), `[string "LuaInterface::loadBuffer"]`)
+	fn, err := in.compile([]byte(text), bufferChunkName)
 	if err != nil {
-		in.lastError = err.Error()
-		in.Error("", in.lastError)
-		return false
+		return in.bufferSyntaxError(err.Error())
 	}
+	return in.runBufferChunk(fn, text, setup)
+}
+
+func (in *Interface) bufferSyntaxError(message string) bool {
+	in.lastError = message
+	in.Error("", message)
+	return false
+}
+
+func (in *Interface) runBufferChunk(fn *lua.LFunction, text string, setup func(*Env)) bool {
 	in.loadingFile = text
 	// Runtime buffer callers reserve an outer environment without setting a script ID.
 	if caller := in.stack.current(); caller != nil && caller.ScriptID == 0 && in.opts.PrepareRuntimeBuffer != nil {
@@ -292,15 +304,26 @@ func compileChunk(L *lua.LState, source, name, display string) (*lua.LFunction, 
 		setShortSource(fn.Proto, &display)
 		return fn, nil
 	}
+	message, _, _ := chunkSyntax(err, display)
+	return nil, errors.New(message)
+}
+
+func chunkSyntax(err error, display string) (message string, line int, lineText string) {
 	var perr *parse.Error
 	var api *lua.ApiError
 	if errors.As(err, &api) && errors.As(api.Cause, &perr) {
 		if perr.Pos.Line == parse.EOF {
-			return nil, errors.New(display + ": " + perr.Message + " near <eof>")
+			return display + ": " + perr.Message + " near <eof>", 0, ""
 		}
-		return nil, errors.New(display + ":" + strconv.Itoa(perr.Pos.Line) + ": " + perr.Message + " near '" + perr.Token + "'")
+		lineText = display + ":" + strconv.Itoa(perr.Pos.Line) + ":"
+		return lineText + " " + perr.Message + " near '" + perr.Token + "'", perr.Pos.Line, lineText
 	}
-	return nil, errors.New(errText(err))
+	var compiler *lua.CompileError
+	if errors.As(err, &api) && errors.As(api.Cause, &compiler) && compiler.Line > 0 {
+		lineText = "compile error near line(" + strconv.Itoa(compiler.Line) + ")"
+		return errText(err), compiler.Line, lineText
+	}
+	return errText(err), 0, ""
 }
 
 func (in *Interface) runChunk(fn *lua.LFunction, who string, setup func(*Env)) bool {

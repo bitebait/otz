@@ -101,17 +101,23 @@ func (d *Deps) callLua(in *luavm.Interface, params int, reg *AuditRegistration) 
 }
 
 func (d *Deps) loadLuaBuffer(in *luavm.Interface, code string, setup func(*luavm.Env), reg *AuditRegistration) bool {
+	return d.profileLuaBuffer(func(setup func(*luavm.Env)) bool {
+		return in.LoadBufferWith(code, setup)
+	}, setup, reg)
+}
+
+func (d *Deps) profileLuaBuffer(run func(func(*luavm.Env)) bool, setup func(*luavm.Env), reg *AuditRegistration) bool {
 	p := d.profiler
 	if p == nil {
-		return in.LoadBufferWith(code, setup)
+		return run(setup)
 	}
 	family := slices.Index(luaProfileFamilies[:], reg.Mechanism)
 	if family == -1 {
-		return in.LoadBufferWith(code, setup)
+		return run(setup)
 	}
 	var start time.Time
 	entered := false
-	result := in.LoadBufferWith(code, func(env *luavm.Env) {
+	result := run(func(env *luavm.Env) {
 		setup(env)
 		start, entered = p.now(), true
 	})

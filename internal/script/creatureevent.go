@@ -143,6 +143,7 @@ func (c *CreatureEvent) copyEvent(o *CreatureEvent) {
 	c.resources = o.resources
 	c.scriptID, c.iface, c.scripted, c.isLoaded = o.scriptID, o.iface, o.scripted, o.isLoaded
 	c.scriptData = o.scriptData
+	c.buffer = o.buffer
 	c.audit = o.audit
 }
 
@@ -150,6 +151,7 @@ func (c *CreatureEvent) clearEvent() {
 	c.resources = nil
 	c.scriptID, c.iface, c.scripted, c.isLoaded = 0, nil, eventScriptFalse, false
 	c.scriptData = ""
+	c.buffer = nil
 }
 
 // CreatureEvents keeps creature event registrations and their Lua interface.

@@ -325,6 +325,10 @@ func (a *luaAPI) doAddContainerItem(L *lua.LState) int {
 
 func streamThing(local string, t thing, env *scriptEnv, id uint32) string {
 	fields := thingTableFields(t, env, id)
+	return formatThing(local, t, fields)
+}
+
+func formatThing(local string, t thing, fields luaThingFields) string {
 	var buf [96]byte
 	dst := append(buf[:0], "local "...)
 	dst = append(dst, local...)

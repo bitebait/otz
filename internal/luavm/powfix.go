@@ -5,6 +5,7 @@
 package luavm
 
 import (
+	"errors"
 	"io"
 	"os"
 	"reflect"
@@ -20,23 +21,34 @@ import (
 
 // Load compiles Lua source with Lua 5.1 power operator semantics.
 func Load(L *lua.LState, reader io.Reader, name string) (*lua.LFunction, error) {
+	proto, powMarker, _, err := compileProto(reader, name, 0)
+	if err != nil {
+		return nil, err
+	}
+	if powMarker != "" {
+		bindPow(proto, powMarker, L.NewFunction(powOp))
+	}
+	return L.NewFunctionFromProto(proto), nil
+}
+
+func compileProto(reader io.Reader, name string, argLocals int) (*lua.FunctionProto, lua.LString, lua.LString, error) {
 	chunk, err := parse.Parse(reader, name)
 	if err != nil {
 		message := err.Error()
 		if strings.HasPrefix(name, "=") {
 			message = chunkSource(name) + strings.TrimPrefix(message, name)
 		}
-		return nil, &lua.ApiError{Type: lua.ApiErrorSyntax, Object: lua.LString(message), Cause: err}
+		return nil, "", "", &lua.ApiError{Type: lua.ApiErrorSyntax, Object: lua.LString(message), Cause: err}
 	}
-	marker, n := rewritePow(chunk)
+	if !validBufferLocals(chunk, argLocals) {
+		return nil, "", "", errors.New("invalid buffer local declarations")
+	}
+	powMarker, argMarker, _ := rewriteBufferConstants(chunk, argLocals)
 	proto, err := lua.Compile(chunk, name)
 	if err != nil {
-		return nil, &lua.ApiError{Type: lua.ApiErrorSyntax, Object: lua.LString(err.Error()), Cause: err}
+		return nil, "", "", &lua.ApiError{Type: lua.ApiErrorSyntax, Object: lua.LString(err.Error()), Cause: err}
 	}
-	if n != 0 {
-		bindPow(proto, marker, L.NewFunction(powOp))
-	}
-	return L.NewFunctionFromProto(proto), nil
+	return proto, powMarker, argMarker, nil
 }
 
 func bindPow(proto *lua.FunctionProto, marker lua.LString, fn *lua.LFunction) {
@@ -87,20 +99,58 @@ func loadFile(L *lua.LState, path string) (*lua.LFunction, error) {
 }
 
 // A function-position string emits LOADK. Use a NUL marker outside the source's literals because the compiler deduplicates constants.
-func rewritePow(chunk []ast.Stmt) (lua.LString, int) {
+func validBufferLocals(chunk []ast.Stmt, count int) bool {
+	if count < 0 || count > len(chunk) {
+		return false
+	}
+	for _, stmt := range chunk[:count] {
+		local, ok := stmt.(*ast.LocalAssignStmt)
+		if !ok || len(local.Names) != 1 || len(local.Exprs) != 1 {
+			return false
+		}
+		if _, ok := local.Exprs[0].(*ast.NilExpr); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func rewriteBufferConstants(chunk []ast.Stmt, argLocals int) (lua.LString, lua.LString, int) {
 	r := &powRewriter{strings: make(map[string]struct{})}
 	r.stmts(chunk)
-	marker := "\x00pow"
+	var powMarker, argMarker lua.LString
+	if len(r.calls) != 0 {
+		powMarker = r.marker("\x00pow")
+		for _, fn := range r.calls {
+			fn.Value = string(powMarker)
+		}
+	}
+	if argLocals != 0 {
+		argMarker = r.marker("\x00buffer")
+		for i := range argLocals {
+			local := chunk[i].(*ast.LocalAssignStmt)
+			line := local.Line()
+			target := &ast.StringExpr{Value: string(argMarker)}
+			target.SetLine(line)
+			index := &ast.NumberExpr{Value: strconv.Itoa(i + 1)}
+			index.SetLine(line)
+			call := &ast.FuncCallExpr{Func: target, Args: []ast.Expr{index}}
+			call.SetLine(line)
+			local.Exprs[0] = call
+		}
+	}
+	return powMarker, argMarker, len(r.calls)
+}
+
+// A function-position string emits LOADK. Choose markers outside the decoded literals.
+func (r *powRewriter) marker(prefix string) lua.LString {
+	marker := prefix
 	for i := 1; ; i++ {
 		if _, exists := r.strings[marker]; !exists {
-			break
+			return lua.LString(marker)
 		}
-		marker = "\x00pow" + strconv.Itoa(i)
+		marker = prefix + strconv.Itoa(i)
 	}
-	for _, fn := range r.calls {
-		fn.Value = marker
-	}
-	return lua.LString(marker), len(r.calls)
 }
 
 type powRewriter struct {

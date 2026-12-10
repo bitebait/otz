@@ -3,8 +3,6 @@
 package script
 
 import (
-	"strconv"
-
 	lua "github.com/yuin/gopher-lua"
 
 	"github.com/bitebait/otz/internal/world"
@@ -17,10 +15,10 @@ func (c *CreatureEvent) executeTrade(p, partner Player, it, counter *world.Item)
 		who = "CreatureEvent::executeTradeAccept"
 	}
 	item := itemOrNil(it)
-	return c.execEvent(who, p.Position(), func(env *scriptEnv) string {
-		return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-			"local target = " + strconv.FormatUint(uint64(env.addThing(creatureThing(partner))), 10) + "\n" +
-			streamThing("item", item, env, env.addThing(item))
+	return c.execEvent(who, p.Position(), func(env *scriptEnv, b *eventLocals) {
+		bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+		bufferNumber(b, "target", env.addThing(creatureThing(partner)))
+		b.thingTable("item", item, env, env.addThing(item))
 	}, func(L *lua.LState, env *scriptEnv) int {
 		L.Push(lua.LNumber(env.addThing(creatureThing(p))))
 		L.Push(lua.LNumber(env.addThing(creatureThing(partner))))

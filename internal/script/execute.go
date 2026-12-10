@@ -14,16 +14,16 @@ import (
 	"github.com/bitebait/otz/internal/world"
 )
 
-func (e *Event) execEvent(who string, pos position.Position, locals func(env *scriptEnv) string, args func(L *lua.LState, env *scriptEnv) int, selectors ...AuditSelector) bool {
+func (e *Event) execEvent(who string, pos position.Position, locals func(*scriptEnv, *eventLocals), args func(L *lua.LState, env *scriptEnv) int, selectors ...AuditSelector) bool {
 	return e.execWithBufferEnv(who, pos, locals, args, true, selectors...)
 }
 
 // Buffer events build locals in the outer environment before loading into a nested one.
-func (c *CreatureEvent) execEvent(who string, pos position.Position, locals func(env *scriptEnv) string, args func(L *lua.LState, env *scriptEnv) int, selectors ...AuditSelector) bool {
+func (c *CreatureEvent) execEvent(who string, pos position.Position, locals func(*scriptEnv, *eventLocals), args func(L *lua.LState, env *scriptEnv) int, selectors ...AuditSelector) bool {
 	return c.Event.execWithBufferEnv(who, pos, locals, args, false, selectors...)
 }
 
-func (e *Event) execWithBufferEnv(who string, pos position.Position, locals func(env *scriptEnv) string, args func(L *lua.LState, env *scriptEnv) int, inheritBufferEnv bool, selectors ...AuditSelector) bool {
+func (e *Event) execWithBufferEnv(who string, pos position.Position, locals func(*scriptEnv, *eventLocals), args func(L *lua.LState, env *scriptEnv) int, inheritBufferEnv bool, selectors ...AuditSelector) bool {
 	var key AuditSelector
 	if len(selectors) != 0 {
 		key = selectors[0]
@@ -51,7 +51,9 @@ func (e *Event) execWithBufferEnv(who string, pos position.Position, locals func
 	if e.scripted == eventScriptBuffer {
 		env.realPos = pos
 		result := true
-		if e.deps.loadLuaBuffer(in, locals(env)+e.scriptData, func(inner *luavm.Env) {
+		prefix := &eventLocals{L: in.State()}
+		locals(env, prefix)
+		if e.runEventBuffer(prefix, func(inner *luavm.Env) {
 			if inheritBufferEnv {
 				buffer := e.deps.envOf(inner)
 				buffer.bufferParent = env
@@ -59,7 +61,7 @@ func (e *Event) execWithBufferEnv(who string, pos position.Position, locals func
 				maps.Copy(buffer.local, env.local)
 			}
 			audit.enter()
-		}, &e.audit) {
+		}) {
 			result = in.GlobalBool("_result", true)
 		} else {
 			audit.ensureError(who, "Call stack overflow.")
@@ -84,8 +86,9 @@ func (e *Event) execWithBufferEnv(who string, pos position.Position, locals func
 
 func (e *Event) execVariant(who string, p Creature, v luaVariant) bool {
 	return e.execEvent(who, p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" + streamVariant(v)
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+			b.table("var", streamVariant(v), variantTable(b.L, v, v.text))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))
@@ -96,8 +99,8 @@ func (e *Event) execVariant(who string, p Creature, v luaVariant) bool {
 
 func (c *CreatureEvent) executeLogin(p Player) bool {
 	return c.execEvent("CreatureEvent::executeLogin", p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))
@@ -107,9 +110,9 @@ func (c *CreatureEvent) executeLogin(p Player) bool {
 
 func (c *CreatureEvent) executeLogout(p Player, forceLogout bool) bool {
 	return c.execEvent("CreatureEvent::executeLogout", p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-				"local forceLogout = " + strconv.FormatBool(forceLogout) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+			b.boolean("forceLogout", forceLogout)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))
@@ -120,9 +123,9 @@ func (c *CreatureEvent) executeLogout(p Player, forceLogout bool) bool {
 
 func (c *CreatureEvent) executeThink(cr Creature, interval uint32) bool {
 	return c.execEvent("CreatureEvent::executeThink", cr.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(cr))), 10) + "\n" +
-				"local interval = " + strconv.FormatUint(uint64(interval), 10) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(cr)))
+			bufferNumber(b, "interval", interval)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(cr))))
@@ -185,11 +188,11 @@ func (c *CreatureEvent) executeMail(owner, other Player, item *world.Item, openB
 	}
 	t := itemThing(item)
 	return c.execEvent(who, owner.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(owner))), 10) + "\n" +
-				"local " + counterpart + " = " + strconv.FormatUint(uint64(otherUID(env)), 10) + "\n" +
-				streamThing("item", t, env, env.addThing(t)) +
-				"local openBox = " + strconv.FormatBool(openBox) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(owner)))
+			bufferNumber(b, counterpart, otherUID(env))
+			b.thingTable("item", t, env, env.addThing(t))
+			b.boolean("openBox", openBox)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(owner))))
@@ -202,10 +205,11 @@ func (c *CreatureEvent) executeMail(owner, other Player, item *world.Item, openB
 
 func (c *CreatureEvent) executeMoveItem(actor Creature, item *world.Item, from, to position.Position) bool {
 	return c.execEvent("CreatureEvent::executeMoveItem", to,
-		func(env *scriptEnv) string {
-			return streamThing("moveItem", itemThing(item), env, env.addThing(itemThing(item))) +
-				streamPosition("position", from, 0) + streamPosition("position", to, 0) +
-				"local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(actor))), 10) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			b.thingTable("moveItem", itemThing(item), env, env.addThing(itemThing(item)))
+			b.position("position", from, 0)
+			b.position("position", to, 0)
+			bufferNumber(b, "cid", env.addThing(creatureThing(actor)))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(pushThing(L, itemThing(item), env, env.addThing(itemThing(item))))
@@ -228,9 +232,9 @@ func (c *CreatureEvents) executeMoveItems(actor Creature, item *world.Item, from
 
 func (c *CreatureEvent) executePush(p Player, target Creature) bool {
 	return c.execEvent("CreatureEvent::executePush", p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-				"local target = " + strconv.FormatUint(uint64(env.addThing(creatureThing(target))), 10) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+			bufferNumber(b, "target", env.addThing(creatureThing(target)))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))
@@ -264,26 +268,36 @@ func (c *CreatureEvent) pushDeathList(L *lua.LState, env *scriptEnv, list []worl
 	L.Push(t)
 }
 
-func (c *CreatureEvent) streamDeathList(env *scriptEnv, list []world.DeathEntry) string {
-	var b strings.Builder
-	b.WriteString("local deathList = {}\n")
+func (c *CreatureEvent) bufferDeathList(b *eventLocals, env *scriptEnv, list []world.DeathEntry) {
+	table := b.L.NewTable()
+	b.table("deathList", "local deathList = {}\n", table)
+	// The legacy prefix calls a missing table method for non-empty lists.
+	b.trap = "if deathList[0] then deathList:insert() end\n"
+	if len(list) != 0 {
+		table.RawSetInt(0, lua.LTrue)
+	}
+	line := strings.Count(b.text.String(), "\n") + 1
 	for _, e := range list {
 		uid, name, creature := c.deathKiller(env, e)
-		b.WriteString("deathList:insert(")
+		b.text.WriteString("deathList:insert(")
 		if creature {
-			b.WriteString(strconv.FormatUint(uint64(uid), 10))
+			b.text.WriteString(strconv.FormatUint(uint64(uid), 10))
 		} else {
-			b.WriteString(name)
+			b.text.WriteString(name)
+			if b.prefixError == "" && (name == "life drain" || name == "mana drain") {
+				b.prefixError = luavm.BufferUnexpectedToken(line, "drain")
+			}
 		}
-		b.WriteString(")\n")
+		b.text.WriteString(")\n")
+		line++
 	}
-	return b.String()
 }
 
 func (c *CreatureEvent) executePrepareDeath(cr Creature, list []world.DeathEntry) bool {
 	return c.execEvent("CreatureEvent::executePrepareDeath", cr.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(cr))), 10) + "\n" + c.streamDeathList(env, list)
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(cr)))
+			c.bufferDeathList(b, env, list)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(cr))))
@@ -294,10 +308,12 @@ func (c *CreatureEvent) executePrepareDeath(cr Creature, list []world.DeathEntry
 
 func (c *CreatureEvent) executeDeath(cr Creature, corpse *world.Item, list []world.DeathEntry) bool {
 	return c.execEvent("CreatureEvent::executeDeath", cr.Position(),
-		func(env *scriptEnv) string {
+		func(env *scriptEnv, b *eventLocals) {
 			env.addVirtual(corpse)
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(cr))), 10) + "\n" +
-				streamThing("corpse", itemOrNil(corpse), env, env.addThing(itemOrNil(corpse))) + c.streamDeathList(env, list)
+			bufferNumber(b, "cid", env.addThing(creatureThing(cr)))
+			dead := itemOrNil(corpse)
+			b.thingTable("corpse", dead, env, env.addThing(dead))
+			c.bufferDeathList(b, env, list)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			env.addVirtual(corpse)
@@ -320,12 +336,12 @@ func (c *CreatureEvent) executeKill(killer, target Creature, e world.DeathEntry)
 		flags |= 4
 	}
 	return c.execEvent("CreatureEvent::executeKill", killer.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(killer))), 10) + "\n" +
-				"local target = " + strconv.FormatUint(uint64(env.addThing(creatureThing(target))), 10) + "\n" +
-				"local damage = " + strconv.FormatInt(int64(e.Damage), 10) + "\n" +
-				"local flags = " + strconv.FormatUint(uint64(flags), 10) + "\n" +
-				"local war = " + strconv.FormatUint(uint64(e.WarID), 10) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(killer)))
+			bufferNumber(b, "target", env.addThing(creatureThing(target)))
+			bufferNumber(b, "damage", e.Damage)
+			bufferNumber(b, "flags", flags)
+			bufferNumber(b, "war", e.WarID)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(killer))))

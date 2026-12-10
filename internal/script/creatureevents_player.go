@@ -25,17 +25,20 @@ func (c *CreatureEvent) executeChannelLeave(p Player, channel uint16, users []Pl
 func (c *CreatureEvent) executeChannel(who string, p Player, channel uint16, users []Player) bool {
 	users = slices.DeleteFunc(slices.Clone(users), func(u Player) bool { return u.LoggingOut() })
 	return c.execEvent(who, p.Position(),
-		func(env *scriptEnv) string {
+		func(env *scriptEnv, locals *eventLocals) {
+			bufferNumber(locals, "cid", env.addThing(creatureThing(p)))
+			bufferNumber(locals, "channel", channel)
 			var b strings.Builder
-			b.WriteString("local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-				"local channel = " + strconv.FormatUint(uint64(channel), 10) + "\n" +
-				"local users = {")
-			for _, user := range users {
-				b.WriteString(strconv.FormatUint(uint64(env.addThing(creatureThing(user))), 10))
+			b.WriteByte('{')
+			t := locals.L.CreateTable(len(users), 0)
+			for i, user := range users {
+				uid := env.addThing(creatureThing(user))
+				b.WriteString(strconv.FormatUint(uint64(uid), 10))
 				b.WriteByte(',')
+				t.RawSetInt(i+1, lua.LNumber(uid))
 			}
-			b.WriteString("}\n")
-			return b.String()
+			b.WriteByte('}')
+			locals.add("users", b.String(), t)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))
@@ -51,11 +54,11 @@ func (c *CreatureEvent) executeChannel(who string, p Player, channel uint16, use
 
 func (c *CreatureEvent) executeAdvance(p Player, skill uint8, oldLevel, newLevel uint32) bool {
 	return c.execEvent("CreatureEvent::executeAdvance", p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-				"local skill = " + strconv.FormatUint(uint64(skill), 10) + "\n" +
-				"local oldLevel = " + strconv.FormatUint(uint64(oldLevel), 10) + "\n" +
-				"local newLevel = " + strconv.FormatUint(uint64(newLevel), 10) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+			bufferNumber(b, "skill", skill)
+			bufferNumber(b, "oldLevel", oldLevel)
+			bufferNumber(b, "newLevel", newLevel)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))
@@ -68,11 +71,11 @@ func (c *CreatureEvent) executeAdvance(p Player, skill uint8, oldLevel, newLevel
 
 func (c *CreatureEvent) executeLook(p Player, t thing, pos position.Position, stackpos int16, lookDistance int32) bool {
 	return c.execEvent("CreatureEvent::executeLook", p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-				"local thing = " + strconv.FormatUint(uint64(env.addThing(t)), 10) + "\n" +
-				streamPosition("position", pos, int(stackpos)) +
-				"local lookDistance = " + strconv.FormatInt(int64(lookDistance), 10) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+			bufferNumber(b, "thing", env.addThing(t))
+			b.position("position", pos, int(stackpos))
+			bufferNumber(b, "lookDistance", lookDistance)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))
@@ -86,10 +89,10 @@ func (c *CreatureEvent) executeLook(p Player, t thing, pos position.Position, st
 func (c *CreatureEvent) executeTextEdit(p Player, item *world.Item, text string) bool {
 	t := itemThing(item)
 	return c.execEvent("CreatureEvent::executeTextEdit", p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-				streamThing("item", t, env, env.addThing(t)) +
-				"local newText = " + addQuoted(cString(text)) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+			b.thingTable("item", t, env, env.addThing(t))
+			b.quoted("newText", cString(text))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))
@@ -101,9 +104,9 @@ func (c *CreatureEvent) executeTextEdit(p Player, item *world.Item, text string)
 
 func (c *CreatureEvent) executeReportBug(p Player, comment string) bool {
 	return c.execEvent("CreatureEvent::executeReportBug", p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-				"local comment = " + addQuoted(cString(comment)) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+			b.quoted("comment", cString(comment))
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))
@@ -114,10 +117,10 @@ func (c *CreatureEvent) executeReportBug(p Player, comment string) bool {
 
 func (c *CreatureEvent) executeExtendedOpcode(p Player, opcode uint8, buffer string) bool {
 	return c.execEvent("CreatureEvent::executeRemoved", p.Position(),
-		func(env *scriptEnv) string {
-			return "local cid = " + strconv.FormatUint(uint64(env.addThing(creatureThing(p))), 10) + "\n" +
-				"local opcode = " + strconv.Itoa(int(opcode)) + "\n" +
-				"local buffer = " + addQuoted(buffer) + "\n"
+		func(env *scriptEnv, b *eventLocals) {
+			bufferNumber(b, "cid", env.addThing(creatureThing(p)))
+			bufferNumber(b, "opcode", opcode)
+			b.quoted("buffer", buffer)
 		},
 		func(L *lua.LState, env *scriptEnv) int {
 			L.Push(lua.LNumber(env.addThing(creatureThing(p))))

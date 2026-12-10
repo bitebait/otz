@@ -3,8 +3,6 @@
 package script
 
 import (
-	"fmt"
-
 	lua "github.com/yuin/gopher-lua"
 
 	"github.com/bitebait/otz/internal/enums"
@@ -234,9 +232,9 @@ func (h *Hooks) OnTarget(actor, target *world.Creature) bool {
 	for _, ev := range h.m.CreatureEvents.creatureEventsOf(attacker, CreatureEventTarget) {
 		// Preserve uint32 creature UIDs in both event execution modes.
 		if !ev.execEvent("CreatureEvent::executeTarget", attacker.Position(),
-			func(env *scriptEnv) string {
-				return fmt.Sprintf("local cid = %d\nlocal target = %d\n",
-					env.addThing(creatureThing(attacker)), env.addThing(creatureThing(victim)))
+			func(env *scriptEnv, b *eventLocals) {
+				bufferNumber(b, "cid", env.addThing(creatureThing(attacker)))
+				bufferNumber(b, "target", env.addThing(creatureThing(victim)))
 			},
 			func(L *lua.LState, env *scriptEnv) int {
 				L.Push(lua.LNumber(env.addThing(creatureThing(attacker))))
