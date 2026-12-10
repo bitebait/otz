@@ -460,15 +460,22 @@ func (a *luaAPI) getSpectators(L *lua.LState) int {
 	rangeX := int32(uint32(p.number()))
 	center, _ := p.position()
 	env := a.env(L)
-	t := L.NewTable()
-	for _, c := range a.d.EntityLookup.Spectators(center, rangeX, rangeY, multifloor) {
+	spectators := a.d.EntityLookup.Spectators(center, rangeX, rangeY, multifloor)
+	count := 0
+	for _, c := range spectators {
+		if !c.LoggingOut() {
+			count++
+		}
+	}
+	if count == 0 {
+		L.Push(lua.LNil)
+		return 1
+	}
+	t := L.CreateTable(min(count, lua.MaxArrayIndex-1), 0)
+	for _, c := range spectators {
 		if !c.LoggingOut() {
 			t.Append(lua.LNumber(env.addThing(creatureThing(c))))
 		}
-	}
-	if t.Len() == 0 {
-		L.Push(lua.LNil)
-		return 1
 	}
 	L.Push(t)
 	return 1

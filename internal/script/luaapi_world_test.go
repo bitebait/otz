@@ -3,6 +3,7 @@
 package script
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"maps"
@@ -15,6 +16,7 @@ import (
 	"github.com/bitebait/otz/internal/datapack"
 	"github.com/bitebait/otz/internal/db/dbtest"
 	"github.com/bitebait/otz/internal/enums"
+	"github.com/bitebait/otz/internal/items"
 	"github.com/bitebait/otz/internal/luavm"
 	"github.com/bitebait/otz/internal/persist"
 	"github.com/bitebait/otz/internal/position"
@@ -126,6 +128,83 @@ func TestTileEffectsShootTextAndSpectators(t *testing.T) {
 		assert(doTileAddItemEx({x = 100, y = 100, z = 7}, 123456) == false)
 		assert(doTileAddItemEx({x = 100, y = 100, z = 7}, cid) == false)`)
 	w.wantLog(t, "(luaDoCleanTile) Tile not found\n", "(luaDoTileAddItemEx) Tile not found\n", "(luaDoTileAddItemEx) Item not found\n")
+}
+
+func TestGetSpectatorsPreservesOrderAndSkipsLoggingOut(t *testing.T) {
+	w := newTestWorld(t)
+	leaving := w.host.add(newFakePlayer(0x10000002, "Leaving", testPos))
+	leaving.loggingOut = true
+	monster := w.host.add(&fakeUnit{id: 0x40000003, name: "Monster", pos: testPos, monster: true})
+
+	for _, tc := range []struct {
+		name       string
+		spectators []Creature
+		args       string
+		query      string
+		check      string
+	}{
+		{name: "empty", args: "0, 0", query: "0,0,false", check: "s == nil"},
+		{name: "all leaving", spectators: []Creature{leaving}, args: "0, 0, 0", query: "0,0,false", check: "s == nil"},
+		{name: "one", spectators: []Creature{leaving, w.p}, args: "0, 0, 1", query: "0,0,true", check: "#s == 1 and s[1] == cid"},
+		{
+			name: "mixed with repetition", spectators: []Creature{monster, leaving, w.p, monster},
+			args: "4294967295, 2, 1", query: "-1,2,true",
+			check: "#s == 3 and s[1] == 0x40000003 and s[2] == cid and s[3] == s[1] and getCreatureName(s[1]) == 'Monster'",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w.host.spectators = tc.spectators
+			w.host.calls = nil
+			w.mustCast(t, `local s = getSpectators({x = 100, y = 100, z = 7}, `+tc.args+`) assert(`+tc.check+`)`)
+			want := []string{"Spectators(" + testPos.String() + "," + tc.query + ")"}
+			if !slices.Equal(w.host.calls, want) {
+				t.Errorf("host calls = %q, want %q", w.host.calls, want)
+			}
+		})
+	}
+}
+
+func BenchmarkGetSpectators(b *testing.B) {
+	for _, tc := range []struct {
+		name    string
+		count   int
+		leaving bool
+	}{
+		{name: "empty"},
+		{name: "filtered", count: 32, leaving: true},
+		{name: "crowd", count: 128},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			host := newFakeHost(new(items.Catalog))
+			for i := range tc.count {
+				c := &fakeUnit{id: uint32(0x40000001 + i), pos: testPos, monster: true, loggingOut: tc.leaving}
+				host.spectators = append(host.spectators, c)
+			}
+			var log bytes.Buffer
+			deps := &Deps{Stack: luavm.NewEnvStack(&log), EntityLookup: host}
+			in := luavm.New(luavm.Options{Stack: deps.Stack})
+			in.InitState()
+			defer in.Close()
+			if !in.ReserveEnv() {
+				b.Fatal("could not reserve script environment")
+			}
+			defer in.ReleaseEnv()
+			api := luaAPI{d: deps}
+			L := in.State()
+			pos := pushPosition(L, testPos, 0)
+			getSpectators := L.NewFunction(api.getSpectators)
+			b.ReportAllocs()
+			for b.Loop() {
+				L.Push(getSpectators)
+				L.Push(pos)
+				L.Push(lua.LNumber(3))
+				L.Push(lua.LNumber(3))
+				L.Call(3, 1)
+				L.Pop(1)
+				host.calls = host.calls[:0]
+			}
+		})
+	}
 }
 
 func TestNameGUIDAccountAndIPLookups(t *testing.T) {
