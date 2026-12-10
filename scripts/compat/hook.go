@@ -57,11 +57,11 @@ import (
 )
 
 const (
-	statePending  = "pendente"
-	stateDone     = "implementado"
-	statePartial  = "parcial"
-	stateNamedErr = "erro nomeado"
-	stateAbsent   = "ausente"
+	statePending  = "pending"
+	stateDone     = "implemented"
+	statePartial  = "partial"
+	stateNamedErr = "named error"
+	stateAbsent   = "absent"
 )
 
 // xmlLoaders maps each XML family to anchored patterns for the original Class::function loader symbols
