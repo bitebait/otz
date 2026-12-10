@@ -133,11 +133,16 @@ func TestPushOutfitFields(t *testing.T) {
 			name:   "populated",
 			outfit: enums.Outfit{LookType: 128, LookTypeEx: 512, LookHead: 3, LookBody: 4, LookLegs: 5, LookFeet: 6, LookAddons: 2},
 		},
+		{
+			name:   "max fields",
+			outfit: enums.Outfit{LookType: 65535, LookTypeEx: 65535, LookHead: 255, LookBody: 255, LookLegs: 255, LookFeet: 255, LookAddons: 255},
+		},
 		{name: "zero"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			outfit := pushOutfit(L, tc.outfit)
-			if outfit == pushOutfit(L, tc.outfit) {
+			other := pushOutfit(L, tc.outfit)
+			if outfit == other {
 				t.Fatal("expected a separate outfit table for each call")
 			}
 			assertLuaTableFields(t, outfit,
@@ -149,6 +154,13 @@ func TestPushOutfitFields(t *testing.T) {
 				luaTableField{"lookFeet", lua.LNumber(tc.outfit.LookFeet)},
 				luaTableField{"lookAddons", lua.LNumber(tc.outfit.LookAddons)},
 			)
+			if got := outfit.RawGetString("absent"); got != lua.LNil {
+				t.Fatalf("absent field = %v, want nil", got)
+			}
+			outfit.RawSetString("lookType", lua.LNumber(-1))
+			if got := other.RawGetString("lookType"); got != lua.LNumber(tc.outfit.LookType) {
+				t.Fatalf("lookType of separate outfit = %v, want %d", got, tc.outfit.LookType)
+			}
 		})
 	}
 }

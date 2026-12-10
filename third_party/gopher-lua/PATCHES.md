@@ -20,6 +20,9 @@ only Go standard-library dependencies.
 | Math, OS and I/O | `mathlib.go`, `oslib.go`, `osclock_*.go`, `iolib.go`, and `utils.go` cover infinity, state-local random generators, Lua 5.1 time conversions, process CPU time on supported platforms, file modes and buffering, and `io.popen` cleanup. |
 | VM, errors and coroutines | `compile.go`, `function.go`, `debuglib.go`, `indexerror.go`, `state.go`, `vm.go`, and their `_state.go` and `_vm.go` templates preserve source names and line information, recover protected calls, and handle coroutine errors and varargs. `NEWTABLE` decodes the compiler's floating-byte capacity hints with a bounded initial reservation. `SETLIST` can retain nil list fields within this reservation. `stack_values.go` exposes live VM values for the host's reachability checks. |
 
+`LState.CreateStringMapTable` reserves both the string map and the
+insertion-order slice. It builds the cursor index on demand.
+
 Local regression tests live in this module and in `internal/luavm` and
 `internal/script`. The latter packages include fixtures generated with PUC
 Lua 5.1.5. The root `go test ./...` excludes this nested module.
