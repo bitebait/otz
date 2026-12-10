@@ -132,10 +132,10 @@ func TestCastMirrorsSkillsStatsAndConditions860(t *testing.T) {
 		inCast bool
 	}{
 		{"Alice", alice, true},
-		{"Alice/espectador 1", dialViewer("Alice"), true},
-		{"Alice/espectador 2", dialViewer("Alice"), true},
+		{"Alice/viewer 1", dialViewer("Alice"), true},
+		{"Alice/viewer 2", dialViewer("Alice"), true},
 		{"Bob", bob, false},
-		{"Bob/espectador", dialViewer("Bob"), false},
+		{"Bob/viewer", dialViewer("Bob"), false},
 	}
 
 	checkStep := func(t *testing.T, step string, change func(*world.Game), skills *testclient.Skills, stats *testclient.Stats) {
@@ -196,10 +196,10 @@ func TestCastMirrorsSkillsStatsAndConditions860(t *testing.T) {
 		name          string
 		skills, stats bool
 	}{
-		{"skills_e_stats", true, true},
-		{"so_skills", true, false},
-		{"so_stats", false, true},
-		{"deltas_zero", false, false},
+		{"skills_and_stats", true, true},
+		{"skills_only", true, false},
+		{"stats_only", false, true},
+		{"zero_deltas", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			spec := world.ConditionSpec{Type: attributes, ID: enums.CONDITIONID_COMBAT, SubID: 224, Ticks: -1}
@@ -219,12 +219,12 @@ func TestCastMirrorsSkillsStatsAndConditions860(t *testing.T) {
 				added.MagicLevel += 3
 				applyStats, endStats = &added, &baseStats
 			}
-			checkStep(t, "aplicar", func(g *world.Game) {
+			checkStep(t, "apply", func(g *world.Game) {
 				if !g.ApplyCondition(pid, spec) || !g.PlayerByID(pid).HasCondition(attributes, spec.SubID) {
 					t.Error("the condition was not applied.")
 				}
 			}, applySkills, applyStats)
-			checkStep(t, "remover", func(g *world.Game) {
+			checkStep(t, "remove", func(g *world.Game) {
 				if !g.RemoveCondition(pid, attributes, spec.SubID) || g.PlayerByID(pid).HasCondition(attributes, spec.SubID) {
 					t.Error("condition not removed")
 				}
@@ -341,7 +341,7 @@ func TestCastMirrorsVisibleCombatDamageAndSkulls860(t *testing.T) {
 		}
 	}, map[string][]update{
 		"Alice": {hit, hit},
-		"Bob":   {{0x86, a, 0}, hit, hit}, // Player::blockHit: private mark on Alice before both HP updates.
+		"Bob":   {{0x86, a, 0}, hit, hit}, // Bob sees the private mark on Alice before either HP update.
 	})
 
 	check("cure in ghost", func(g *world.Game) {
@@ -424,7 +424,7 @@ func TestCastMirrorsPartyShieldsWithinSight860(t *testing.T) {
 		}
 	}
 	for _, p := range peers {
-		barrier("entrada", p)
+		barrier("entry", p)
 		if p.client.V.CreaturePos[aID] != a.V.Pos || p.client.V.CreaturePos[bID] != b.V.Pos {
 			t.Fatalf("%s should see Alice and Bob before the invitation", p.name)
 		}
@@ -474,8 +474,8 @@ func TestCastMirrorsPartyShieldsWithinSight860(t *testing.T) {
 		}
 	}
 	invite := func() error { return a.InviteParty(bID) }
-	check("convite", a, invite, enums.SHIELD_WHITEBLUE, enums.SHIELD_WHITEYELLOW)
-	check("ingresso", b, func() error { return b.JoinParty(aID) }, enums.SHIELD_BLUE, enums.SHIELD_YELLOW)
+	check("invite", a, invite, enums.SHIELD_WHITEBLUE, enums.SHIELD_WHITEYELLOW)
+	check("join", b, func() error { return b.JoinParty(aID) }, enums.SHIELD_BLUE, enums.SHIELD_YELLOW)
 
 	w.onQueue(func(g *world.Game) {
 		g.PlayerLeaveParty(bID)
@@ -489,7 +489,7 @@ func TestCastMirrorsPartyShieldsWithinSight860(t *testing.T) {
 		}
 	})
 	for _, p := range peers {
-		barrier("fim da party e teleporte", p)
+		barrier("party disband and teleport", p)
 	}
 	check("invitation out of sight", a, invite, enums.SHIELD_NONE, enums.SHIELD_NONE)
 	w.onQueue(func(g *world.Game) {
@@ -677,8 +677,8 @@ func TestLuaSkullUpdateReachesVisibleClientsAndViewers860(t *testing.T) {
 		end  int64 // Unix seconds, as used by doPlayerSetSkullEnd.
 		want enums.Skulls
 	}{
-		{"aplica", time.Now().Add(time.Minute).Unix(), enums.SKULL_RED},
-		{"limpa", 0, enums.SKULL_NONE},
+		{"apply", time.Now().Add(time.Minute).Unix(), enums.SKULL_RED},
+		{"clear", 0, enums.SKULL_NONE},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var marks [len(peers)]int

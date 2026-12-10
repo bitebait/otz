@@ -610,7 +610,7 @@ func TestStatusTimeoutBeforeUnixEpoch(t *testing.T) {
 	}
 }
 
-// Only a request that reaches Status::getInstance can initialize uptime.
+// The first accepted status query starts the uptime clock.
 func TestUptimeStartOnlyWhenTouched(t *testing.T) {
 	s, b, ck, _ := freshServer(t, 5000)
 	addr := startServer(t, s)
@@ -696,7 +696,7 @@ func TestConfigFromHolderEachUse(t *testing.T) {
 func TestStatusTimedGhostIsDecidedAtResponseTime(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
-		until      int64 // GhostUntil uses OTSYS_TIME milliseconds.
+		until      int64 // Milliseconds from the response time to the ghost deadline.
 		ghost      bool
 		hidden     bool
 		noDeadline bool
@@ -767,7 +767,7 @@ func TestStatusTimedGhostExpiresWithoutRepublishing(t *testing.T) {
 	}
 	ck.advance(10 * time.Millisecond) // A ghost is still hidden exactly at the deadline.
 	if got := query(t, addr, []byte{0xFF, 0x01, 0x20, 0x00}); !bytes.Equal(got, frame(hidden)) {
-		t.Fatalf("no ms do fim: %x", got)
+		t.Fatalf("at the deadline: %x", got)
 	}
 	ck.advance(time.Millisecond)
 	if got := query(t, addr, []byte{0xFF, 0x01, 0x20, 0x00}); !bytes.Equal(got, frame(shown)) {
@@ -911,7 +911,7 @@ func TestStatus_FlagsEncoding(t *testing.T) {
 		t.Errorf("0xffff returned others blocks that 0x00ff: %x", got)
 	}
 	if got := query(t, addr, []byte{0xff, 0x01, 0, 0xff}); !bytes.Equal(got, []byte{0, 0}) {
-		t.Errorf("0xff00 emitiu blocos: %x", got)
+		t.Errorf("0xff00 emitted blocks: %x", got)
 	}
 	for _, tc := range []struct {
 		name string

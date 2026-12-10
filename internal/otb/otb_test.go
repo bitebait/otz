@@ -37,13 +37,13 @@ func TestOpenTree(t *testing.T) {
 	}
 	c1, c2 := tr.Children[0], tr.Children[1]
 	if c1.Type != 1 || !bytes.Equal(c1.Props, []byte{NodeEnd, EscapeChar}) || len(c1.Children) != 1 {
-		t.Fatalf("filho1: %+v", c1)
+		t.Fatalf("first child: %+v", c1)
 	}
 	if c1.Children[0].Type != 0xFE || len(c1.Children[0].Props) != 0 {
-		t.Fatalf("neto: %+v", c1.Children[0])
+		t.Fatalf("grandchild: %+v", c1.Children[0])
 	}
 	if c2.Type != 2 || len(c2.Props) != 0 || len(c2.Children) != 0 {
-		t.Fatalf("filho2: %+v", c2)
+		t.Fatalf("second child: %+v", c2)
 	}
 }
 
@@ -65,7 +65,7 @@ func TestChildrenSkipSubtree(t *testing.T) {
 		types = append(types, n.Type())
 	}
 	if !bytes.Equal(types, []byte{1, 2}) {
-		t.Fatalf("tipos = %v", types)
+		t.Fatalf("types = %v", types)
 	}
 
 	it = r.Root().Children()
@@ -73,7 +73,7 @@ func TestChildrenSkipSubtree(t *testing.T) {
 	sub := n.Children()
 	g, ok, err := sub.Next()
 	if err != nil || !ok || g.Type() != 0xFE {
-		t.Fatalf("neto: %v %v %v", g, ok, err)
+		t.Fatalf("grandchild: %v %v %v", g, ok, err)
 	}
 	if _, ok, _ = sub.Next(); ok {
 		t.Fatal("the grandchild should be the only one")
@@ -93,7 +93,7 @@ func TestParseErrors(t *testing.T) {
 		data []byte
 		code Code
 	}{
-		{"curto", []byte{0, 0}, ErrEOF},
+		{"short input", []byte{0, 0}, ErrEOF},
 		{"version 1", []byte{1, 0, 0, 0, NodeStart, 0, NodeEnd}, ErrInvalidFileVersion},
 		{"missing start marker", []byte{0, 0, 0, 0, 0x11, 0}, ErrInvalidFormat},
 		{"truncated", []byte{0, 0, 0, 0, NodeStart, 1, 'x'}, ErrEOF},
@@ -109,7 +109,7 @@ func TestParseErrors(t *testing.T) {
 	_, err := Open(bytes.NewReader(bad), 0)
 	var e *Error
 	if !errors.As(err, &e) || e.Code != ErrInvalidFormat || e.Offset != 9 {
-		t.Errorf("byte solto: %v", err)
+		t.Errorf("stray byte: %v", err)
 	}
 }
 
@@ -395,7 +395,7 @@ func TestReadFileSizeLimit(t *testing.T) {
 	}
 	ok := write("ok.otb", gz(sample()[:min(len(sample()), 200)]))
 	if _, err := ReadFile(ok); err != nil {
-		t.Errorf("gzip pequeno: %v", err)
+		t.Errorf("short gzip input: %v", err)
 	}
 	if got := ErrTooLarge.String(); got != "file too large" {
 		t.Errorf("name = %q", got)
@@ -417,11 +417,11 @@ func TestPropStreamStringFailureConsumesLength(t *testing.T) {
 	}
 	ps = NewPropStream([]byte{2, 0, 'h', 'i', 'z'})
 	if s, ok := ps.String(); !ok || s != "hi" || ps.Size() != 1 {
-		t.Errorf("String boa: %q %v %d", s, ok, ps.Size())
+		t.Errorf("valid String: %q %v %d", s, ok, ps.Size())
 	}
 	ps = NewPropStream([]byte{0xFF, 0xFF, 0xFF, 0xFF, 'x'})
 	if _, ok := ps.LongString(); ok || ps.Size() != 1 {
-		t.Errorf("LongString enorme: ok=%v restam %d", ok, ps.Size())
+		t.Errorf("oversized LongString: ok=%v, %d bytes left", ok, ps.Size())
 	}
 }
 

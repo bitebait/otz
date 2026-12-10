@@ -65,7 +65,7 @@ func TestSendContainerInstanceCapacity(t *testing.T) {
 		ret, added = h.game.AddContainerItem(bag, h.game.CreateItem(amuletID, 1))
 		h.client.SendContainer(2, bag, true)
 		h.client.SendContainer(3, h.game.CreateItem(1988, 1), false)
-		// Container::capacity uses size + 1 when maxSize is zero.
+		// When the maximum size is zero, the capacity sent is the item count plus one.
 		zero := h.game.CreateItem(zeroID, 1)
 		h.client.SendContainer(4, zero, false)
 		zero.AddItem(h.game.CreateItem(amuletID, 1))
@@ -235,7 +235,7 @@ func TestParseThrow(t *testing.T) {
 			"MoveThing(5,100/200/7,3079,1,101/200/7,1)"},
 		{"stackpos 255 becomes -1, count 100", cat([]byte{0x78}, pos(100, 200, 7), le16(2639), []byte{0xFF}, pos(100, 201, 7), []byte{100}),
 			"MoveThing(5,100/200/7,2639,-1,100/201/7,100)"},
-		{"botas para o slot (65535, 8, 0)", cat([]byte{0x78}, pos(100, 200, 7), le16(3079), []byte{1}, pos(0xFFFF, 8, 0), []byte{1}),
+		{"boots to slot (65535, 8, 0)", cat([]byte{0x78}, pos(100, 200, 7), le16(3079), []byte{1}, pos(0xFFFF, 8, 0), []byte{1}),
 			"MoveThing(5,100/200/7,3079,1,65535/8/0,1)"},
 		{"special origin: inventory sprite (65535, 0, 0)", cat([]byte{0x78}, pos(0xFFFF, 0, 0), le16(3079), []byte{0}, pos(101, 200, 7), []byte{1}),
 			"MoveThing(5,65535/0/0,3079,0,101/200/7,1)"},
@@ -312,11 +312,11 @@ func TestTestclientThrowHelpersReachCommands(t *testing.T) {
 	}{
 		{"0x78 tile → slot 8", func() error { return g.Throw(tile, 3079, 1, testclient.InventoryPos(8), 1) },
 			"MoveThing(5,100/200/7,3079,1,65535/8/0,1)"},
-		{"0x78 stackpos -1, 100 unidades", func() error { return g.Throw(tile, 2639, -1, east, 100) },
+		{"0x78 stackpos -1, 100 units", func() error { return g.Throw(tile, 2639, -1, east, 100) },
 			"MoveThing(5,100/200/7,2639,-1,101/200/7,100)"},
 		{"0x78 window 3, index 1 to tile", func() error { return g.Throw(testclient.ContainerPos(3, 1), 3447, 1, tile, 2) },
 			"MoveThing(5,65535/67/1,3447,1,100/200/7,2)"},
-		{"ThrowFromTile (stackpos 1 da View)", func() error { return g.ThrowFromTile(tile, 3079, testclient.InventoryPos(8), 1) },
+		{"ThrowFromTile (stackpos 1 from the View)", func() error { return g.ThrowFromTile(tile, 3079, testclient.InventoryPos(8), 1) },
 			"MoveThing(5,100/200/7,3079,1,65535/8/0,1)"},
 		{"ThrowFromSlot 6 → tile", func() error { return g.ThrowFromSlot(6, east, 1) },
 			"MoveThing(5,65535/6/0,2376,0,101/200/7,1)"},
@@ -413,17 +413,17 @@ func TestTestclientUseHelpersReachCommands(t *testing.T) {
 			"UseItem(5,100/200/7,-1,3,1209,false)"},
 		{"0x82 inventory", func() error { return g.UseItem(testclient.InventoryPos(6), 2376, 0, 0) },
 			"UseItem(5,65535/6/0,0,0,2376,false)"},
-		{"0x82 atalho", func() error { return g.UseItem(testclient.HotkeyPos, 2273, 0, 0) },
+		{"0x82 hotkey", func() error { return g.UseItem(testclient.HotkeyPos, 2273, 0, 0) },
 			"UseItem(5,65535/0/0,0,0,2273,true)"},
 		{"0x83 inventory rune on the tile", func() error {
 			return g.UseItemEx(testclient.InventoryPos(6), 2268, 0, door, 0x0451, -1)
 		}, "UseItemEx(5,65535/6/0,0,2268,100/200/7,-1,1105,false)"},
-		{"0x83 atalho", func() error { return g.UseItemEx(testclient.HotkeyPos, 2268, 0, door, 0, 0) },
+		{"0x83 hotkey", func() error { return g.UseItemEx(testclient.HotkeyPos, 2268, 0, door, 0, 0) },
 			"UseItemEx(5,65535/0/0,0,2268,100/200/7,0,0,true)"},
 		{"0x84 battle window", func() error {
 			return g.UseBattleWindow(testclient.InventoryPos(6), 2268, 0, 0x10000002)
 		}, "UseBattleWindow(5,65535/6/0,0,268435458,2268,false)"},
-		{"0x84 atalho", func() error { return g.UseBattleWindow(testclient.HotkeyPos, 2268, 0, 0x10000002) },
+		{"0x84 hotkey", func() error { return g.UseBattleWindow(testclient.HotkeyPos, 2268, 0, 0x10000002) },
 			"UseBattleWindow(5,65535/0/0,0,268435458,2268,true)"},
 	} {
 		if err := c.send(); err != nil {

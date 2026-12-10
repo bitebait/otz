@@ -220,7 +220,7 @@ func TestParseAreaFrame(t *testing.T) {
 		}
 	}
 	if evs[0].Value != 7 || evs[1].Color != 192 || evs[1].Text != "10" {
-		t.Errorf("valores: %+v %+v", evs[0], evs[1])
+		t.Errorf("values: %+v %+v", evs[0], evs[1])
 	}
 }
 
@@ -348,7 +348,7 @@ func TestParsePayloadRejectsTruncatedWorldUpdatesAndInvalidTileMarkers(t *testin
 		}
 	}
 	for name, pkt := range map[string][]byte{
-		"0x69 marcador 05 FF":       cat([]byte{0x69}, pos5(1, 2, 7), []byte{0x05, 0xFF}),
+		"0x69 marker 05 FF":         cat([]byte{0x69}, pos5(1, 2, 7), []byte{0x05, 0xFF}),
 		"0x69 01 FF after things":   cat([]byte{0x69}, pos5(1, 2, 7), le16(cidGround), []byte{0x01, 0xFF}),
 		"0x69 no thing and no mark": cat([]byte{0x69}, pos5(1, 2, 7)),
 	} {

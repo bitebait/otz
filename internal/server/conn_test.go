@@ -372,7 +372,7 @@ func TestConn_ConcurrentIOAndClose(t *testing.T) {
 			var id, seq int
 			if _, err := fmt.Sscanf(got, "%d/%d", &id, &seq); err != nil ||
 				id < 0 || id >= producers || seq != seen[id] || got != fmt.Sprintf("%d/%d", id, seq) {
-				t.Fatalf("frame %q outside of order invalid or, vistos %v", got, seen)
+				t.Fatalf("frame %q is invalid or out of order, seen %v", got, seen)
 			}
 			seen[id]++
 		}

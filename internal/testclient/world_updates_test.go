@@ -36,7 +36,7 @@ func TestParseContainerOpen(t *testing.T) {
 	e := evs[0]
 	if e.Op != 0x6E || e.CID != 3 || e.Container == nil || e.Container.ID != 3 || e.Container.ClientID != cidBag ||
 		e.Container.Name != "backpack" || e.Container.Capacity != 20 || e.Container.HasParent || len(e.Container.Items) != 2 {
-		t.Fatalf("evento = %+v / %+v", e, e.Container)
+		t.Fatalf("event = %+v / %+v", e, e.Container)
 	}
 	if it := e.Container.Items[0]; it.ClientID != cidSword || it.HasCount {
 		t.Errorf("item 0 = %+v", it)
@@ -133,7 +133,7 @@ func TestParseUpdateTile(t *testing.T) {
 		t.Fatalf("%+v %v", evs, err)
 	}
 	if e := evs[0]; e.Op != 0x69 || e.Pos != pos || e.Flag || len(e.Things) != 2 || e.Things[1].Item == nil || e.Things[1].Item.ClientID != cidDoorOpen {
-		t.Errorf("evento = %+v", e)
+		t.Errorf("event = %+v", e)
 	}
 	if got := clientIDs(v, pos); !sameIDs(got, []uint16{cidGround, cidDoorOpen}) {
 		t.Errorf("tile = %v, expected the new tile in place of the old one", got)
@@ -187,7 +187,7 @@ func TestParseCreatureOutfit(t *testing.T) {
 	}
 	want := Outfit{LookType: 267, Head: 10, Body: 20, Legs: 30, Feet: 40, Addons: 3}
 	if e := evs[0]; e.Op != 0x8E || e.ID != id || e.Current == nil || *e.Current != want || e.Flag {
-		t.Errorf("outfit comum = %+v / %+v", e, e.Current)
+		t.Errorf("regular outfit = %+v / %+v", e, e.Current)
 	}
 	if v.Creatures[id].Outfit != want {
 		t.Errorf("the creature of the state was left with %+v", v.Creatures[id].Outfit)
@@ -215,7 +215,7 @@ func TestParseCreatureOutfit(t *testing.T) {
 func TestParseReLoginAndFYI(t *testing.T) {
 	v := newView()
 	if v.Removed {
-		t.Fatal("View nasce removida")
+		t.Fatal("new View starts marked as removed")
 	}
 	evs, err := parsePayload([]byte{0x28}, v, testInfo)
 	if err != nil || len(evs) != 1 || evs[0].Op != 0x28 || !v.Removed {

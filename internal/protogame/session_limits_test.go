@@ -119,15 +119,21 @@ func sessionLimitSay(size int) []byte {
 }
 
 func TestSessionLimitOversizedSay(t *testing.T) {
-	for _, name := range []string{"player", "viewer"} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		viewer bool
+	}{
+		{name: "player"},
+		{name: "viewer", viewer: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				log, dir := sessionLimitLogger(t)
 				queue := make(sessionLimitQueue, 32)
 				owner, peer := sessionForLimits(t, queue, nil, log)
 				sender := owner
 				noticeName := "Hero"
-				if name == "viewer" {
+				if tc.viewer {
 					sender, peer = sessionForLimits(t, queue, nil, log)
 					sender.viewer.Store(true)
 					noticeName = "Cast viewer of Hero (127.0.0.1:1234)"
@@ -144,7 +150,7 @@ func TestSessionLimitOversizedSay(t *testing.T) {
 				if sender.oversizedSays != 8 {
 					t.Fatalf("processed %d oversized messages, want 8", sender.oversizedSays)
 				}
-				if name == "viewer" && owner.Closing() {
+				if tc.viewer && owner.Closing() {
 					t.Fatal("closing the viewer also closed the cast owner")
 				}
 				checkSingleLogLine(t, filepath.Join(dir, "bots", "Hero.log"),
@@ -186,13 +192,22 @@ func TestSessionLimitAccepts255ByteSay(t *testing.T) {
 }
 
 func TestSessionLimitReaderBackpressure(t *testing.T) {
-	for _, name := range []string{"drain", "close"} {
-		t.Run(name, func(t *testing.T) {
+	const pingCount = 10_000
+	for _, tc := range []struct {
+		name       string
+		drain      bool
+		wantQueued int
+		wantPings  int
+	}{
+		{name: "drain", drain: true, wantQueued: 32, wantPings: pingCount},
+		// Closing queues the release without taking a gameplay slot.
+		{name: "close", wantQueued: 33, wantPings: 32},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				queue := make(sessionLimitQueue, 64)
 				cmds := &sessionLimitCommands{}
 				session, _ := sessionForLimits(t, queue, cmds, nil)
-				const pingCount = 10_000
 				readerDone := make(chan struct{})
 				go func() {
 					defer close(readerDone)
@@ -217,7 +232,7 @@ func TestSessionLimitReaderBackpressure(t *testing.T) {
 				default:
 				}
 
-				if name == "drain" {
+				if tc.drain {
 					(<-queue)()
 				} else {
 					session.conn.Close()
@@ -225,25 +240,16 @@ func TestSessionLimitReaderBackpressure(t *testing.T) {
 				}
 
 				synctest.Wait()
-				wantQueued := 32
-				if name == "close" {
-					// Closing queues the release without taking a gameplay slot.
-					wantQueued++
-				}
-				if len(queue) != wantQueued || len(session.inflight) != 32 {
+				if len(queue) != tc.wantQueued || len(session.inflight) != 32 {
 					t.Fatalf("after %s: queued=%d, in flight=%d, want %d and 32",
-						name, len(queue), len(session.inflight), wantQueued)
+						tc.name, len(queue), len(session.inflight), tc.wantQueued)
 				}
-				wantPings := 32
-				if name == "drain" {
-					wantPings = pingCount
-				}
-				for cmds.pings < wantPings {
+				for cmds.pings < tc.wantPings {
 					(<-queue)()
 				}
 				<-readerDone
-				if cmds.pings != wantPings {
-					t.Fatalf("processed %d pings, want %d", cmds.pings, wantPings)
+				if cmds.pings != tc.wantPings {
+					t.Fatalf("processed %d pings, want %d", cmds.pings, tc.wantPings)
 				}
 				if len(session.inflight) != 0 {
 					t.Fatalf("slots still reserved: %d", len(session.inflight))

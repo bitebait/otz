@@ -254,7 +254,7 @@ assert(db.query("CREATE TABLE mr_lua_probe (id INTEGER)"))
 	if run(`
 assert(db.transBegin())
 assert(db.query("INSERT INTO mr_lua_probe VALUES (1)"))
-error("MR-WIRING: saída com erro")
+error("intentional Lua error")
 `) {
 		t.Fatal("the Lua call should fail")
 	}

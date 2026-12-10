@@ -120,7 +120,7 @@ func TestRecordInsertsAndBroadcasts(t *testing.T) {
 		}
 	}
 	if w.log.Len() != 0 {
-		t.Errorf("log do timer:\n%s", w.log.String())
+		t.Errorf("timer log:\n%s", w.log.String())
 	}
 }
 

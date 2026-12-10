@@ -30,11 +30,11 @@ func TestTableSerializeLua51(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ name, value, want string }{
-		{"nova linha", "a\nb", "\"a\\\nb\""},
-		{"aspas", `a"b`, `"a\"b"`},
-		{"barra", `a\b`, `"a\\b"`},
+		{"newline", "a\nb", "\"a\\\nb\""},
+		{"quotes", `a"b`, `"a\"b"`},
+		{"backslash", `a\b`, `"a\\b"`},
 		{"CR", "a\rb", `"a\rb"`},
-		{"tab e controles crus", "\t\v\f", "\"\t\v\f\""},
+		{"tab and raw control characters", "\t\v\f", "\"\t\v\f\""},
 		{"NUL", "a\x00b", `"a\000b"`},
 		{"NUL before a digit and raw bytes", "\x007\t\r\x7f\xff", `"\0007` + "\t" + `\r` + "\x7f\xff\""},
 	} {
@@ -47,7 +47,7 @@ func TestTableSerializeLua51(t *testing.T) {
 		})
 	}
 
-	t.Run("tabela aninhada", func(t *testing.T) {
+	t.Run("nested table", func(t *testing.T) {
 		L.SetGlobal("key", lua.LString("k\r\n\"\\"))
 		L.SetGlobal("value", lua.LString("a\nb\"c\\d\t"))
 		want := `{["outer"] = {["k\r\` + "\n" + `\"\\"] = "a\` + "\n" + `b\"c\\d` + "\t" + `",},}`

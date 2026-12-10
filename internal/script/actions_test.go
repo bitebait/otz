@@ -303,7 +303,7 @@ func TestDoorWithDatapackScript(t *testing.T) {
 	w.host.thingAt = func(uint32, position.Position, int32) (*world.Item, Creature) { return door, nil }
 
 	if !w.hooks.UseItem(nil, door, posEx, 0) || w.log.Len() != 0 {
-		t.Fatalf("abrir: log %s", w.log.String())
+		t.Fatalf("opening: log %s", w.log.String())
 	}
 	if len(w.host.transforms) != 1 || w.host.transforms[0] != (transformCall{door, 1214, -1}) || len(w.p.texts) != 0 {
 		t.Fatalf("transform: %+v, texts %v", w.host.transforms, w.p.texts)
@@ -338,7 +338,7 @@ func TestDoorWithDatapackScript(t *testing.T) {
 	w.host.thingAt = func(uint32, position.Position, int32) (*world.Item, Creature) { return opened, nil }
 	w.host.transforms = nil
 	if !w.hooks.UseItem(nil, opened, position.FromPosition(openPos, 0), 0) || w.log.Len() != 0 {
-		t.Fatalf("fechar: log %s", w.log.String())
+		t.Fatalf("closing: log %s", w.log.String())
 	}
 	if len(w.host.teleports) != 1 || w.host.teleports[0] != (teleportCall{0, crate, position.New(openPos.X, openPos.Y+1, openPos.Z), true, true}) ||
 		len(w.host.transforms) != 1 || w.host.transforms[0] != (transformCall{opened, 1213, -1}) {
@@ -351,7 +351,7 @@ func TestConvStreamThingSignedActionID(t *testing.T) {
 	item := w.host.CreateItem(2160, 1)
 	item.Attributes().SetInt("aid", -7)
 	if got := streamThing("item", itemThing(item), nil, 70000); !strings.Contains(got, "actionid = -7\n") {
-		t.Fatalf("streamThing (luascript.cpp:534) = %s", got)
+		t.Fatalf("streamed action ID must preserve its sign: %s", got)
 	}
 }
 

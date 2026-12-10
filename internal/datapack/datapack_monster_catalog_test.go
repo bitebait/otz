@@ -223,11 +223,11 @@ func TestMonsterRealEveryFile(t *testing.T) {
 			}
 		}
 		if len(mt.Voices) != voices {
-			t.Errorf("%s: vozes %d, expected %d", where, len(mt.Voices), voices)
+			t.Errorf("%s: voices %d, expected %d", where, len(mt.Voices), voices)
 		}
 		for k := range mt.Voices {
 			if k < len(vTexts) && mt.Voices[k].Text != vTexts[k] {
-				t.Errorf("%s: voz %d = %q", where, k, mt.Voices[k].Text)
+				t.Errorf("%s: voice %d = %q", where, k, mt.Voices[k].Text)
 			}
 		}
 		totals["voice"] += voices
@@ -251,7 +251,7 @@ func TestMonsterRealEveryFile(t *testing.T) {
 		for _, s := range r.kids("script") {
 			for _, k := range s.kids("event") {
 				if events < len(mt.Scripts) && mt.Scripts[events] != k.Attr["name"] {
-					t.Errorf("%s: evento %d = %q", where, events, mt.Scripts[events])
+					t.Errorf("%s: event %d = %q", where, events, mt.Scripts[events])
 				}
 				events++
 			}
