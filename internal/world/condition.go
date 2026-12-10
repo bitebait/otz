@@ -506,10 +506,23 @@ func (c *Creature) endAttributes(a *activeCondition) {
 	}
 }
 
+const conditionSnapshotLimit = 8
+
+func (c *Creature) snapshotConditions(buf *[conditionSnapshotLimit]*activeCondition) []*activeCondition {
+	if len(c.conditions) <= len(buf) {
+		return buf[:copy(buf[:], c.conditions)]
+	}
+	return slices.Clone(c.conditions)
+}
+
 func (c *Creature) tickConditions(interval uint32) {
+	if len(c.conditions) == 0 {
+		return
+	}
 	now := c.g.now()
 	// Damage and condition callbacks can change the live list during a tick.
-	for _, a := range slices.Clone(c.conditions) {
+	var buf [conditionSnapshotLimit]*activeCondition
+	for _, a := range c.snapshotConditions(&buf) {
 		if !slices.Contains(c.conditions, a) {
 			continue
 		}
@@ -586,7 +599,11 @@ func (c *Creature) removeConditionsByID(kind uint32, id enums.ConditionId) {
 
 // A dispel can consume an equipped item, which can itself change the condition list.
 func (c *Creature) dispelConditions(kind uint32) {
-	for _, a := range slices.Clone(c.conditions) {
+	if len(c.conditions) == 0 {
+		return
+	}
+	var buf [conditionSnapshotLimit]*activeCondition
+	for _, a := range c.snapshotConditions(&buf) {
 		if a.Type != kind {
 			continue
 		}
