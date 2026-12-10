@@ -21,7 +21,7 @@ func setFloat(t *lua.LTable, key string, v float64) {
 }
 
 func pushOutfit(L *lua.LState, o enums.Outfit) *lua.LTable {
-	t := L.CreateTable(0, 8)
+	t := L.CreateStringMapTable(8)
 	setI32(t, "lookType", int64(o.LookType))
 	setI32(t, "lookTypeEx", int64(o.LookTypeEx))
 	setI32(t, "lookHead", int64(o.LookHead))

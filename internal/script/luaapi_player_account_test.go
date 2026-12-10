@@ -255,10 +255,14 @@ func TestCreature(t *testing.T) {
 	}
 	w.host.closestOK = false
 	w.mustCast(t, `assert(getClosestFreeTile(cid, {x = 1, y = 1, z = 7}) == false)`)
-	w.castBody(t, strings.Repeat(`assert(getCreatureHealth(`+ghostCID+`) == false)`+"\n", 1)+`
+	if code := w.castBody(t, strings.Repeat(`assert(getCreatureHealth(`+ghostCID+`) == false)`+"\n", 1)+`
 		assert(getCreatureMaxHealth(`+ghostCID+`) == false and getCreatureTarget(`+ghostCID+`) == false)
-		assert(doSummonMonster(`+ghostCID+`, "x") == false and doSetItemOutfit(`+ghostCID+`, 1) == false)`)
-	w.wantLog(t, "(luaGetCreatureHealth) Creature not found\n", "(luaDoSummonMonster) Creature not found\n", "(luaSetItemOutfit) Creature not found\n")
+		assert(doSummonMonster(`+ghostCID+`, "x") == false and doSetItemOutfit(`+ghostCID+`, 1) == false)
+		assert(getCreatureOutfit(`+ghostCID+`) == false)`); code != enums.RET_NOERROR {
+		t.Fatalf("invalid creature calls returned %v: %s", code, w.log.String())
+	}
+	w.wantLog(t, "(luaGetCreatureHealth) Creature not found\n", "(luaDoSummonMonster) Creature not found\n",
+		"(luaSetItemOutfit) Creature not found\n", "(luaGetCreatureOutfit) Creature not found\n")
 }
 
 func TestSpellbookSortMatchesLua51(t *testing.T) {

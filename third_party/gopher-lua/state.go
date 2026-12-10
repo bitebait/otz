@@ -1617,6 +1617,15 @@ func (ls *LState) CreateTable(acap, hcap int) *LTable {
 	return newLTable(acap, hcap)
 }
 
+// CreateStringMapTable creates a table with preallocated storage for string fields and their insertion order.
+func (ls *LState) CreateStringMapTable(hcap int) *LTable {
+	tb := newLTable(0, 0)
+	capacity := max(0, hcap)
+	tb.strdict = make(map[string]LValue, capacity)
+	tb.keys = make([]LValue, 0, capacity)
+	return tb
+}
+
 // NewThread returns a new LState that shares with the original state all global objects.
 // If the original state has context.Context, the new state has a new child context of the original state and this function returns its cancel function.
 func (ls *LState) NewThread() (*LState, context.CancelFunc) {
