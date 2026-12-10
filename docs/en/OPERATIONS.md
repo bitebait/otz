@@ -26,8 +26,6 @@ Before enabling `bcrypt` on an existing database, confirm that your account webs
 
 The server reads the previous hash mode from `server_config.encryption`. If it is absent, set `bcryptLegacyType` to the previous mode before enabling `bcryptUpgradeOnLogin`.
 
-In the current release, startup still logs `> Using plaintext encryption` even when `bcrypt` is active (a cosmetic log bug scheduled for the next release); confirm active `bcrypt` from `Extras: bcrypt` in the startup summary and `./otz --check`.
-
 OTZ runs its essential configuration, path, and database checks on startup. To review edits before restarting, run the optional `./otz --check --config config.lua` from the server directory. It runs the full check without listening on server ports or changing the database.
 
 ## Connection limits and admission

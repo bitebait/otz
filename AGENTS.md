@@ -8,21 +8,7 @@ OTZ is an independent OpenTibia 8.60 server engine written in pure Go (`CGO_ENAB
 
 ## Repository layout
 
-- `cmd/otz` — server entry point.
-- `internal/boot` — startup, config preflight, `--check`, `--init-sqlite`, and graceful shutdown.
-- `internal/config`, `internal/datapack`, `internal/items`, `internal/otb`, `internal/otbm` — config and game data loaders.
-- `internal/server`, `internal/netmsg`, `internal/proto*` (`protologin`, `protogame`, `protostatus`, `protoadmin`, `protomanager`) — connections and 8.60 / admin wire protocols.
-- `internal/dispatch` — ordered game event queue.
-- `internal/world`, `internal/position`, `internal/enums` — game world, creatures, combat, items, houses, guilds, raids, and Cast.
-- `internal/script`, `internal/luavm` — Lua script loading and TFS 0.4 Lua API bindings (backed by patched `third_party/gopher-lua`).
-- `internal/db`, `internal/persist` — SQLite, MariaDB 11, and MySQL 8 Strict access and atomic multi-entity transactions.
-- `internal/textlog`, `internal/testclient` — server logging and in-process 8.60 test client.
-- `internal/tools` — focused shared primitives only (game name normalization, password hashing, Latin-1 encoding, and `PowGlibc`); do not use it as a generic helper drawer.
-- `docker-compose.yml`, `.env.example`, `deploy/` — root Docker Compose stack (`otz` + `mariadb`), production config profile (`deploy/config.production.lua`), container config (`deploy/docker-config.lua`), systemd unit (`deploy/otz.service`), backup script, and Grafana dashboard.
-- `data/`, `mods/`, `schemas/` — starter datapack, sample mods, and SQL schemas.
-- `docs/{en,es,pt-BR}/` — user guides (`INSTALL`, `MIGRATION`, `OPERATIONS`, `COMPATIBILITY`).
-- `scripts/compat/` — compatibility registry (`motivos.tsv` and generated `MATRIX.md`).
-- `tools/` — standalone helpers (`community-check.sh`, `otz-loadgen`).
+The starter datapack, sample mods, and SQL schemas live in `data/`, `mods/`, and `schemas/`. The root Compose stack runs only OTZ and MariaDB. Deployment examples live in `deploy/`, the compatibility registry in `scripts/compat/`, and standalone tools in `tools/`.
 
 ## Essential commands (clean clone)
 
@@ -61,31 +47,29 @@ bash tools/community-check.sh HEAD
 
 ## Architecture and code invariants
 
-- **Single writer for world state and Lua VMs:** network goroutines only enqueue work via `Queue.Post`. Mutate gameplay state in `internal/world` and access each `*lua.LState` only on its owning goroutine (`Queue.OnQueue`), with one owner per Lua VM.
-- **Ordered queue clock:** gameplay timing, cooldowns, and decay use the ordered queue clock (`MinTicks = 50 ms`), not raw `time.Now()`.
-- **Goroutines and shutdown:** every goroutine needs a clear owner, cancellation context, and clean shutdown path. Avoid new mutable package-level globals.
-- **Determinism:** wire encoding and database serialization must never depend on Go `map` iteration order; sort keys explicitly whenever output order matters.
-- **Persistence safety:** commit database transactions before confirming state changes to clients. Keep multi-entity economy, trade, house, bank, mail, and guild operations atomic.
-- **Protocol and errors:** return domain errors as game cancellations / `ReturnValue` messages; close a session only on protocol or validation failure. Wrap returned errors with `%w` and avoid panics on server paths.
-- **No external build stacks or bundled websites:** keep `CGO_ENABLED=0` pure Go. Do not add C toolchains, PHP stacks, or website/AAC containers to the repository. Justify new Go dependencies, verify GPL-3.0-or-later compatibility, and document them in [NOTICE](NOTICE).
-- **`third_party/gopher-lua`:** separate Go module with minimal Lua 5.1 patches (`third_party/gopher-lua/PATCHES.md`). Avoid touching it unless fixing Lua 5.1 compatibility; if modified, run `go test ./...` inside `third_party/gopher-lua` and update `PATCHES.md`.
+Follow [Architecture](CONTRIBUTING.md#architecture) and [Code](CONTRIBUTING.md#code).
+
+- Network goroutines post gameplay work via `Queue.Post`. Access each `*lua.LState` on its owning goroutine (`Queue.OnQueue`). Use the ordered queue clock (`MinTicks = 50 ms`) for gameplay timing, cooldowns, and decay.
+- Sort map keys explicitly whenever order matters to wire encoding or database serialization. Keep multi-entity writes atomic and commit before confirming changes to clients.
+- Return domain errors as game cancellations or `ReturnValue` messages. Close sessions only on protocol or validation failure.
+- Keep the server build pure Go (`CGO_ENABLED=0`). Ship the engine without external build stacks or bundled account websites.
+- Keep `third_party/gopher-lua` a separate Go module. Changes may fix compatibility or deliver measured improvements that preserve Lua 5.1 behavior. Run `go test ./...` in that module and update [PATCHES.md](third_party/gopher-lua/PATCHES.md) with each change.
 
 ## Compatibility and community standard
 
-- Preserve legitimate TFS 0.4 gameplay rules, formulas, protocol 8.60 bytes, `config.lua` keys, SQL schemas, and Lua API signatures, along with exact numeric units, widths, signedness, and overflow behavior. Most config durations use milliseconds. `sqlKeepAlive`, `mysqlReadTimeout`, and `mysqlWriteTimeout` use seconds.
-- Never preserve crashes, security flaws, item dupes, memory/goroutine leaks, or broken accidental compiler bugs. Fix the underlying mechanism rather than adding item- or monster-specific hacks.
-- Record intentional behavior differences (including inherited bug fixes) in `scripts/compat/motivos.tsv`, regenerate `scripts/compat/MATRIX.md` with `go run ./scripts/compat` (when an optional `reference/3777` checkout is available), verify with `make compat`, and add an operator-visible note to [CHANGELOG.md](CHANGELOG.md).
+Follow [Compatibility](CONTRIBUTING.md#compatibility). Preserve legitimate gameplay, including formulas and exact numeric units, widths, signedness, and overflow behavior. Most config durations use milliseconds. `sqlKeepAlive`, `mysqlReadTimeout`, and `mysqlWriteTimeout` use seconds.
+
+Never preserve crashes, security flaws, item dupes, memory/goroutine leaks, or broken accidental compiler bugs. Fix the underlying mechanism rather than adding item- or monster-specific hacks. Add an operator-visible note to [CHANGELOG.md](CHANGELOG.md) for intentional behavior differences.
 
 ## Tests and portability
 
-- Place tests in `<file>_test.go` next to the code, named after the behavior under test, using table-driven subtests (`t.Run`) where cases share structure.
-- Keep tests deterministic and portable across Linux, Windows, macOS, timezones, path separators, and CRLF checkouts: use `t.TempDir()`, `t.Cleanup`, and injected clocks/channels rather than `time.Sleep` or fixed local paths. Put long or heavy tests behind `//go:build stress`.
-- Add a regression test for every bug fix and verify neighboring cases of the same mechanism. Never delete or weaken an existing test without explicit justification and maintained coverage.
-- Tests that require an optional external reference checkout or a live MySQL/MariaDB server (`TFS3777_MYSQL_TEST`, using a disposable loopback DB) must skip cleanly when absent so a fresh clone always passes `go test ./...`.
+Follow [Tests](CONTRIBUTING.md#tests). Keep tests portable across Linux, Windows, macOS, time zones, path separators, and CRLF checkouts. Put long or heavy tests behind `//go:build stress`. Never delete or weaken an existing test without explicit justification and maintained coverage.
+
+Tests that require a live MySQL or MariaDB server (`TFS3777_MYSQL_TEST`) use a disposable loopback database and skip cleanly when it is unavailable.
 
 ## Documentation, PRs, and issues
 
-- **Code and comments:** write identifiers, comments, logs, errors, and commit subjects (imperative, one purpose per commit) in clear English. Explain *why* a decision or invariant matters; do not mirror C++ filenames or macros in Go comments.
-- **Docs in sync:** when behavior, flags, config keys, or commands change, update `README.md`, `README.es.md`, and `README.pt-BR.md` (target `<= 120` lines, no fixed OTZ version, no `MATRIX.md` link) and the affected guides in `docs/{en,es,pt-BR}/{INSTALL,MIGRATION,OPERATIONS,COMPATIBILITY}.md` (`<= 250` lines each, natural native wording, no fixed OTZ version, no `C++` comparisons inside `docs/`). Declare only tested configurations; mark untested targets explicitly.
-- **Pull requests and issues:** follow [the pull request template](https://github.com/bitebait/otz/blob/main/.github/PULL_REQUEST_TEMPLATE.md) and include the exact verification commands and outputs you ran (never fabricate or omit failing results). Open an issue before large changes. Report security issues privately via [SECURITY.md](SECURITY.md).
-- **Secrets and repository hygiene:** never commit credentials, `.env` files, real IPs, personal paths, binaries, `.s3db`/database dumps, logs, or proprietary client assets (`.spr`/`.dat`/maps). The only binary exceptions are the Windows icon resources `cmd/otz/rsrc_windows_amd64.syso` and `cmd/otz/rsrc_windows_arm64.syso`, regenerated with `make icon`. Use fictitious placeholders in examples and run server tests only on loopback with disposable data.
+- Follow [Comments, messages, and commits](CONTRIBUTING.md#comments-messages-and-commits) and [Documentation](CONTRIBUTING.md#documentation). Write identifiers in clear English and keep C++ file names and macros out of Go comments.
+- Keep READMEs at a target of 120 lines, with no fixed OTZ version or link to `MATRIX.md`. Keep at most four guides per language in `docs/{en,es,pt-BR}/` (`INSTALL`, `MIGRATION`, `OPERATIONS`, `COMPATIBILITY`), up to 250 lines each, with natural wording, no fixed OTZ version, and no C++ comparisons.
+- Use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) and include the exact verification commands and results, including failures. Open an issue before large changes. Report vulnerabilities privately via [SECURITY.md](SECURITY.md).
+- Follow [Secrets and local testing](CONTRIBUTING.md#secrets-and-local-testing). The only binary exceptions are the Windows icon resources `cmd/otz/rsrc_windows_amd64.syso` and `cmd/otz/rsrc_windows_arm64.syso`, regenerated with `make icon`.
