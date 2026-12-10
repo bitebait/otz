@@ -13,13 +13,27 @@ import (
 	"github.com/bitebait/otz/internal/world"
 )
 
+func luaCachedInt(n int32) lua.LValue {
+	if i := uint32(n + 1); i < uint32(len(luaSmallIntegers)) {
+		return luaSmallIntegers[i]
+	}
+	return nil
+}
+
 func pushPosition(L *lua.LState, pos position.Position, stackpos int64) lua.LValue {
 	t := L.CreateTable(0, 4)
-	t.RawSetString("x", luaInt(int32(pos.X)))
-	t.RawSetString("y", luaInt(int32(pos.Y)))
-	t.RawSetString("z", luaInt(int32(pos.Z)))
+	set := func(key string, n int32) {
+		if value := luaCachedInt(n); value != nil {
+			t.RawSetString(key, value)
+			return
+		}
+		t.RawSetStringNumber(key, lua.LNumber(n))
+	}
+	set("x", int32(pos.X))
+	set("y", int32(pos.Y))
+	set("z", int32(pos.Z))
 	// Lua's signed stackpos field exposes the missing stack index as −1.
-	t.RawSetString("stackpos", luaInt(int32(stackpos)))
+	set("stackpos", int32(stackpos))
 	return t
 }
 

@@ -86,8 +86,8 @@ var luaSmallIntegers = func() [257]lua.LValue {
 }()
 
 func luaInt(n int32) lua.LValue {
-	if i := uint32(n + 1); i < uint32(len(luaSmallIntegers)) {
-		return luaSmallIntegers[i]
+	if value := luaCachedInt(n); value != nil {
+		return value
 	}
 	return lua.LNumber(n)
 }

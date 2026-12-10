@@ -78,19 +78,22 @@ func streamVariant(v luaVariant) string {
 }
 
 func pushVariant(L *lua.LState, v luaVariant) int {
+	L.Push(variantTable(L, v, cString(v.text)))
+	return 1
+}
+
+func variantTable(L *lua.LState, v luaVariant, text string) *lua.LTable {
 	t := L.CreateTable(0, 2)
-	L.SetField(t, "type", lua.LNumber(v.kind))
+	t.RawSetStringNumber("type", lua.LNumber(v.kind))
 	switch v.kind {
 	case variantNumber:
-		L.SetField(t, "number", lua.LNumber(v.number))
+		t.RawSetStringNumber("number", lua.LNumber(v.number))
 	case variantString:
-		text, _, _ := strings.Cut(v.text, "\x00")
-		L.SetField(t, "string", lua.LString(text))
+		t.RawSetStringText("string", lua.LString(text))
 	case variantPosition, variantTargetPosition:
-		L.SetField(t, "pos", pushPosition(L, v.pos, int64(v.stackpos)))
+		t.RawSetString("pos", pushPosition(L, v.pos, int64(v.stackpos)))
 	}
-	L.Push(t)
-	return 1
+	return t
 }
 
 func toPositionVariant(kind variantKind) lua.LGFunction {
