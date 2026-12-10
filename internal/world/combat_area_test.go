@@ -398,6 +398,71 @@ func TestPositionalCombatImpactSkipsSpectatorsWhoEnterOrLeaveDuringCallback(t *t
 	}
 }
 
+type combatEffectClient struct {
+	GameClient
+	record func()
+}
+
+func (c combatEffectClient) SendDistanceShoot(position.Position, position.Position, uint8) {
+	c.record()
+}
+
+func addCombatEffectObserver(g *Game, at position.Position, record func()) {
+	tile := g.tileOrCreate(at)
+	p := &Player{client: combatEffectClient{record: record}}
+	p.g, p.player = g, p
+	tile.addCreature(&p.Creature)
+	g.leafAdd(&p.Creature, at)
+}
+
+func TestDistanceEffectPreservesSpectatorOrderOnOverlap(t *testing.T) {
+	g := worldBenchGame()
+	from, to := pos(100, 100, 7), pos(108, 100, 7)
+	var got []string
+	for _, observer := range []struct {
+		name string
+		at   position.Position
+	}{
+		{"destination", pos(115, 100, 7)},
+		{"overlap first", pos(103, 100, 7)},
+		{"other floor", pos(103, 100, 8)},
+		{"origin", pos(95, 100, 7)},
+		{"overlap second", pos(102, 100, 7)},
+	} {
+		addCombatEffectObserver(g, observer.at, func() {
+			snapshot := g.borrowSpectators(to)
+			releaseSpectators(snapshot)
+			got = append(got, observer.name)
+		})
+	}
+	g.sendDistanceEffect(from, to, uint8(enums.SHOOT_EFFECT_LARGEROCK))
+	want := []string{"origin", "overlap first", "overlap second", "destination"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("distance effect recipients = %v, want %v", got, want)
+	}
+}
+
+func BenchmarkDistanceEffect(b *testing.B) {
+	for _, count := range []int{4, 300} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			g := worldBenchGame()
+			from, to := pos(99, 100, 7), pos(100, 100, 7)
+			var effects int
+			for i := range count {
+				at := pos(94+uint16(i%15), 95+uint16(i/30), 7)
+				addCombatEffectObserver(g, at, func() { effects++ })
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				g.sendDistanceEffect(from, to, uint8(enums.SHOOT_EFFECT_LARGEROCK))
+			}
+			if want := count * b.N; effects != want {
+				b.Fatalf("sent %d projectiles, want %d", effects, want)
+			}
+		})
+	}
+}
+
 func TestCreateItemSafeAndFieldReplacement(t *testing.T) {
 	s, cl := combatScenario(t, "", cfx{"Alice", pos(110, 105, 7), 1})
 	s.do(func() {

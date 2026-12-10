@@ -522,10 +522,11 @@ func (g *Game) addDistanceEffect(caster *Creature, from, to position.Position, e
 }
 
 func (g *Game) sendDistanceEffect(from, to position.Position, effect uint8) {
-	var list []*Creature
-	g.getSpectators(&list, from, false, false, 0, 0, 0, 0)
-	g.getSpectators(&list, to, true, false, 0, 0, 0, 0)
-	for _, s := range list {
+	list := spectatorBuffers.Get().(*[]*Creature)
+	defer releaseSpectators(list)
+	g.getSpectators(list, from, false, false, 0, 0, 0, 0)
+	g.getSpectators(list, to, true, false, 0, 0, 0, 0)
+	for _, s := range *list {
 		if p := s.player; p != nil {
 			p.sendMapToCast(func(c MapCreatureClient) { c.SendDistanceShoot(from, to, effect) })
 		}
