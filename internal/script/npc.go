@@ -28,12 +28,13 @@ var npcEventNames = [...]string{
 }
 
 type npcRuntime struct {
-	iface      *luavm.Interface
-	handlers   map[*world.NPC][len(npcEventNames)]int32
-	responses  map[*world.NPC]map[string]int32
-	generation uint64
-	nextRef    int32
-	shop       map[int32]npcShopCallback
+	actionBuffers map[*world.NPC]map[*datapack.NpcAction]*luavm.BufferTemplate
+	iface         *luavm.Interface
+	handlers      map[*world.NPC][len(npcEventNames)]int32
+	responses     map[*world.NPC]map[string]int32
+	generation    uint64
+	nextRef       int32
+	shop          map[int32]npcShopCallback
 }
 
 type npcShopCallback struct {
@@ -185,6 +186,7 @@ func (rt *npcRuntime) discardEvents(npc *world.NPC) {
 	}
 	delete(rt.handlers, npc)
 	delete(rt.responses, npc)
+	delete(rt.actionBuffers, npc)
 }
 
 // DiscardNPC removes an NPC's Lua events, shop callbacks, and cached wrapper.
