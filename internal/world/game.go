@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"sort"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -77,6 +78,8 @@ type Game struct {
 	npcs            []*NPC
 	pendingNPCs     []*NPC
 	closingNPCShops bool
+
+	creatureStackBuffers sync.Pool
 
 	// NPCLoader resolves an NPC definition by key. liveName is empty for a new NPC.
 	NPCLoader       func(key, liveName string) (*datapack.NpcType, error)
