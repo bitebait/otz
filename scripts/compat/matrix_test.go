@@ -1256,7 +1256,7 @@ func TestReasonsRendered(t *testing.T) {
 		"internal/protostatus/status.go:296-297,313-331",
 		"TestStatusGetInfoKeepsOpcode21",
 		"| D327 | deviation (bug) | `src/manager.h/MP_MSG_USERS`<br>`src/manager.h/MP_MSG_CHAT_LIST`<br>`src/manager.h/MP_MSG_CHAT_USERS` |",
-		"internal/protomanager/manager.go:324-331,373-383,425-429",
+		"internal/protomanager/manager.go:332-340,381-391,427-434",
 		"sendChatList",
 		"openChannel",
 		"TestManagerChatListFitsFrame",

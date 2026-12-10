@@ -51,6 +51,7 @@ const (
 	chatMessage
 )
 
+// Deps supplies the dispatcher, world interfaces, configuration, Lua executor, and clock.
 type Deps struct {
 	Queue      interface{ Post(dispatch.Task) bool }
 	World      world.ManagerCommands
@@ -73,6 +74,7 @@ var (
 	_ world.PresenceObserver = (*Server)(nil)
 )
 
+// New creates a manager server and defaults to the system clock when Now is nil.
 func New(d Deps) *Server {
 	if d.Now == nil {
 		d.Now = time.Now
@@ -80,6 +82,7 @@ func New(d Deps) *Server {
 	return &Server{d: d, clients: make(map[*session]bool)}
 }
 
+// Service returns the loopback-only manager protocol service.
 func (s *Server) Service() server.Service {
 	return server.Service{
 		ID: 0xFD, Name: "manager protocol", LoopbackOnly: true,
@@ -96,6 +99,7 @@ func (s *Server) logForbidden(c *server.Conn) {
 	}
 }
 
+// EndFrame flushes pending session output on the dispatcher.
 func (s *Server) EndFrame() {
 	// A rejected write can log a warning and queue more frames.
 	for i := 0; i < len(s.dirty); i++ {
@@ -126,6 +130,7 @@ type session struct {
 	queued   bool
 }
 
+// OnConnect leaves admission and the greeting to the first message.
 func (p *session) OnConnect(*server.Conn) {}
 
 func (p *session) outputBuffer() *netmsg.OutputMessage {
@@ -155,6 +160,7 @@ func (p *session) post(task dispatch.Task) {
 	}
 }
 
+// OnRecvFirstMessage queues admission and greets accepted peers before authentication.
 func (p *session) OnRecvFirstMessage(c *server.Conn, _ *netmsg.NetworkMessage) {
 	s := p.server
 	p.post(func() {
@@ -194,6 +200,7 @@ func (p *session) OnRecvFirstMessage(c *server.Conn, _ *netmsg.NetworkMessage) {
 	})
 }
 
+// OnClose schedules session removal on the dispatcher.
 func (p *session) OnClose(*server.Conn) {
 	p.addLogLine(textlog.LogTypeEvent, "Closing protocol")
 	p.server.d.Queue.Post(func() { delete(p.server.clients, p) })
@@ -209,6 +216,7 @@ type request struct {
 	overrun bool
 }
 
+// ParsePacket decodes the request before handing it to the dispatcher.
 func (p *session) ParsePacket(_ *server.Conn, m *netmsg.NetworkMessage) {
 	r := readRequest(m)
 	now := p.server.d.Now().Unix()
@@ -445,14 +453,17 @@ func (s *Server) broadcast(op byte, channel *uint16, encode func(*netmsg.OutputM
 	}
 }
 
+// PlayerAdded queues a player arrival notice for all authenticated sessions.
 func (s *Server) PlayerAdded(pid uint32, name string) {
 	s.broadcast(userAdd, nil, func(m *netmsg.OutputMessage) { m.PutU32(pid); m.PutString(name) })
 }
 
+// PlayerRemoved queues a player departure notice for all authenticated sessions.
 func (s *Server) PlayerRemoved(pid uint32) {
 	s.broadcast(userRemove, nil, func(m *netmsg.OutputMessage) { m.PutU32(pid) })
 }
 
+// Output queues manager output for all authenticated sessions.
 func (s *Server) Output(message string) {
 	s.broadcast(output, nil, func(m *netmsg.OutputMessage) { m.PutString(message) })
 }
@@ -462,10 +473,12 @@ func (s *Server) AddUser(pid uint32, channel uint16) {
 	s.broadcast(chatUserAdd, &channel, func(m *netmsg.OutputMessage) { m.PutU32(pid); m.PutU16(channel) })
 }
 
+// RemoveUser notifies authenticated subscribers when a player leaves their channel.
 func (s *Server) RemoveUser(pid uint32, channel uint16) {
 	s.broadcast(chatUserRemove, &channel, func(m *netmsg.OutputMessage) { m.PutU32(pid); m.PutU16(channel) })
 }
 
+// Talk forwards a chat message to authenticated subscribers of its channel.
 func (s *Server) Talk(pid uint32, channel uint16, class enums.SpeakClasses, message string) {
 	s.broadcast(chatMessage, &channel, func(m *netmsg.OutputMessage) {
 		m.PutU32(pid)
