@@ -1092,7 +1092,20 @@ func TestReasonsRendered(t *testing.T) {
 		"| D62 | deviation (security) | `ProtocolLogin/0x01`<br>`ProtocolStatus/0xFF` | Go caps each history at",
 		"| D63 | deviation (technical limitation) | `loadmodlib` | A library compilation syntax",
 		"| D64 | deviation (robustness) | `loadmodlib`<br>`errors` | When the library is",
-		"| D65 | deviation (robustness) | `dodirectory` | A directory read failure",
+		"| D65 | deviation (robustness) | `dodirectory` | Go resolves paths relative to the effective dataDir",
+		"The configured dataDir root may be a link, as at boot.",
+		"Links and junctions below that root are rejected.",
+		"TestLoadDataDirectoryRejectsLinks",
+		"TestBootLoadDirectoryOrderAndFiltering",
+		"the LoggingOut guard defers focus handling in NpcHandler.isInRange and NpcHandler.onWalkAway",
+		"TestNPCThinkWhilePlayerIsDeparting",
+		"`getPlayerSkillLevel`<br>`getCreatureMaxHealth`<br>`getCreatureMaxMana`<br>`getPlayerSoul` | Go supports the optional modifier flags introduced in r3884.",
+		"Only explicit Lua false selects the effective level.",
+		"TestPlayerModifierFlags",
+		"| deviation (bug) | `getTownTemplePosition` | Go reads the town ID from argument 1",
+		"TestGetTownTemplePositionReturnsPositionOrFalse",
+		"r3777 checks the whole decay bucket in one tick. Go checks up to 4096 items per pass",
+		"TestDecayYieldsBetweenBatches",
 		"src/protocolgame.cpp:918–919,1640–1650",
 		"The `players.conditions` header",
 		"EOF between tags following a complete value and duplicate body TICKS were verified only for ATTRIBUTES",
@@ -1306,8 +1319,8 @@ func TestReasonsRendered(t *testing.T) {
 			n[r.Kind]++
 		}
 	}
-	if n["deviation"] != 362 || n["pending"] != 0 {
-		t.Errorf("got %d deviations and %d pending reasons, want 362 and 0", n["deviation"], n["pending"])
+	if n["deviation"] != 365 || n["pending"] != 0 {
+		t.Errorf("got %d deviations and %d pending reasons, want 365 and 0", n["deviation"], n["pending"])
 	}
 	// The reason leaves the status of 0x82 as determined by the detector.
 	if strings.Contains(md, "| 0x82 | game | parseUseItem | src/protocolgame.cpp:761 | src/protocolgame.cpp:1325 | Network | implemented |") == false {
