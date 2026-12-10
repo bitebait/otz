@@ -37,6 +37,7 @@ Configura estos controles opcionales en `config.lua` o en el perfil de producci�
 - `firstPacketTimeoutMs` abarca el primer paquete completo, incluida la cabecera PROXY si se usa. `readTimeoutMs` y `writeTimeoutMs` fijan los plazos de lectura y escritura posteriores.
 - Con `proxyProtocol` activado, `proxyTrustedCIDRs` indica qué proxies pueden enviar la IP del cliente para aplicar los límites de conexión y baneos. Prueba el login a través del proxy antes de abrir el servidor.
 - Limita los intentos de login y aplica la cuota del Account Manager si permites el registro en el juego. Consulta los ajustes de `deploy/config.production.lua` y las indicaciones sobre contraseñas.
+- Si falla el descifrado RSA, esa conexión se cierra. El primer aviso de una dirección se escribe al momento. El mismo fallo en esa dirección se anota en el log como máximo una vez por minuto, y un fallo distinto se anota enseguida.
 
 Estos límites se aplican cuando el tráfico ya ha llegado al servidor. Si necesitas proteger la red del servidor, usa el filtrado de tu proveedor.
 
