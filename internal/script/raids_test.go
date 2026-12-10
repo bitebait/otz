@@ -39,6 +39,57 @@ func TestRaidBufferStringVeto(t *testing.T) {
 	}
 }
 
+func TestRegisteredRaidBuffersFollowCatalog(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "lib/base.lua", "-- empty fixture")
+	writeFixture(t, root, "raids/lib/base.lua", "order = 'lib'")
+	writeFixture(t, root, "raids/scripts/tail.lua", "order = order .. 'file'; function onRaid() return true end")
+	writeFixture(t, root, "raids/raids.xml", `<raids><raid name="Probe" file="probe.xml" interval2="1" margin="0"/></raids>`)
+	const body = "assert(order == 'libfile'); _result = false"
+	const alternate = "assert(order == 'libfile'); _result = true"
+	writeFixture(t, root, "raids/probe.xml", `<raid>
+		<script delay="125"><![CDATA[`+body+`]]></script>
+		<script delay="150"><![CDATA[`+body+`]]></script>
+		<script delay="175"><![CDATA[`+alternate+`]]></script>
+		<script delay="200" file="tail.lua"/>
+	</raid>`)
+	attempts := 0
+	var log bytes.Buffer
+	m := NewScriptRuntime(&Deps{DataDir: root + string(filepath.Separator), Stack: luavm.NewEnvStack(&log), onBufferCompile: func() { attempts++ }})
+	t.Cleanup(m.CloseRaidVM)
+	hooks := NewHooks(m)
+	catalog, warnings, err := datapack.LoadRaidsWith(filepath.Join(root, "raids", "raids.xml"), datapack.RaidOptions{ConfigureScript: hooks.ConfigureRaidScript})
+	if err != nil || len(warnings) != 0 || catalog.Len() != 1 || attempts != 0 {
+		t.Fatalf("configuring raid: %v, %v, attempts %d", err, warnings, attempts)
+	}
+	raid := catalog.At(0)
+	for range 2 {
+		for index, event := range raid.Events()[:3] {
+			if got := hooks.RunRegisteredRaidBuffer(raid, index, event.(datapack.RaidScriptEvent).Buffer); got != (index == 2) {
+				t.Fatalf("raid event %d: %t, log %s", index, got, &log)
+			}
+		}
+	}
+	cells := m.raidBuffers[raid]
+	if attempts != 3 || cells[0] == cells[1] || len(cells) != 3 || log.Len() != 0 {
+		t.Fatalf("cached %d events, attempts %d, log %s", len(cells), attempts, &log)
+	}
+	vm := m.RaidInterface()
+	hooks.RetainRaidBuffers(catalog)
+	if m.raidBuffers[raid][0] != cells[0] {
+		t.Fatal("publishing the same definition discarded its buffer")
+	}
+	hooks.RetainRaidBuffers(nil)
+	if len(m.raidBuffers) != 0 || m.RaidInterface() != vm {
+		t.Fatal("retiring the definition must discard its buffers and preserve the VM")
+	}
+	hooks.RunRegisteredRaidBuffer(raid, 0, body)
+	m.ResetRaidVM()
+	if attempts != 4 || len(m.raidBuffers) != 0 || vm.State() != nil {
+		t.Fatalf("reset left old cache or VM, attempts %d", attempts)
+	}
+}
+
 func TestSummonAndConvinceDatapack(t *testing.T) {
 	w := newTestWorld(t)
 	if got := w.hooks.OnSpellSay(nil, "utevo res \"Rat\""); got != enums.RET_NOERROR || w.host.summonName != "Rat" {

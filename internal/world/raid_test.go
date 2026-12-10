@@ -545,3 +545,60 @@ func TestRetiredRaidReleasesDefinitionButKeepsItems(t *testing.T) {
 		}
 	})
 }
+
+type raidBufferProbe struct {
+	GameScripts
+	catalog *datapack.Raids
+	raid    *datapack.Raid
+	indexes []int
+	sources []string
+}
+
+func (p *raidBufferProbe) RetainRaidBuffers(catalog *datapack.Raids) { p.catalog = catalog }
+
+func (p *raidBufferProbe) RunRegisteredRaidBuffer(raid *datapack.Raid, index int, source string) bool {
+	p.raid = raid
+	p.indexes = append(p.indexes, index)
+	p.sources = append(p.sources, source)
+	return true
+}
+
+func TestScheduledRaidBuffersUseCatalogIdentity(t *testing.T) {
+	dir := t.TempDir()
+	index := filepath.Join(dir, "raids.xml")
+	if err := os.WriteFile(index, []byte(`<raids><raid name="probe" file="probe.xml" interval2="1" margin="0"/></raids>`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	source := `<raid><script delay="125"><![CDATA[_result = true]]></script><script delay="250"><![CDATA[_result = true]]></script></raid>`
+	if err := os.WriteFile(filepath.Join(dir, "probe.xml"), []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	catalog, warnings, err := datapack.LoadRaidsWith(index, datapack.RaidOptions{
+		ConfigureScript: func(s datapack.RaidScriptSource) (bool, []datapack.Warning) { return s.Buffer != "", nil },
+	})
+	if err != nil || len(warnings) != 0 || catalog.Len() != 1 {
+		t.Fatalf("raid load error %v, warnings %v", err, warnings)
+	}
+	e := stateScenario(t, "", time.UnixMilli(2000))
+	hooks := &raidBufferProbe{}
+	e.s.must(func() {
+		g := e.s.g
+		hooks.GameScripts = g.Scripts
+		g.Scripts = hooks
+		g.SetRaids(catalog)
+		if started, missing := g.ExecuteRaid("probe"); !started || missing || hooks.catalog != catalog {
+			t.Fatalf("catalog=%p, started=%t, missing=%t", hooks.catalog, started, missing)
+		}
+		e.vs.advance(125)
+		e.vs.advance(125)
+		if hooks.raid != catalog.At(0) || !slices.Equal(hooks.indexes, []int{0, 1}) ||
+			!slices.Equal(hooks.sources, []string{"_result = true", "_result = true"}) {
+			t.Fatalf("dispatch recorded indexes %v and sources %v", hooks.indexes, hooks.sources)
+		}
+		g.SetRaids(nil)
+		if hooks.catalog != nil {
+			t.Fatal("removed catalog was not published")
+		}
+		g.Scripts = hooks.GameScripts
+	})
+}

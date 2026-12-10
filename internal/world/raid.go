@@ -35,6 +35,12 @@ type raidState struct {
 	started     bool
 }
 
+// RaidBufferScripts is the optional script port for registered inline raid events.
+type RaidBufferScripts interface {
+	RunRegisteredRaidBuffer(raid *datapack.Raid, index int, source string) bool
+	RetainRaidBuffers(catalog *datapack.Raids)
+}
+
 // Retain active runs for unchanged raids on reload.
 func (g *Game) SetRaids(catalog *datapack.Raids) {
 	g.assertOnQueue("SetRaids")
@@ -59,6 +65,9 @@ func (g *Game) SetRaids(catalog *datapack.Raids) {
 		}
 	}
 	state.list = next
+	if scripts, ok := g.Scripts.(RaidBufferScripts); ok {
+		scripts.RetainRaidBuffers(catalog)
+	}
 }
 
 // SetRaidsIndexLoaded gates periodic startup on loading the main index.
@@ -271,6 +280,9 @@ func (g *Game) executeRaidEvent(r *raidRun, event datapack.RaidEvent) bool {
 		if e.File != "" {
 			scripts, ok := g.Scripts.(interface{ RunRaidScriptFile(string) bool })
 			return ok && scripts.RunRaidScriptFile(e.File)
+		}
+		if scripts, ok := g.Scripts.(RaidBufferScripts); ok && r.def != nil && r.index > 0 {
+			return scripts.RunRegisteredRaidBuffer(r.def, r.index-1, e.Buffer)
 		}
 		return g.Scripts != nil && g.Scripts.RunRaidScript(e.Buffer)
 	}
