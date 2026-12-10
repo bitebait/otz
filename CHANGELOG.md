@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A failed RSA decryption on the login protocols now closes the connection as an invalid packet, the same classification the game protocol already uses. Repeated warnings for the same address and the same failure are written at most once a minute, unlike TFS 0.4, which logged every failure. The first warning is still immediate, and a different failure text is still logged at once.
 - Fixed Lua `table.remove(t)` and sequence length `#t` after assigning `nil` to `t[#t+1]`, matching Lua 5.1 behavior.
 - Status queries now default to a 5-second interval per IP (`statusTimeout = 5000`), preventing false offline reports from server lists that poll once a minute. Explicit `statusTimeout` settings still apply.
 - The `items.xml` loader reads TFS 0.4 `r3884` item type attributes `pickupable`, `text`, and `date`. Items inherit the type's text and date when those fields are absent on the item. Text cleared on an editable item stays blank after saving and reloading.

@@ -132,14 +132,14 @@ type Manager struct {
 
 	stopFlag atomic.Bool // Lock-free shutdown check for Conn.Send.
 
-	// closes counts decisions outside the game queue. Aged output can increment without a socket close.
-	closes [closeProtoCount][closeReasonCount]atomic.Uint64
+	closes [closeProtoCount][closeReasonCount]atomic.Uint64 // Counted outside the game queue. Aged output can increment without a socket close.
 
 	limMu     sync.Mutex
 	limits    Limits
 	logins    map[uint32]*loginBlock
 	connects  map[uint32]*connectBlock
 	lastPurge time.Time
+	rsaWarn   rsaWarnGate
 }
 
 // NewManager copies the trusted proxy prefixes and fills default deadlines.

@@ -62,8 +62,8 @@ func (p *oldProto) parseFirstPacket(c *server.Conn, msg *netmsg.NetworkMessage) 
 		disconnectClient(c, 0x0A, ClientVersionString)
 	}
 	if err := msg.RSADecrypt(p.d.RSA); err != nil {
-		p.d.Log.Printf("[Warning - Protocol::RSA_decrypt] %s%s\n", err.Error(), ipSuffix(c))
-		c.Close()
+		c.Manager().ReportRSADecryptFailure(p.d.Log, c.IP(), err)
+		c.CloseWith(server.CloseDecodeInvalid)
 		return
 	}
 	var key [4]uint32
