@@ -143,18 +143,24 @@ func (tb *LTable) RawSet(key LValue, value LValue) {
 
 // RawSetInt sets a given LValue at a position `key` without the __newindex metamethod.
 func (tb *LTable) RawSetInt(key int, value LValue) {
+	tb.rawSetInt(key, value, false)
+}
+
+func (tb *LTable) rawSetInt(key int, value LValue, listField bool) {
 	switch {
 	case key < 1 || key >= MaxArrayIndex || key > len(tb.array)+1:
 		tb.RawSetH(LNumber(key), value)
 	case key <= len(tb.array):
 		tb.array[key-1] = value
-	// Preserve nil slots in preallocated list literals without allocating for nil writes.
-	case value != LNil || len(tb.array) < cap(tb.array):
+	// List fields can reserve space for following values even when nil.
+	case value != LNil || listField && len(tb.array) < cap(tb.array):
 		if tb.array == nil {
 			tb.array = make([]LValue, 0, defaultArrayCap)
 		}
 		tb.array = append(tb.array, value)
 		tb.extendArray()
+	default:
+		tb.RawSetH(LNumber(key), value)
 	}
 }
 

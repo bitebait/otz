@@ -42,7 +42,12 @@ func tableMaxN(L *LState) int {
 func tableRemove(L *LState) int {
 	tbl := L.CheckTable(1)
 	if L.GetTop() == 1 {
-		L.Push(tbl.Remove(-1))
+		pos := tbl.Len()
+		if pos == 0 {
+			L.Push(LNil)
+		} else {
+			L.Push(tbl.Remove(pos))
+		}
 	} else {
 		L.Push(tbl.Remove(L.CheckInt(2)))
 	}
