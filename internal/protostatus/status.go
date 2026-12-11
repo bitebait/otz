@@ -58,6 +58,10 @@ type Server struct {
 	mu        sync.Mutex
 	last      map[uint32]int64 // Last request by IP, in milliseconds.
 	lastPurge int64
+
+	xmlMu    sync.Mutex
+	xmlCache [2]statusXMLCacheEntry // Indexed by whether the player list was requested.
+	identity struct{ name, version, protocol, joined string }
 }
 
 const (
@@ -172,56 +176,168 @@ func (p *protocol) sendBinary(c *server.Conn, msg *netmsg.NetworkMessage) {
 func (s *Server) cfgStr(k config.StringKey) string { return s.d.Config.Load().String(k) }
 func (s *Server) cfgNum(k config.NumberKey) int32  { return s.d.Config.Load().Number(k) }
 
+// statusXMLTTL bounds how long a built document can answer later queries.
+const statusXMLTTL = time.Second
+
+// playersViewer is implemented by boards that publish an immutable player list view.
+type playersViewer interface {
+	StatusPlayersView() world.StatusPlayersView
+}
+
+// statusXMLKey holds every input of the document except the query clock.
+type statusXMLKey struct {
+	cfg      *config.Config
+	software string
+	uptime   uint32
+	online   uint32
+	peak     uint32
+	monsters uint32
+	npcs     uint32
+	width    uint32
+	height   uint32
+	// players is set only when the list is requested.
+	players world.StatusPlayersView
+}
+
+type statusXMLCacheEntry struct {
+	key     statusXMLKey
+	builtAt time.Time
+	// ghostThroughMS is the last millisecond at which the earliest temporarily
+	// hidden player is still hidden. It is meaningful when hasGhostDeadline is set.
+	ghostThroughMS   int64
+	hasGhostDeadline bool
+	xml              string
+}
+
+func (e *statusXMLCacheEntry) reusable(key statusXMLKey, now time.Time, nowMS int64) bool {
+	if e.xml == "" || e.key != key {
+		return false
+	}
+	if age := now.Sub(e.builtAt); age < 0 || age >= statusXMLTTL {
+		return false
+	}
+	if nowMS < world.StatusMillis(e.builtAt) {
+		return false
+	}
+	return !e.hasGhostDeadline || nowMS <= e.ghostThroughMS
+}
+
 // StatusString builds the XML info document. sendPlayers includes the online list.
+// A document is reused for less than a second while all of its inputs stay the same.
 func (s *Server) StatusString(sendPlayers bool) string {
 	st := s.d.Status
+	now := s.d.Now() // One query instant for uptime, ghost visibility and cache age.
+	nowMS := world.StatusMillis(now)
+	cfg := s.d.Config.Load()
+	key := statusXMLKey{
+		cfg:      cfg,
+		uptime:   st.Uptime(now),
+		online:   st.PlayersOnline(),
+		peak:     st.PlayersRecord(),
+		monsters: st.MonstersOnline(),
+		npcs:     st.NpcsOnline(),
+	}
+	key.width, key.height = st.MapDimensions()
+	var view world.StatusPlayersView
+	viewer, hasView := st.(playersViewer)
+	if sendPlayers && hasView {
+		view = viewer.StatusPlayersView()
+		key.players = view
+	}
+	// Without a published view the list is copied and read on every query.
+	cacheable := !sendPlayers || hasView
+	slot := 0
+	if sendPlayers {
+		slot = 1
+	}
+	s.xmlMu.Lock()
+	key.software = s.softwareIdentityLocked()
+	e := s.xmlCache[slot]
+	s.xmlMu.Unlock()
+	if cacheable && e.reusable(key, now, nowMS) {
+		return e.xml
+	}
+	var list func(int) world.PlayerInfo
+	var n int
+	if sendPlayers {
+		if hasView {
+			n, list = view.Len(), view.At
+		} else {
+			copied := st.Players()
+			n, list = len(copied), func(i int) world.PlayerInfo { return copied[i] }
+		}
+	}
+	doc, through, hasThrough := buildStatusXML(cfg, key, nowMS, n, list)
+	if cacheable {
+		built := statusXMLCacheEntry{key: key, builtAt: now, ghostThroughMS: through, hasGhostDeadline: hasThrough, xml: doc}
+		s.xmlMu.Lock()
+		s.xmlCache[slot] = built
+		s.xmlMu.Unlock()
+	}
+	return doc
+}
+
+// softwareIdentityLocked joins the engine identity once, so a hit does not allocate.
+func (s *Server) softwareIdentityLocked() string {
+	id, version := &s.identity, enums.Version()
+	if id.joined == "" || id.name != SoftwareName || id.version != version || id.protocol != SoftwareProtocol {
+		id.name, id.version, id.protocol = SoftwareName, version, SoftwareProtocol
+		id.joined = id.name + "\x00" + id.version + "\x00" + id.protocol
+	}
+	return id.joined
+}
+
+// buildStatusXML renders the document from the key values. list is nil unless the
+// player list was requested. The result is the earliest finite ghost deadline among
+// the hidden players that were read.
+func buildStatusXML(cfg *config.Config, key statusXMLKey, nowMS int64, n int, list func(int) world.PlayerInfo) (doc string, ghostThrough int64, hasGhostThrough bool) {
+	sendPlayers := list != nil
 	root := &xmlElem{name: "tsqp"}
 	root.attr("version", "1.0")
 
 	info := &xmlElem{name: "serverinfo"}
-	info.attr("uptime", strconv.FormatUint(uint64(s.uptime()), 10)).
-		attr("ip", s.cfgStr(config.Ip)).
-		attr("servername", s.cfgStr(config.ServerName)).
-		attr("port", strconv.Itoa(int(s.cfgNum(config.LoginPort)))).
-		attr("location", s.cfgStr(config.Location)).
-		attr("url", s.cfgStr(config.Url)).
+	info.attr("uptime", strconv.FormatUint(uint64(key.uptime), 10)).
+		attr("ip", cfg.String(config.Ip)).
+		attr("servername", cfg.String(config.ServerName)).
+		attr("port", strconv.Itoa(int(cfg.Number(config.LoginPort)))).
+		attr("location", cfg.String(config.Location)).
+		attr("url", cfg.String(config.Url)).
 		attr("server", SoftwareName).
 		attr("version", enums.Version()).
 		attr("client", SoftwareProtocol)
 	root.children = append(root.children, info)
 
 	owner := &xmlElem{name: "owner"}
-	owner.attr("name", s.cfgStr(config.OwnerName)).attr("email", s.cfgStr(config.OwnerEmail))
+	owner.attr("name", cfg.String(config.OwnerName)).attr("email", cfg.String(config.OwnerEmail))
 	root.children = append(root.children, owner)
 
 	// The target ABI prints u32 counts as signed with %d.
 	players := &xmlElem{name: "players"}
-	players.attr("online", strconv.FormatInt(int64(int32(st.PlayersOnline())), 10)).
-		attr("max", strconv.Itoa(int(s.cfgNum(config.MaxPlayers)))).
-		attr("peak", strconv.FormatInt(int64(int32(st.PlayersRecord())), 10))
+	players.attr("online", strconv.FormatInt(int64(int32(key.online)), 10)).
+		attr("max", strconv.Itoa(int(cfg.Number(config.MaxPlayers)))).
+		attr("peak", strconv.FormatInt(int64(int32(key.peak)), 10))
 	root.children = append(root.children, players)
 
 	root.children = append(root.children,
-		(&xmlElem{name: "monsters"}).attr("total", strconv.FormatInt(int64(int32(st.MonstersOnline())), 10)),
-		(&xmlElem{name: "npcs"}).attr("total", strconv.FormatInt(int64(int32(st.NpcsOnline())), 10)))
+		(&xmlElem{name: "monsters"}).attr("total", strconv.FormatInt(int64(int32(key.monsters)), 10)),
+		(&xmlElem{name: "npcs"}).attr("total", strconv.FormatInt(int64(int32(key.npcs)), 10)))
 
-	w, h := st.MapDimensions()
 	root.children = append(root.children,
 		(&xmlElem{name: "map"}).
-			attr("name", s.cfgStr(config.MapName)).
-			attr("author", s.cfgStr(config.MapAuthor)).
-			attr("width", strconv.FormatUint(uint64(w), 10)).
-			attr("height", strconv.FormatUint(uint64(h), 10)))
+			attr("name", cfg.String(config.MapName)).
+			attr("author", cfg.String(config.MapAuthor)).
+			attr("width", strconv.FormatUint(uint64(key.width), 10)).
+			attr("height", strconv.FormatUint(uint64(key.height), 10)))
 
 	// xmlNewTextChild creates a text node even for an empty string.
-	root.children = append(root.children, &xmlElem{name: "motd", text: xmlCString(s.cfgStr(config.Motd)), hasText: true})
+	root.children = append(root.children, &xmlElem{name: "motd", text: xmlCString(cfg.String(config.Motd)), hasText: true})
 
-	doc := xmlDocString(root)
+	doc = xmlDocString(root)
 	if !sendPlayers {
 		if len(doc) > netmsg.MaxStringSize {
-			return fitStatusDocument(root)
+			return fitStatusDocument(root), 0, false
 		}
-		return doc
+		return doc, 0, false
 	}
 	if len(doc) > netmsg.MaxStringSize {
 		// Oversized metadata would otherwise discard the entire requested player list.
@@ -230,10 +346,14 @@ func (s *Server) StatusString(sendPlayers bool) string {
 	}
 	// A populated element replaces `/>` with `>` and adds a closing tag.
 	budget := netmsg.MaxStringSize - len(doc) - (len("</players>") - 1)
-	now := s.nowMS()
 	var text, escaped strings.Builder
-	for _, pl := range st.Players() {
-		if pl.IsGhostAt(now) {
+	for i := 0; i < n; i++ {
+		pl := list(i)
+		if pl.IsGhostAt(nowMS) {
+			// A permanent ghost never reappears. A finite one does after its deadline.
+			if !pl.Ghost && (!hasGhostThrough || pl.GhostUntil < ghostThrough) {
+				ghostThrough, hasGhostThrough = pl.GhostUntil, true
+			}
 			continue
 		}
 		entry := xmlCString(pl.Name) + "," + strconv.FormatUint(uint64(pl.Vocation), 10) + "," + strconv.FormatUint(uint64(pl.Level), 10)
@@ -247,10 +367,10 @@ func (s *Server) StatusString(sendPlayers bool) string {
 		text.WriteString(entry)
 	}
 	if text.Len() == 0 {
-		return doc
+		return doc, ghostThrough, hasGhostThrough
 	}
 	players.text, players.hasText = text.String(), true
-	return xmlDocString(root)
+	return xmlDocString(root), ghostThrough, hasGhostThrough
 }
 
 // GetInfo writes requested blocks in r3777 order. Block 0x22 consumes the player name.

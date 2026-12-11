@@ -67,6 +67,21 @@ type playersView struct {
 	byName map[string]struct{}
 }
 
+// StatusPlayersView is an immutable view of one published player list. Two views
+// are equal when they come from the same publication. The zero value is empty.
+type StatusPlayersView struct{ view *playersView }
+
+// Len returns the number of listed players, ghosts included.
+func (v StatusPlayersView) Len() int {
+	if v.view == nil {
+		return 0
+	}
+	return len(v.view.list)
+}
+
+// At returns the i-th player in login order by value and panics when i is out of range.
+func (v StatusPlayersView) At(i int) PlayerInfo { return v.view.list[i] }
+
 // StatusBoard publishes atomic values. Setters run on the queue and readers can run anywhere.
 type StatusBoard struct {
 	state    atomic.Uint32
@@ -171,6 +186,11 @@ func (b *StatusBoard) Players() []PlayerInfo {
 		return slices.Clone(v.list)
 	}
 	return nil
+}
+
+// StatusPlayersView returns the current publication without copying the list.
+func (b *StatusBoard) StatusPlayersView() StatusPlayersView {
+	return StatusPlayersView{view: b.players.Load()}
 }
 
 // SetState publishes a new lifecycle state.

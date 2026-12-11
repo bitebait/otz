@@ -1111,3 +1111,327 @@ func TestStatusProtocolIgnoresClientEncoding(t *testing.T) {
 		t.Fatalf("binary status lost the original text: %x", out.OutputBuffer())
 	}
 }
+
+// coldStatus renders with an empty cache over the same inputs.
+func coldStatus(s *Server, sendPlayers bool) string { return New(s.d).StatusString(sendPlayers) }
+
+func cachedAt(s *Server, sendPlayers bool) time.Time {
+	slot := 0
+	if sendPlayers {
+		slot = 1
+	}
+	s.xmlMu.Lock()
+	defer s.xmlMu.Unlock()
+	return s.xmlCache[slot].builtAt
+}
+
+func TestStatusXMLCacheReuse(t *testing.T) {
+	changed := func(f func(b *world.StatusBoard)) func(*Server, *world.StatusBoard) {
+		return func(_ *Server, b *world.StatusBoard) { f(b) }
+	}
+	tests := []struct {
+		name        string
+		sendPlayers bool
+		offset      time.Duration // Clock movement before the first query.
+		elapsed     time.Duration // Clock movement between the two queries.
+		change      func(s *Server, b *world.StatusBoard)
+		wantHit     bool
+	}{
+		{name: "1 ms later, no list", elapsed: time.Millisecond, wantHit: true},
+		{name: "1 ms later, list", sendPlayers: true, elapsed: time.Millisecond, wantHit: true},
+		{name: "999 ms later in the same second, list", sendPlayers: true, elapsed: 999 * time.Millisecond, wantHit: true},
+		{name: "one second later", elapsed: time.Second},
+		{name: "clock stepped back 1 ms", elapsed: -time.Millisecond},
+		{name: "clock stepped back inside one millisecond", offset: 500 * time.Microsecond, elapsed: -200 * time.Microsecond},
+		{name: "players online changed", elapsed: time.Millisecond, change: changed(func(b *world.StatusBoard) { b.SetPlayersOnline(3) })},
+		{name: "record changed", elapsed: time.Millisecond, change: changed(func(b *world.StatusBoard) { b.SetPlayersRecord(10) })},
+		{name: "monsters changed", elapsed: time.Millisecond, change: changed(func(b *world.StatusBoard) { b.SetMonstersOnline(1) })},
+		{name: "npcs changed", elapsed: time.Millisecond, change: changed(func(b *world.StatusBoard) { b.SetNpcsOnline(1) })},
+		{name: "map width changed", elapsed: time.Millisecond, change: changed(func(b *world.StatusBoard) { b.SetMapDimensions(1, 32768) })},
+		{name: "map height changed", elapsed: time.Millisecond, change: changed(func(b *world.StatusBoard) { b.SetMapDimensions(32768, 1) })},
+		{name: "list republished, list requested", sendPlayers: true, elapsed: time.Millisecond,
+			change: changed(func(b *world.StatusBoard) { b.SetPlayers(b.Players()) })},
+		{name: "list republished, list not requested", elapsed: time.Millisecond, wantHit: true,
+			change: changed(func(b *world.StatusBoard) { b.SetPlayers(b.Players()) })},
+		{name: "config reloaded", elapsed: time.Millisecond, change: func(s *Server, _ *world.StatusBoard) {
+			s.d.Config.Store(mkConfig(str(config.ServerName, "Other"), num(config.LoginPort, 7171)).Load())
+		}},
+		{name: "software identity changed", elapsed: time.Millisecond, change: func(*Server, *world.StatusBoard) {
+			old := SoftwareName
+			SoftwareName = "Other"
+			t.Cleanup(func() { SoftwareName = old })
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, b, ck := testServer(t, 0)
+			ck.advance(tt.offset)
+			first := s.StatusString(tt.sendPlayers)
+			built := cachedAt(s, tt.sendPlayers)
+			if built.IsZero() {
+				t.Fatal("first query stored nothing")
+			}
+			if first != coldStatus(s, tt.sendPlayers) {
+				t.Fatal("cached document differs from a cold build")
+			}
+			ck.advance(tt.elapsed)
+			if tt.change != nil {
+				tt.change(s, b)
+			}
+			got := s.StatusString(tt.sendPlayers)
+			if hit := cachedAt(s, tt.sendPlayers).Equal(built); hit != tt.wantHit {
+				t.Fatalf("hit = %v, want %v", hit, tt.wantHit)
+			}
+			if want := coldStatus(s, tt.sendPlayers); got != want {
+				t.Fatalf("answer differs from a cold build:\n%q\n%q", got, want)
+			}
+			if tt.wantHit && got != first {
+				t.Fatal("a hit changed the bytes")
+			}
+		})
+	}
+}
+
+func TestStatusXMLCacheSecondRollover(t *testing.T) {
+	s, _, ck := testServer(t, 0)
+	ck.advance(500 * time.Millisecond) // 90.5 s of uptime.
+	before := s.StatusString(false)
+	ck.advance(600 * time.Millisecond) // 91.1 s: younger than a second, next uptime second.
+	after := s.StatusString(false)
+	if !strings.Contains(before, `uptime="90"`) || !strings.Contains(after, `uptime="91"`) {
+		t.Fatalf("uptime did not roll over:\n%s\n%s", before, after)
+	}
+}
+
+func TestStatusXMLCacheKeepsModesApart(t *testing.T) {
+	s, _, ck := testServer(t, 0)
+	plain, listed := s.StatusString(false), s.StatusString(true)
+	if plain == listed || !strings.Contains(listed, ">Alice,4,20;Alfred,8,8;Bob,1,15</players>") {
+		t.Fatalf("modes were mixed:\n%s\n%s", plain, listed)
+	}
+	plainAt, listedAt := cachedAt(s, false), cachedAt(s, true)
+	ck.advance(100 * time.Millisecond)
+	if s.StatusString(true) != listed || s.StatusString(false) != plain {
+		t.Fatal("alternating modes changed the bytes")
+	}
+	if !cachedAt(s, false).Equal(plainAt) || !cachedAt(s, true).Equal(listedAt) {
+		t.Fatal("alternating modes evicted a slot")
+	}
+}
+
+func TestStatusXMLCacheGhostDeadline(t *testing.T) {
+	tests := []struct {
+		name       string
+		players    func(nowMS int64) []world.PlayerInfo
+		advance    []time.Duration // Steps after the first query, each followed by one.
+		wantHidden []bool          // Whether Alfred is hidden after the first query and after each step.
+		wantHit    []bool          // Whether each step reused the document.
+	}{
+		{
+			name: "finite ghost reappears inside the second",
+			players: func(now int64) []world.PlayerInfo {
+				return []world.PlayerInfo{{Name: "Alice", Level: 20, Vocation: 4}, {Name: "Alfred", Level: 8, Vocation: 8, GhostUntil: now + 10}}
+			},
+			advance:    []time.Duration{9 * time.Millisecond, time.Millisecond, time.Millisecond},
+			wantHidden: []bool{true, true, true, false},
+			wantHit:    []bool{true, true, false},
+		},
+		{
+			name: "earliest of two deadlines decides",
+			players: func(now int64) []world.PlayerInfo {
+				return []world.PlayerInfo{
+					{Name: "Alice", Level: 20, Vocation: 4, GhostUntil: now + 50},
+					{Name: "Alfred", Level: 8, Vocation: 8, GhostUntil: now + 10},
+				}
+			},
+			advance:    []time.Duration{10 * time.Millisecond, time.Millisecond},
+			wantHidden: []bool{true, true, false},
+			wantHit:    []bool{true, false},
+		},
+		{
+			name: "permanent ghost never reappears",
+			players: func(now int64) []world.PlayerInfo {
+				return []world.PlayerInfo{{Name: "Alice", Level: 20, Vocation: 4}, {Name: "Alfred", Level: 8, Vocation: 8, Ghost: true, GhostUntil: now + 10}}
+			},
+			advance:    []time.Duration{11 * time.Millisecond},
+			wantHidden: []bool{true, true},
+			wantHit:    []bool{true},
+		},
+		{
+			name: "expired deadline is shown and reused",
+			players: func(now int64) []world.PlayerInfo {
+				return []world.PlayerInfo{{Name: "Alice", Level: 20, Vocation: 4}, {Name: "Alfred", Level: 8, Vocation: 8, GhostUntil: now - 1}}
+			},
+			advance:    []time.Duration{500 * time.Millisecond},
+			wantHidden: []bool{false, false},
+			wantHit:    []bool{true},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, b, ck := testServer(t, 0)
+			b.SetPlayers(tt.players(world.StatusMillis(ck.now())))
+			check := func(step int, wantHidden bool) {
+				t.Helper()
+				got := s.StatusString(true)
+				if hidden := !strings.Contains(got, "Alfred"); hidden != wantHidden {
+					t.Fatalf("step %d: hidden = %v, want %v:\n%s", step, hidden, wantHidden, got)
+				}
+				if got != coldStatus(s, true) {
+					t.Fatalf("step %d: differs from a cold build", step)
+				}
+			}
+			check(0, tt.wantHidden[0])
+			for i, d := range tt.advance {
+				built := cachedAt(s, true)
+				ck.advance(d)
+				check(i+1, tt.wantHidden[i+1])
+				if hit := cachedAt(s, true).Equal(built); hit != tt.wantHit[i] {
+					t.Fatalf("step %d: hit = %v, want %v", i+1, hit, tt.wantHit[i])
+				}
+			}
+		})
+	}
+}
+
+func TestStatusXMLCacheListAtTheLimit(t *testing.T) {
+	board, ck := newStatus(0)
+	board.SetPlayers(statusListPlayers(500))
+	s := New(Deps{Config: mkConfig(str(config.Motd, "Welcome")), Status: board, Now: ck.now})
+	cold := s.StatusString(true)
+	built := cachedAt(s, true)
+	if len(cold) > netmsg.MaxStringSize {
+		t.Fatalf("XML is %d bytes, want at most %d", len(cold), netmsg.MaxStringSize)
+	}
+	ck.advance(900 * time.Millisecond)
+	if hot := s.StatusString(true); hot != cold || !cachedAt(s, true).Equal(built) {
+		t.Fatal("a list cut at the size limit was not reused byte for byte")
+	}
+}
+
+func TestStatusXMLCacheNeedsAPublishedListView(t *testing.T) {
+	type plainBoard struct{ Board } // Hides the optional view method.
+	b, ck := newStatus(90 * time.Second)
+	b.SetPlayers([]world.PlayerInfo{{Name: "Alice", Level: 20, Vocation: 4}})
+	s := New(Deps{Config: mkConfig(num(config.MaxPlayers, 100)), Status: plainBoard{b}, Now: ck.now})
+	if _, ok := s.d.Status.(playersViewer); ok {
+		t.Fatal("the wrapper still offers a list view")
+	}
+	one := s.StatusString(true)
+	b.SetPlayers([]world.PlayerInfo{{Name: "Bob", Level: 8, Vocation: 1}})
+	two := s.StatusString(true)
+	if !strings.Contains(one, ">Alice,4,20<") || !strings.Contains(two, ">Bob,1,8<") {
+		t.Fatalf("list was not read again:\n%s\n%s", one, two)
+	}
+	if !cachedAt(s, true).IsZero() {
+		t.Fatal("a list without a view was cached")
+	}
+	s.StatusString(false)
+	if cachedAt(s, false).IsZero() {
+		t.Fatal("the document without a list should still be cached")
+	}
+}
+
+func TestStatusXMLCacheAfterRefusedQuery(t *testing.T) {
+	s, _, ck := testServer(t, 1000)
+	ep := startServer(t, s)
+	want := coldStatus(s, true)
+	if got := string(query(t, ep, []byte("\xff\xffinfo\x01"))); got != want {
+		t.Fatalf("first answer:\n%q\n%q", got, want)
+	}
+	built := cachedAt(s, true)
+	ck.advance(100 * time.Millisecond)
+	if got := query(t, ep, []byte("\xff\xffinfo\x01")); len(got) != 0 {
+		t.Fatalf("refused query got %q from a cached document", got)
+	}
+	if !cachedAt(s, true).Equal(built) {
+		t.Fatal("a refused query touched the cache")
+	}
+	ck.advance(time.Second)
+	if got := string(query(t, ep, []byte("\xff\xffinfo\x01"))); got != coldStatus(s, true) || !strings.Contains(got, `uptime="91"`) {
+		t.Fatalf("answer after the timeout:\n%q", got)
+	}
+}
+
+func TestStatusXMLCacheLeavesBinaryAlone(t *testing.T) {
+	s, _, _ := testServer(t, 0)
+	ep := startServer(t, s)
+	req := []byte{0xFF, 0x01, 0xFF, 0x00}
+	cold := query(t, ep, req)
+	s.StatusString(true)
+	s.StatusString(false)
+	if hot := query(t, ep, req); !bytes.Equal(hot, cold) || len(cold) == 0 {
+		t.Fatalf("binary reply changed after caching XML:\n%x\n%x", hot, cold)
+	}
+	if got := query(t, ep, []byte("\xff\xffinfo\x01")); string(got) != coldStatus(s, true) {
+		t.Fatalf("XML after binary queries differs:\n%q", got)
+	}
+}
+
+func TestStatusXMLCacheConcurrentQueries(t *testing.T) {
+	s, b, ck := testServer(t, 0)
+	var wg sync.WaitGroup
+	for w := 0; w < 4; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 200; i++ {
+				for _, send := range []bool{false, true} {
+					if doc := s.StatusString(send); !strings.HasPrefix(doc, "<?xml") || !strings.HasSuffix(doc, "</tsqp>\n") {
+						t.Errorf("malformed document %q", doc)
+						return
+					}
+				}
+			}
+		}()
+	}
+	for i := 0; i < 200; i++ {
+		b.SetPlayersOnline(uint32(i))
+		b.SetPlayers([]world.PlayerInfo{{Name: "Alice", Level: uint32(i), Vocation: 4}})
+		ck.advance(3 * time.Millisecond)
+	}
+	wg.Wait()
+	if got := s.StatusString(true); got != coldStatus(s, true) {
+		t.Fatal("final document is stale")
+	}
+}
+
+func TestStatusXMLCacheHitDoesNotAllocate(t *testing.T) {
+	s, _, _ := testServer(t, 0)
+	for _, send := range []bool{false, true} {
+		s.StatusString(send)
+		if allocs := testing.AllocsPerRun(100, func() { s.StatusString(send) }); allocs != 0 {
+			t.Errorf("sendPlayers=%v: hit allocated %v times", send, allocs)
+		}
+	}
+}
+
+func BenchmarkStatusString(b *testing.B) {
+	for _, tc := range []struct {
+		name        string
+		sendPlayers bool
+		players     int
+		hit         bool
+	}{
+		{name: "hit/no list", players: 50, hit: true},
+		{name: "miss/no list", players: 50},
+		{name: "hit/list 50", sendPlayers: true, players: 50, hit: true},
+		{name: "miss/list 50", sendPlayers: true, players: 50},
+		{name: "hit/list 500", sendPlayers: true, players: 500, hit: true},
+		{name: "miss/list 500", sendPlayers: true, players: 500},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			board, ck := newStatus(90 * time.Second)
+			board.SetPlayers(statusListPlayers(tc.players))
+			s := New(Deps{Config: mkConfig(str(config.Motd, "Welcome")), Status: board, Now: ck.now})
+			s.StatusString(tc.sendPlayers)
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				if !tc.hit {
+					ck.advance(time.Second) // Each query is older than the reuse window.
+				}
+				s.StatusString(tc.sendPlayers)
+			}
+		})
+	}
+}

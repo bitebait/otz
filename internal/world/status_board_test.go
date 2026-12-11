@@ -391,3 +391,81 @@ func TestStatusBoardSupportsConcurrentPlayerSnapshotReadsAndWrites(t *testing.T)
 		t.Errorf("initial view changed: %v", initial)
 	}
 }
+
+func TestStatusPlayersView(t *testing.T) {
+	list := []PlayerInfo{{Name: "Alice", Level: 20, Vocation: 4}, {Name: "Bob", Level: 8, GhostUntil: 50}}
+	tests := []struct {
+		name      string
+		publish   func(b *StatusBoard)
+		wantLen   int
+		wantNames []string
+	}{
+		{name: "nothing published", publish: func(*StatusBoard) {}},
+		{name: "empty list", publish: func(b *StatusBoard) { b.SetPlayers(nil) }},
+		{name: "two players", publish: func(b *StatusBoard) { b.SetPlayers(list) }, wantLen: 2, wantNames: []string{"Alice", "Bob"}},
+		{name: "ghost names stay out of the list", wantLen: 1, wantNames: []string{"Alice"},
+			publish: func(b *StatusBoard) { b.SetPlayersAndNames(list[:1], []string{"Alice", "Hidden"}) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := NewStatusBoard()
+			tt.publish(b)
+			v := b.StatusPlayersView()
+			if v.Len() != tt.wantLen {
+				t.Fatalf("Len = %d, want %d", v.Len(), tt.wantLen)
+			}
+			for i, name := range tt.wantNames {
+				if got := v.At(i); got.Name != name || got != b.Players()[i] {
+					t.Fatalf("At(%d) = %+v, want %q", i, got, name)
+				}
+			}
+		})
+	}
+}
+
+func TestStatusPlayersViewIdentityFollowsPublication(t *testing.T) {
+	b := NewStatusBoard()
+	empty1, empty2 := b.StatusPlayersView(), b.StatusPlayersView()
+	if empty1 != empty2 {
+		t.Fatal("two views of an empty board differ")
+	}
+	list := []PlayerInfo{{Name: "Alice", Level: 20}}
+	b.SetPlayers(list)
+	first := b.StatusPlayersView()
+	again := b.StatusPlayersView()
+	if first != again {
+		t.Fatal("one publication produced two identities")
+	}
+	b.SetPlayers(list)
+	second := b.StatusPlayersView()
+	if first == second {
+		t.Fatal("a new publication kept the old identity")
+	}
+	b.SetPlayers([]PlayerInfo{{Name: "Bob", Level: 1}})
+	if first.Len() != 1 || first.At(0).Name != "Alice" || second.At(0).Name != "Alice" {
+		t.Fatal("a later publication changed an earlier view")
+	}
+	list[0].Name = "Changed"
+	if first.At(0).Name != "Alice" {
+		t.Fatal("the view shares the caller's slice")
+	}
+	got := first.At(0)
+	got.Name = "Local"
+	if first.At(0).Name != "Alice" {
+		t.Fatal("At returned the stored item instead of a copy")
+	}
+}
+
+func TestStatusPlayersViewReadsWithoutCopying(t *testing.T) {
+	b := NewStatusBoard()
+	b.SetPlayers([]PlayerInfo{{Name: "Alice", Level: 20}, {Name: "Bob", Level: 8}})
+	var level uint32
+	if allocs := testing.AllocsPerRun(100, func() {
+		view := b.StatusPlayersView()
+		for i := 0; i < view.Len(); i++ {
+			level += view.At(i).Level
+		}
+	}); allocs != 0 {
+		t.Fatalf("reading the view allocated %v times", allocs)
+	}
+}
