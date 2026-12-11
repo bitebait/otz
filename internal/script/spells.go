@@ -18,11 +18,16 @@ type Spells struct {
 	instants map[string]*InstantSpell
 
 	instantOrder       []string
-	instantByFirstByte [256][]*InstantSpell
+	instantByFirstByte [256]instantSpellBucket
 	emptyInstant       *InstantSpell
 
 	monsterScripts    map[uint64]monsterScript
 	lastMonsterScript uint64
+}
+
+type instantSpellBucket struct {
+	single       *InstantSpell
+	bySecondByte map[byte][]*InstantSpell
 }
 
 // NewSpells initializes the spell registry and its Lua interface.
@@ -117,14 +122,27 @@ func (s *Spells) indexInstantSpells() {
 	clear(s.instantByFirstByte[:])
 	s.emptyInstant = s.instants[""]
 	for _, w := range words {
-		if w != "" {
-			key := instantSpellBucket(w[0])
-			s.instantByFirstByte[key] = append(s.instantByFirstByte[key], s.instants[w])
+		if w == "" {
+			continue
 		}
+		bucket := &s.instantByFirstByte[foldSpellByte(w[0])]
+		if len(w) == 1 {
+			if bucket.single == nil {
+				bucket.single = s.instants[w]
+			}
+			continue
+		}
+		if bucket.bySecondByte == nil {
+			bucket.bySecondByte = make(map[byte][]*InstantSpell)
+		}
+		second := foldSpellByte(w[1])
+		bucket.bySecondByte[second] = append(bucket.bySecondByte[second], s.instants[w])
 	}
 	// Keep the registry's byte order when equally long incantations fold to the same prefix.
 	for _, bucket := range s.instantByFirstByte[:] {
-		slices.SortStableFunc(bucket, func(a, b *InstantSpell) int { return len(b.words) - len(a.words) })
+		for _, spells := range bucket.bySecondByte {
+			slices.SortStableFunc(spells, func(a, b *InstantSpell) int { return len(b.words) - len(a.words) })
+		}
 	}
 	s.instantOrder = words
 }

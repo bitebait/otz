@@ -97,7 +97,7 @@ func TestSpellOnPlayerSay(t *testing.T) {
 
 func TestGetInstantSpellMatchesFullScan(t *testing.T) {
 	spells := Spells{instants: make(map[string]*InstantSpell)}
-	for _, words := range []string{"exura", "exura gran", "exura vita", "Exura Vita", "exura sio", "\xc9cho", "\xe9cho"} {
+	for _, words := range []string{"e", "E", "ex", "exura", "exura gran", "exura vita", "Exura Vita", "exura sio", "a\xc9", "a\xe9", "\xc9cho", "\xe9cho"} {
 		spell := newInstantSpell(nil, nil)
 		spell.words, spell.hasParam = words, words == "exura sio" || words == "exura"
 		spells.instants[words] = spell
@@ -109,6 +109,10 @@ func TestGetInstantSpellMatchesFullScan(t *testing.T) {
 		{"empty speech", ""},
 		{"ordinary speech", "hello there"},
 		{"speech sharing a first byte", "everyone ready?"},
+		{"single byte case tie", "e"},
+		{"single byte with quoted suffix", `e "Bob"`},
+		{"two byte incantation", "eX"},
+		{"two byte invalid suffix cannot fall back", "ex!"},
 		{"short incantation", "exura"},
 		{"mixed case", "eXuRa GrAn"},
 		{"byte order breaks case ties", "EXURA VITA"},
@@ -119,6 +123,8 @@ func TestGetInstantSpellMatchesFullScan(t *testing.T) {
 		{"invalid longest prefix cannot fall back", "exura vitaX"},
 		{"trailing separator", "exura gran "},
 		{"quoted suffix on a spell without parameters", `exura gran "Bob"`},
+		{"uppercase non-ASCII second byte", "A\xc9"},
+		{"lowercase non-ASCII second byte", "A\xe9"},
 		{"uppercase non-ASCII byte", "\xc9CHO"},
 		{"lowercase non-ASCII byte", "\xe9CHO"},
 	} {
