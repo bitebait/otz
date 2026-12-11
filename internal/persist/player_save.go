@@ -194,7 +194,8 @@ func (mode playerSaveMode) childTables(cfg Config, storage storageSchema) []stri
 func savePlayer(tx db.Tx, rec *PlayerRecord, mode playerSaveMode, cfg Config, storage storageSchema, changes *storageChanges) error {
 	guid := int64(rec.GUID)
 	if mode == playerSaveLogin {
-		_, err := tx.Exec(playerUpdate+playerUpdateWhere+tx.UpdateLimiter(), rec.LastLogin, int64(rec.LastIP), guid)
+		q, args := loginUpdate(tx, rec)
+		_, err := tx.Exec(q, args...)
 		return err
 	}
 	if err := savePlayerFields(tx, rec, guid, cfg); err != nil {
@@ -218,6 +219,16 @@ func savePlayer(tx db.Tx, rec *PlayerRecord, mode playerSaveMode, cfg Config, st
 		}
 	}
 	return savePlayerVIP(tx, rec, guid, cfg)
+}
+
+// loginUpdate returns the login-only UPDATE. MySQL gets typed integers in decimal, so the driver
+// sends it as one text command instead of prepare, execute and close.
+func loginUpdate(tx db.Tx, rec *PlayerRecord) (string, []any) {
+	if tx.Engine() == db.EngineMySQL {
+		return "UPDATE `players` SET `lastlogin` = " + itoa64(rec.LastLogin) + ", `lastip` = " + u(rec.LastIP) +
+			" WHERE `id` = " + u(rec.GUID) + tx.UpdateLimiter(), nil
+	}
+	return playerUpdate + playerUpdateWhere + tx.UpdateLimiter(), []any{rec.LastLogin, int64(rec.LastIP), int64(rec.GUID)}
 }
 
 const playerUpdate = "UPDATE `players` SET `lastlogin` = ?, `lastip` = ?"
