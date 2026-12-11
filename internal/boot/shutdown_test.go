@@ -29,7 +29,7 @@ func isConnectionCloseEvent(op string) bool { return op == "net:conn-close" }
 
 // Closing a retained server stops its raid VM and releases the Lua timer references.
 func TestCloseClosesRetainedRaidVM(t *testing.T) {
-	env := newReservedEnv(t, "")
+	env := newGameplayEnv(t, "")
 	s, runDone := startRun(t, env)
 
 	type state struct {
@@ -97,7 +97,7 @@ func (d beforeCloseDB) Close() error {
 
 // Shutdown clears spawn links and raid schedules while creatures already on the map remain until the map is released.
 func TestCloseReleasesSpawnAndRaidState(t *testing.T) {
-	env := newReservedEnv(t, "statusTimeout=0\naccountManager=false\n")
+	env := newGameplayEnv(t, "statusTimeout=0\naccountManager=false\n")
 	var spawnPos, raidPos position.Position
 	var startupRat *world.Creature
 	var ratID uint32
@@ -249,7 +249,7 @@ func TestCloseReleasesSpawnAndRaidState(t *testing.T) {
 // Catalog cleanup detaches retained raid items from the raid definition without removing existing map contents.
 func TestCloseReleasesRetainedCatalogsAndRaidDefinition(t *testing.T) {
 	const raidDelay = 100 // ms in the raid XML
-	env := newReservedEnv(t, "statusTimeout=0\naccountManager=false\n")
+	env := newGameplayEnv(t, "statusTimeout=0\naccountManager=false\n")
 	var clock *gameEventClock
 	var raidPos position.Position
 	spawnFile := filepath.Join(env.dir, "spawns.xml")
@@ -381,7 +381,7 @@ func TestCloseDrainsTalkActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := newReservedEnv(t, "")
+	env := newGameplayEnv(t, "")
 	s, runDone := startRun(t, env)
 	talk := s.Scripts.TalkActions
 	vm := talk.Interface()
@@ -463,7 +463,7 @@ func TestCloseDrainsTalkActions(t *testing.T) {
 }
 
 func TestCloseDiscardsCombatRegistryAfterQueueDrain(t *testing.T) {
-	env := newReservedEnv(t, "")
+	env := newGameplayEnv(t, "")
 	synctest.Test(t, func(t *testing.T) {
 		s := bootTestServer(t, env)
 		queueDone := make(chan struct{})
@@ -579,7 +579,7 @@ addEvent(function() error("timer executado no shutdown") end, 3600000)`)
 }
 
 func TestCloseBeforeRunDrainsStartupTask(t *testing.T) {
-	env := newReservedEnv(t, "")
+	env := newGameplayEnv(t, "")
 	s := bootTestServer(t, env)
 	vm := s.Scripts.CreatureEvents.Interface()
 
