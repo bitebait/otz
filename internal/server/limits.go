@@ -31,8 +31,10 @@ const (
 
 const (
 	purgeEvery        = 10 * time.Minute
+	fullSweepEvery    = time.Minute // Forced purge and warning spacing while the connect table is full.
 	connectPurgeAge   = time.Hour
 	maxLoginIPs       = 1 << 16
+	maxConnectIPs     = 1 << 16
 	maxConfigLoginAge = time.Duration(math.MaxInt32/1000) * time.Second
 )
 
@@ -158,21 +160,47 @@ func (m *Manager) acceptConnection(clientIP uint32) bool {
 	if clientIP == 0 {
 		return false
 	}
+	ok, suppressed := m.acceptConnectionLocked(clientIP)
+	if suppressed >= 0 {
+		m.log.Printf("[Warning - Manager::acceptConnection] The connection table is full (%d addresses): connections from new addresses are refused until old entries expire (%d refused since the last warning).\n", maxConnectIPs, suppressed)
+	}
+	return ok
+}
+
+// acceptConnectionLocked decides one connection. A non-negative second result
+// asks the caller to log the full-table warning, which must happen outside limMu.
+func (m *Manager) acceptConnectionLocked(clientIP uint32) (bool, int) {
 	m.limMu.Lock()
 	defer m.limMu.Unlock()
 	at := m.now()
 	now := at.UnixMilli()
 	it, ok := m.connects[clientIP]
 	if !ok {
-		m.connects[clientIP] = &connectBlock{startTime: now, count: 1}
 		if at.Sub(m.lastPurge) >= purgeEvery {
 			m.purgeLocked(at, m.limitsLocked())
 		}
-		return true
+		// A full table refuses new addresses instead of evicting tracked ones,
+		// which would let a flood of sources reset any address's block. The
+		// extra purge keeps the refusal from outliving the purge age by more
+		// than fullSweepEvery.
+		if len(m.connects) >= maxConnectIPs && at.Sub(m.lastConnectSweep) >= fullSweepEvery {
+			m.sweepConnectsLocked(at)
+		}
+		if len(m.connects) >= maxConnectIPs {
+			m.fullRefused++
+			if at.Sub(m.fullNoticeAt) < fullSweepEvery {
+				return false, -1
+			}
+			suppressed := int(m.fullRefused - 1)
+			m.fullNoticeAt, m.fullRefused = at, 0
+			return false, suppressed
+		}
+		m.connects[clientIP] = &connectBlock{startTime: now, count: 1}
+		return true, -1
 	}
 	it.count++
 	if it.blockTime > now {
-		return false
+		return false, -1
 	}
 	if now-it.startTime > connectWindow.Milliseconds() {
 		tmp := it.count
@@ -180,10 +208,10 @@ func (m *Manager) acceptConnection(clientIP uint32) bool {
 		it.count, it.blockTime = 0, 0
 		if tmp > connectMax {
 			it.blockTime = now + connectBlockTime.Milliseconds()
-			return false
+			return false, -1
 		}
 	}
-	return true
+	return true, -1
 }
 
 // Keep enough history to cover a reload of any int32 millisecond timeout or a longer Go duration.
@@ -198,6 +226,11 @@ func (m *Manager) purgeLocked(now time.Time, lim Limits) {
 			delete(m.logins, ip)
 		}
 	}
+	m.sweepConnectsLocked(now)
+}
+
+func (m *Manager) sweepConnectsLocked(now time.Time) {
+	m.lastConnectSweep = now
 	ms := now.UnixMilli()
 	for ip, it := range m.connects {
 		// A high count only re-arms a short block on the next connection.

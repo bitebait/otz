@@ -34,6 +34,7 @@ Configura estos controles opcionales en `config.lua` o en el perfil de producci�
 
 - `maxPacketsPerSecond` limita los paquetes completos del cliente por sesión. El servidor cierra la sesión que supera el límite.
 - `maxConnectionsPerIP` y `maxConnections` limitan las conexiones simultáneas en todos los puertos. El servidor reserva una plaza antes de la conexión inicial y la libera cuando se cierra. Deja margen para jugadores que comparten la misma IP pública.
+- La tabla que controla la frecuencia de conexiones registra hasta 65.536 direcciones IP. Si sigue llena tras la depuración, el servidor rechaza las conexiones de direcciones nuevas, conserva el historial y los bloqueos vigentes, y registra un aviso como máximo una vez por minuto.
 - `firstPacketTimeoutMs` abarca el primer paquete completo, incluida la cabecera PROXY si se usa. `readTimeoutMs` y `writeTimeoutMs` fijan los plazos de lectura y escritura posteriores.
 - Con `proxyProtocol` activado, `proxyTrustedCIDRs` indica qué proxies pueden enviar la IP del cliente para aplicar los límites de conexión y baneos. Prueba el login a través del proxy antes de abrir el servidor.
 - Limita los intentos de login y aplica la cuota del Account Manager si permites el registro en el juego. Consulta los ajustes de `deploy/config.production.lua` y las indicaciones sobre contraseñas. La cuota rastrea como máximo 65.536 direcciones a la vez; mientras esa tabla esté llena, las direcciones nuevas no pueden crear cuentas hasta que las entradas antiguas salgan de la ventana.
