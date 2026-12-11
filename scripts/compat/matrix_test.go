@@ -1309,7 +1309,7 @@ func TestReasonsRendered(t *testing.T) {
 		"TestReloadAllUsesRegularPartsResult",
 		"| D351 | deviation (bug) | `house_data`<br>`tiles`<br>`tile_items`<br>`player_depotitems` |",
 		"src/iomapserialize.cpp:557-628,825-847",
-		"| D367 | deviation (compatibility) | `getCreatureStorage`<br>`doCreatureSetStorage`<br>`getStorage`<br>`doSetStorage` |",
+		"| D368 | deviation (compatibility) | `getCreatureStorage`<br>`doCreatureSetStorage`<br>`getStorage`<br>`doSetStorage` |",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("MATRIX is missing %q", want)
@@ -1340,7 +1340,7 @@ func TestReasonsRendered(t *testing.T) {
 			n[r.Kind]++
 		}
 	}
-	const wantDeviations = 367
+	const wantDeviations = 368
 	if n["deviation"] != wantDeviations || n["pending"] != 0 {
 		t.Errorf("got %d deviations and %d pending reasons, want %d and 0", n["deviation"], n["pending"], wantDeviations)
 	}
