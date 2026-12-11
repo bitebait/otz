@@ -124,7 +124,7 @@ func nativeThingProporties(g *Game, c *Creature, words, param string) bool {
 
 	for _, s := range g.spectators(pos) {
 		if sp := s.player; sp != nil {
-			sp.sendMapToCast(func(c MapCreatureClient) { c.SendUpdateTile(tile, pos) })
+			sendMapToCast(sp, mapTileAt{tile: tile, pos: pos}, sendMapTileAt)
 		}
 	}
 	g.addMagicEffect(pos, uint8(enums.MAGIC_EFFECT_WRAPS_GREEN))

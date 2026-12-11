@@ -377,7 +377,7 @@ func (g *Game) AnimatedText(pos position.Position, text string, color uint8, to 
 	g.assertOnQueue("AnimatedText")
 	if to != nil {
 		if p := to.player; p != nil && p.CanSee(pos) {
-			p.sendMapToCast(func(c MapCreatureClient) { c.SendAnimatedText(pos, color, text) })
+			sendMapToCast(p, mapAnimatedText{pos: pos, color: color, text: text}, sendMapAnimatedText)
 		}
 		return
 	}
@@ -389,7 +389,7 @@ func (g *Game) DistanceShoot(from, to position.Position, effect uint8, rcpt *Cre
 	g.assertOnQueue("DistanceShoot")
 	if rcpt != nil {
 		if p := rcpt.player; p != nil {
-			p.sendMapToCast(func(c MapCreatureClient) { c.SendDistanceShoot(from, to, effect) })
+			sendMapToCast(p, mapDistanceShoot{from: from, to: to, effect: effect}, sendMapDistanceShoot)
 		}
 		return
 	}
@@ -430,4 +430,33 @@ func (g *Game) TileAddItem(pos position.Position, it *Item) (enums.ReturnValue, 
 	var stack *Item
 	ret := g.internalAddItem(cyl{t: tile}, it, indexWhereever, 0, &remainder, &stack)
 	return ret, hasParent(it)
+}
+
+// Relocate moves selected items and creatures from one tile to another.
+func (g *Game) Relocate(from, to position.Position, creatures, unmovable bool) bool {
+	g.assertOnQueue("Relocate")
+	fromTile, toTile := g.Map.TileAt(from), g.Map.TileAt(to)
+	if fromTile == nil || toTile == nil {
+		return false
+	}
+	if fromTile == toTile {
+		return true
+	}
+	for i := int(fromTile.ThingCount()) - 1; i >= 0; i-- {
+		it, c := fromTile.GetThing(uint32(i))
+		switch {
+		case it != nil:
+			ty := it.Type()
+			if !ty.IsGroundTile() && !ty.AlwaysOnTop && !it.IsMagicField() {
+				var flags uint32
+				if unmovable {
+					flags = FLAG_IGNORENOTMOVEABLE
+				}
+				g.internalTeleport(nil, it, to, true, flags, true)
+			}
+		case creatures && c != nil:
+			g.internalTeleport(c, nil, to, false, FLAG_NOLIMIT, true)
+		}
+	}
+	return true
 }

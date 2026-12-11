@@ -409,7 +409,7 @@ func (p *Player) windowAfterRemove(it *Item) {
 func (g *Game) onUpdateTile(t *Tile) {
 	for _, s := range g.spectators(t.pos) {
 		if p := s.player; p != nil {
-			p.sendMapToCast(func(c MapCreatureClient) { c.SendUpdateTile(t, t.pos) })
+			sendMapToCast(p, t, sendMapCurrentTile)
 		}
 	}
 }
@@ -885,33 +885,4 @@ func (g *Game) CreateItemAtWide(id uint32, count uint32, pos position.Position) 
 		return nil, CreateItemPlaced
 	}
 	return nil, CreateItemPlaced
-}
-
-// Relocate moves selected items and creatures from one tile to another.
-func (g *Game) Relocate(from, to position.Position, creatures, unmovable bool) bool {
-	g.assertOnQueue("Relocate")
-	fromTile, toTile := g.Map.TileAt(from), g.Map.TileAt(to)
-	if fromTile == nil || toTile == nil {
-		return false
-	}
-	if fromTile == toTile {
-		return true
-	}
-	for i := int(fromTile.ThingCount()) - 1; i >= 0; i-- {
-		it, c := fromTile.GetThing(uint32(i))
-		switch {
-		case it != nil:
-			ty := it.Type()
-			if !ty.IsGroundTile() && !ty.AlwaysOnTop && !it.IsMagicField() {
-				var flags uint32
-				if unmovable {
-					flags = FLAG_IGNORENOTMOVEABLE
-				}
-				g.internalTeleport(nil, it, to, true, flags, true)
-			}
-		case creatures && c != nil:
-			g.internalTeleport(c, nil, to, false, FLAG_NOLIMIT, true)
-		}
-	}
-	return true
 }

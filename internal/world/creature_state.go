@@ -197,7 +197,7 @@ func (c *Creature) Emblem() enums.GuildEmblems { return c.guildEmblem }
 func (g *Game) SetCreaturePartyShield(c *Creature, shield enums.PartyShields) {
 	g.assertOnQueue("SetCreaturePartyShield")
 	c.partyShield = shield
-	g.creatureClients(c, func(client MapCreatureClient) { client.SendCreatureShield(c) })
+	creatureClients(g, c, c, sendMapCreatureShield)
 }
 
 // Store the skull before notifying spectators.

@@ -127,7 +127,7 @@ func (p *Player) sendCreatureEmblem(c *Creature) {
 	if stackpos >= 10 {
 		return
 	}
-	p.sendMapToCast(func(client MapCreatureClient) { client.SendCreatureEmblem(c, c.Position(), uint32(stackpos)) })
+	sendMapToCast(p, mapCreatureEmblem{creature: c, stack: uint32(stackpos)}, sendMapCreatureEmblem)
 }
 
 func (g *Game) updateCreatureEmblem(c *Creature) {

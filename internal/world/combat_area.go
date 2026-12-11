@@ -427,11 +427,7 @@ func (g *Game) combatImpact(caster *Creature, pos position.Position, impact uint
 	}
 	for _, spectator := range spectators {
 		if player := spectator.player; player != nil {
-			player.sendMapToCast(func(client MapCreatureClient) {
-				if !spectator.IsRemoved() && player.CanSee(pos) {
-					client.SendMagicEffect(pos, impact)
-				}
-			})
+			sendMapToCast(player, mapCombatImpact{spectator: spectator, effect: mapMagicEffect{pos: pos, effect: impact}}, sendMapCombatImpact)
 		}
 	}
 }
@@ -528,7 +524,7 @@ func (g *Game) sendDistanceEffect(from, to position.Position, effect uint8) {
 	g.getSpectators(list, to, true, false, 0, 0, 0, 0)
 	for _, s := range *list {
 		if p := s.player; p != nil {
-			p.sendMapToCast(func(c MapCreatureClient) { c.SendDistanceShoot(from, to, effect) })
+			sendMapToCast(p, mapDistanceShoot{from: from, to: to, effect: effect}, sendMapDistanceShoot)
 		}
 	}
 }

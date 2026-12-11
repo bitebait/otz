@@ -620,7 +620,7 @@ func (p *Player) Kick(displayEffect, forceLogout bool) { p.kickPlayer(displayEff
 
 // SendMagicEffect sends a visual effect directly to the player's client.
 func (p *Player) SendMagicEffect(pos position.Position, effect uint8) {
-	p.sendMapToCast(func(c MapCreatureClient) { c.SendMagicEffect(pos, effect) })
+	sendMapToCast(p, mapMagicEffect{pos: pos, effect: effect}, sendMapMagicEffect)
 }
 
 func (p *Player) updateOutfitAttributes() {

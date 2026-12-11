@@ -209,7 +209,7 @@ func (g *Game) AddCreatureSquare(target *Creature, color uint8, to *Creature) {
 	}
 	for _, spectator := range list {
 		if p := spectator.player; p != nil {
-			p.sendMapToCast(func(client MapCreatureClient) { client.SendCreatureSquare(target, color) })
+			sendMapToCast(p, mapCreatureSquare{creature: target, color: color}, sendMapCreatureSquare)
 		}
 	}
 }
