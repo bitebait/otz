@@ -189,6 +189,47 @@ func TestMySQLManagerSQL(t *testing.T) {
 	}
 }
 
+func TestMySQLOptimizeTablesQuotesHostileNames(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want string
+	}{
+		{name: "a`b", want: "OPTIMIZE TABLE `a``b`;"},
+		{name: "`", want: "OPTIMIZE TABLE ````;"},
+		{name: "x`;DROP TABLE y;--", want: "OPTIMIZE TABLE `x``;DROP TABLE y;--`;"},
+		{name: "plain", want: "OPTIMIZE TABLE `plain`;"},
+	} {
+		f := &fakeDB{engine: EngineMySQL}
+		m := NewManager(f, ManagerConfig{SQLDB: "tfs"}, quiet)
+		f.store = func(q string) Result {
+			if strings.Contains(q, "DATA_FREE") {
+				return rowsResult(map[string]string{"TABLE_NAME": tc.name})
+			}
+			return nil
+		}
+		if !m.OptimizeTables() {
+			t.Fatalf("%q: OptimizeTables = false", tc.name)
+		}
+		if got := f.queries[1:]; len(got) != 1 || got[0] != tc.want {
+			t.Errorf("%q: optimize queries = %q, want [%q]", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestQuoteIdentifier(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"", "``"},
+		{"a", "`a`"},
+		{"a`b", "`a``b`"},
+		{"``", "``````"},
+		{"x`;DROP TABLE y;--", "`x``;DROP TABLE y;--`"},
+	} {
+		if got := quoteIdentifier(tc.in); got != tc.want {
+			t.Errorf("quoteIdentifier(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestMySQLCheckEncryptionUsesServerHash(t *testing.T) {
 	f := &fakeDB{engine: EngineMySQL}
 	f.store = func(q string) Result {

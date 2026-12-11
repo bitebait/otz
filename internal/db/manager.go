@@ -113,7 +113,7 @@ func (m *Manager) OptimizeTables() bool {
 		}
 		forEachRow(r, func(r Result) {
 			name := r.String("TABLE_NAME")
-			if m.db.Query("OPTIMIZE TABLE `"+name+"`;") == nil {
+			if m.db.Query("OPTIMIZE TABLE "+quoteIdentifier(name)+";") == nil {
 				m.log.Info("> Optimizing table: " + name + "... [success]")
 			} else {
 				m.log.Info("> Optimizing table: " + name + "... [failure]")

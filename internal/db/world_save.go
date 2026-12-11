@@ -298,7 +298,7 @@ func mysqlTileForeignKeys(ctx context.Context, cn *sql.Conn) (drops []string, sc
 			return nil, false, err
 		}
 		if legacy {
-			drops = append(drops, "DROP FOREIGN KEY `"+strings.ReplaceAll(name, "`", "``")+"`")
+			drops = append(drops, "DROP FOREIGN KEY "+quoteIdentifier(name))
 		} else {
 			scoped = true
 		}
