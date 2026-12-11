@@ -200,6 +200,15 @@ Numa instalação nativa, consulte as métricas na própria máquina com `curl -
 
 A taxa de `tfs_go_cpu_gc_seconds_total` estima o tempo de CPU gasto na coleta de lixo. Divida a taxa de `tfs_go_cpu_gc_mark_assist_seconds_total` pela primeira para estimar a parcela gasta pelas goroutines que ajudam na fase de marcação.
 
+Com `metricsListen` ativado, cada consulta publica as métricas de varredura do coletor de lixo do Go em bytes.
+
+- `tfs_go_gc_scan_bytes` é o total de memória sujeita à varredura informado pelo Go.
+- `tfs_go_gc_scan_heap_bytes` mede a memória do heap sujeita à varredura.
+- `tfs_go_gc_scan_stack_bytes` mede a memória das pilhas varrida no ciclo anterior.
+- `tfs_go_gc_scan_globals_bytes` mede a memória das variáveis globais sujeita à varredura.
+
+Um zero publicado é uma amostra válida. Se uma métrica estiver indisponível, ela é omitida.
+
 `tfs_go_sched_latencies_seconds` mede quanto tempo as goroutines prontas para rodar esperam até serem executadas. O Go fornece contagens acumuladas por faixa e o total para estimar percentis.
 
 `tfs_dispatch_task_duration_seconds` mede a duração das tarefas da fila do jogo, incluindo o trabalho de fim de tarefa. O tempo de espera na fila fica de fora. As faixas cumulativas começam em 0,1 ms e permitem estimar percentis abaixo de 1 ms. O histograma fica ativo quando `metricsListen` está configurado, mesmo com `slowTickThresholdMs = 0`.
