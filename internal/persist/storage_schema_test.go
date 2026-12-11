@@ -196,6 +196,16 @@ var legacyEngineCases = []struct {
 	{name: "player storage", table: "player_storage", player: true},
 }
 
+// convertToMyISAM mirrors a legacy database. MariaDB refuses to convert a table
+// that holds a foreign key (error 1217), so the player table first drops it.
+func convertToMyISAM(t *testing.T, d db.DB, table string) {
+	t.Helper()
+	if table == "player_storage" {
+		mustExec(t, d, "ALTER TABLE `player_storage` DROP FOREIGN KEY `player_storage_ibfk_1`")
+	}
+	mustExec(t, d, "ALTER TABLE `"+table+"` ENGINE=MyISAM")
+}
+
 func loadStorage(t *testing.T, s *store, name string) map[StorageKey]string {
 	t.Helper()
 	rec, ok := s.LoadPlayer(name, false)
@@ -215,7 +225,7 @@ func TestStorageLegacyMyISAMBase(t *testing.T) {
 	for _, tc := range legacyEngineCases {
 		t.Run(tc.name, func(t *testing.T) {
 			d := worldSaveFixture(t, mysqlEnv)
-			mustExec(t, d, "ALTER TABLE `"+tc.table+"` ENGINE=MyISAM")
+			convertToMyISAM(t, d, tc.table)
 			layout, warnings, err := PrepareStorage(d)
 			if err != nil || len(warnings) != 0 || layout.err() != nil {
 				t.Fatalf("PrepareStorage = %+v, %v, %v", layout, warnings, err)
@@ -313,7 +323,7 @@ func TestStorageMyISAMBaseRefusesAuxiliaryWrite(t *testing.T) {
 			if !save(s, []StorageEntry{{"1", "old"}, {"literal", "old"}}, "Dono") || !maps.Equal(load(), before) {
 				t.Fatalf("seed = %v", load())
 			}
-			mustExec(t, d, "ALTER TABLE `"+tc.table+"` ENGINE=MyISAM")
+			convertToMyISAM(t, d, tc.table)
 			if layout, warnings, err = PrepareStorage(d); err != nil || len(warnings) != 0 {
 				t.Fatalf("PrepareStorage after ALTER = %+v, %v", warnings, err)
 			}
