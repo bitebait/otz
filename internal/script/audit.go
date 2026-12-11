@@ -22,12 +22,12 @@ const (
 // AuditSelector identifies the event to which a registration applies.
 type AuditSelector struct {
 	Kind       string
-	ID         int32
 	Name       string
-	Position   position.Position
 	MoveType   MoveEventType
-	SlotMask   uint32
 	Generation uint64
+	ID         int32
+	SlotMask   uint32
+	Position   position.Position
 }
 
 // AuditRegistration describes an event registration and its source location.
