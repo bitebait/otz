@@ -255,7 +255,7 @@ func TestConn_ReadDeadlineFollowsBuffer(t *testing.T) {
 				t.Fatalf("deadlines %d, want %d", socket.deadlines, tc.wantCalls)
 			}
 			closed, cr, cs := bufferedRead(t, tc.payload, tc.prefetch, tc.first)
-			closed.closing = true
+			closed.closing.Store(true)
 			msg, got = closed.readFrame(cr)
 			if msg != nil {
 				readPool.Put(msg)

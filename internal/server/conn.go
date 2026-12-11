@@ -23,10 +23,11 @@ import (
 )
 
 // outFrame snapshots the protocol flags at enqueue time.
+// queuedAt is nanoseconds from the manager origin, so a slot has no location pointer.
 type outFrame struct {
 	msg      *netmsg.OutputMessage
 	flags    netmsg.SendFlags
-	queuedAt time.Time
+	queuedAt int64
 }
 
 // r3777 drops queued output older than 10 s.
@@ -59,8 +60,8 @@ type Conn struct {
 	flagsMu sync.Mutex
 	flags   atomic.Pointer[netmsg.SendFlags]
 
-	mu        sync.Mutex // closing and output queue accounting
-	closing   bool
+	mu        sync.Mutex // output queue admission and the close transition
+	closing   atomic.Bool
 	out       chan outFrame
 	outStaged int // Frames prepared for a burst behind the active frame.
 
@@ -164,9 +165,9 @@ func (c *Conn) Send(msg *netmsg.OutputMessage) bool {
 		msg.Release()
 		return false
 	}
-	f := outFrame{msg: msg, flags: c.SendFlags(), queuedAt: c.m.now()}
+	f := outFrame{msg: msg, flags: c.SendFlags(), queuedAt: c.m.queueStamp(c.m.now())}
 	c.mu.Lock()
-	if c.closing {
+	if c.closing.Load() {
 		c.mu.Unlock()
 		msg.Release()
 		return false
@@ -211,11 +212,8 @@ func (c *Conn) Flush() bool {
 }
 
 // Closing reports whether close has already been requested.
-func (c *Conn) Closing() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.closing
-}
+// It reads the published flag and does not take the queue lock.
+func (c *Conn) Closing() bool { return c.closing.Load() }
 
 // Context is cancelled as soon as Close, Abort or the end of the read loop starts closing the
 // connection, so blocking work started on the reader can stop without waiting for the reader.
@@ -228,7 +226,7 @@ func (c *Conn) Done() <-chan struct{} { return c.done }
 func (c *Conn) markClosed(abort bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closing {
+	if c.closing.Load() {
 		return false
 	}
 	c.closeQueueLocked(abort)
@@ -239,21 +237,24 @@ func (c *Conn) closeQueueLocked(abort bool) {
 	c.finishCloseLocked(abort, CloseRequested)
 }
 
-// The first transition records one reason. A reason stored earlier replaces the fallback.
+// The first transition records one reason, cancels the context, then publishes closing.
+// A reason stored earlier replaces the fallback. Callers hold c.mu.
 func (c *Conn) finishCloseLocked(abort bool, fallback CloseReason) {
 	if abort {
 		c.aborted.Store(true)
 	}
-	if !c.closing {
-		c.closing = true
-		close(c.out)
-		reason := fallback
-		if !c.closeReason.CompareAndSwap(0, uint32(reason)+1) {
-			reason = CloseReason(c.closeReason.Load() - 1)
-		}
-		c.countClose(reason)
+	if c.closing.Load() {
+		c.cancel()
+		return
 	}
+	close(c.out)
+	reason := fallback
+	if !c.closeReason.CompareAndSwap(0, uint32(reason)+1) {
+		reason = CloseReason(c.closeReason.Load() - 1)
+	}
+	c.countClose(reason)
 	c.cancel()
+	c.closing.Store(true)
 }
 
 // Close stops reads and drains queued writes within their write deadline.
@@ -498,20 +499,68 @@ func (c *Conn) writeLoop() {
 	c.writeQueued(socketBurstWriter(nc))
 }
 
+// writeBacklog is the writer's FIFO of frames already removed from the channel.
+// A byte-limited burst leaves its suffix here, ahead of frames that arrive later.
+type writeBacklog struct {
+	frames [maxWriteBurstFrames - 1]outFrame
+	head   int
+	size   int
+}
+
+func (b *writeBacklog) push(f outFrame) {
+	i := b.head + b.size
+	if i >= len(b.frames) {
+		i -= len(b.frames)
+	}
+	b.frames[i] = f
+	b.size++
+}
+
+func (b *writeBacklog) pop() (outFrame, bool) {
+	if b.size == 0 {
+		return outFrame{}, false
+	}
+	i := b.head
+	f := b.frames[i]
+	b.frames[i] = outFrame{}
+	b.head++
+	if b.head == len(b.frames) {
+		b.head = 0
+	}
+	b.size--
+	return f, true
+}
+
 func (c *Conn) writeQueued(tryBurst func([]byte) (int, error)) {
-	for f := range c.out {
+	var backlog writeBacklog
+	for {
+		f, ok := c.nextOutFrame(&backlog)
+		if !ok {
+			return
+		}
 		if c.dropFrame(f) {
 			f.msg.Release()
 			continue
 		}
 		buf := f.msg.Finish(f.flags)
-		if queued := len(c.out); queued > 0 && tryBurst != nil && len(buf) < maxWriteBurstBytes {
-			c.writeBurst(buf, f.queuedAt, queued, tryBurst)
+		queued := len(c.out)
+		if tryBurst != nil && len(buf) < maxWriteBurstBytes && (queued > 0 || backlog.size > 0) {
+			c.writeBurst(buf, f.queuedAt, queued, tryBurst, &backlog)
 		} else {
 			c.write(buf)
 		}
 		f.msg.Release()
 	}
+}
+
+// nextOutFrame promotes a staged suffix before it reads the channel.
+func (c *Conn) nextOutFrame(backlog *writeBacklog) (outFrame, bool) {
+	if f, ok := backlog.pop(); ok {
+		c.releaseStaged(1)
+		return f, true
+	}
+	f, ok := <-c.out
+	return f, ok
 }
 
 func (c *Conn) dropFrame(f outFrame) bool {
@@ -521,8 +570,8 @@ func (c *Conn) dropFrame(f outFrame) bool {
 
 // countIfAged records one frame past the queue limit. A frame already started on
 // the socket is finished instead, and an aborted connection never reaches here.
-func (c *Conn) countIfAged(queuedAt time.Time) bool {
-	if c.m.now().Sub(queuedAt) <= maxQueuedFrameAge {
+func (c *Conn) countIfAged(queuedAt int64) bool {
+	if c.m.queueStamp(c.m.now())-queuedAt <= int64(maxQueuedFrameAge) {
 		return false
 	}
 	c.m.addClose(c.currentProtocol(), CloseWriteQueueAge)
@@ -539,21 +588,21 @@ func (c *Conn) releaseStaged(n int) {
 
 type frameBoundary struct {
 	end      int
-	queuedAt time.Time
+	queuedAt int64
 }
 
 type writeBatch struct {
 	buf        []byte
-	oldest     time.Time
+	oldest     int64
 	boundaries [maxWriteBurstFrames]frameBoundary
 	count      int
 	pooled     *[maxWriteBurstBytes + netmsg.MaxSize]byte
 }
 
-func (c *Conn) writeBurst(buf []byte, firstQueuedAt time.Time, queued int, tryBurst func([]byte) (int, error)) {
+func (c *Conn) writeBurst(buf []byte, firstQueuedAt int64, queued int, tryBurst func([]byte) (int, error), backlog *writeBacklog) {
 	batch := writeBatch{buf: buf, oldest: firstQueuedAt, count: 1}
 	batch.boundaries[0] = frameBoundary{len(buf), firstQueuedAt}
-	c.collectWriteBatch(&batch, queued)
+	c.collectWriteBatch(&batch, queued, backlog)
 	if batch.pooled != nil {
 		defer writeBurstPool.Put(batch.pooled)
 	}
@@ -564,34 +613,45 @@ func (c *Conn) writeBurst(buf []byte, firstQueuedAt time.Time, queued int, tryBu
 	}
 }
 
-func (c *Conn) collectWriteBatch(batch *writeBatch, queued int) {
+func (c *Conn) collectWriteBatch(batch *writeBatch, queued int, backlog *writeBacklog) {
 	// Only this goroutine receives, so the queued snapshot can be drained without waiting.
-	for n := min(queued, maxWriteBurstFrames-1); n > 0 && len(batch.buf) < maxWriteBurstBytes; n-- {
+	room := maxWriteBurstFrames - 1 - backlog.size
+	n := queued
+	if n > room {
+		n = room
+	}
+	if n > 0 {
 		c.mu.Lock()
-		f := <-c.out
-		c.outStaged++
+		for range n {
+			backlog.push(<-c.out)
+		}
+		c.outStaged += n
 		c.mu.Unlock()
-		if !c.dropFrame(f) {
-			next := f.msg.Finish(f.flags)
-			// The writer owns the first message, including its unused capacity.
-			if len(next) > cap(batch.buf)-len(batch.buf) {
-				batch.pooled = writeBurstPool.Get().(*[maxWriteBurstBytes + netmsg.MaxSize]byte)
-				batch.buf = append(batch.pooled[:0], batch.buf...)
-			}
-			batch.buf = append(batch.buf, next...)
-			batch.boundaries[batch.count] = frameBoundary{len(batch.buf), f.queuedAt}
-			batch.count++
-			if f.queuedAt.Before(batch.oldest) {
-				batch.oldest = f.queuedAt
-			}
-		} else {
+	}
+	for backlog.size > 0 && len(batch.buf) < maxWriteBurstBytes && batch.count < maxWriteBurstFrames {
+		f, _ := backlog.pop()
+		if c.dropFrame(f) {
 			c.releaseStaged(1)
+			f.msg.Release()
+			continue
+		}
+		next := f.msg.Finish(f.flags)
+		// The writer owns the first message, including its unused capacity.
+		if len(next) > cap(batch.buf)-len(batch.buf) {
+			batch.pooled = writeBurstPool.Get().(*[maxWriteBurstBytes + netmsg.MaxSize]byte)
+			batch.buf = append(batch.pooled[:0], batch.buf...)
+		}
+		batch.buf = append(batch.buf, next...)
+		batch.boundaries[batch.count] = frameBoundary{len(batch.buf), f.queuedAt}
+		batch.count++
+		if f.queuedAt < batch.oldest {
+			batch.oldest = f.queuedAt
 		}
 		f.msg.Release()
 	}
 }
 
-func (c *Conn) writeBurstPrefix(buf []byte, boundaries []frameBoundary, oldest time.Time, tryBurst func([]byte) (int, error)) (bytesWritten, completedFrames int, ok bool) {
+func (c *Conn) writeBurstPrefix(buf []byte, boundaries []frameBoundary, oldest int64, tryBurst func([]byte) (int, error)) (bytesWritten, completedFrames int, ok bool) {
 	var now time.Time
 	if c.m.opts.Now == nil {
 		c.mu.Lock()
@@ -604,7 +664,7 @@ func (c *Conn) writeBurstPrefix(buf []byte, boundaries []frameBoundary, oldest t
 		}
 	}
 	// The remainder records each aged frame. Counting the batch here would record those frames twice.
-	aged := now.Sub(oldest) > maxQueuedFrameAge
+	aged := c.m.queueStamp(now)-oldest > int64(maxQueuedFrameAge)
 	if len(boundaries) < 2 || len(buf) == 0 || c.aborted.Load() || aged {
 		c.mu.Unlock()
 		return 0, 0, true
