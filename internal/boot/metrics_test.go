@@ -24,6 +24,7 @@ import (
 	"github.com/bitebait/otz/internal/netmsg"
 	"github.com/bitebait/otz/internal/otbm"
 	"github.com/bitebait/otz/internal/server"
+	"github.com/bitebait/otz/internal/server/servertest"
 	"github.com/bitebait/otz/internal/tools"
 	"github.com/bitebait/otz/internal/world"
 )
@@ -507,12 +508,10 @@ func TestMetricsConnCloseSamples(t *testing.T) {
 	}
 }
 
-type metricsCloseProtocol struct{ onConnect func() }
+type metricsCloseProtocol struct{ connected chan<- *server.Conn }
 
-func (p metricsCloseProtocol) OnConnect(*server.Conn) {
-	if p.onConnect != nil {
-		p.onConnect()
-	}
+func (p metricsCloseProtocol) OnConnect(conn *server.Conn) {
+	p.connected <- conn
 }
 func (metricsCloseProtocol) OnRecvFirstMessage(*server.Conn, *netmsg.NetworkMessage) {}
 func (metricsCloseProtocol) ParsePacket(*server.Conn, *netmsg.NetworkMessage)        {}
@@ -534,11 +533,11 @@ func TestMetricsConnCloseFromInvalidFrame(t *testing.T) {
 		mgr.Stop()
 		mgr.Wait()
 	})
-	connected := make(chan struct{})
+	connected := make(chan *server.Conn, 1)
 	err := mgr.Add(server.Service{
 		ID: 0x0A, SingleSocket: true, Name: "game",
 		New: func(*server.Conn) server.Protocol {
-			return metricsCloseProtocol{onConnect: func() { close(connected) }}
+			return metricsCloseProtocol{connected: connected}
 		},
 	}, 7171, []netip.Addr{netip.MustParseAddr("127.0.0.1")})
 	if err != nil {
@@ -552,9 +551,20 @@ func TestMetricsConnCloseFromInvalidFrame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-connected
+	deadline := servertest.Deadline(t)
+	var conn *server.Conn
+	select {
+	case conn = <-connected:
+	case <-deadline:
+		t.Fatal("connection was not accepted")
+	}
 	if _, err := client.Write([]byte{0, 0}); err != nil {
 		t.Fatal(err)
+	}
+	select {
+	case <-conn.Done():
+	case <-deadline:
+		t.Fatal("connection did not finish closing")
 	}
 	if _, err := io.Copy(io.Discard, client); err != nil {
 		t.Fatal(err)
