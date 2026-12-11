@@ -1,0 +1,48 @@
+services:
+  otz:
+    build: .
+    command: ["--config=/etc/otz/config.lua"]
+    stop_grace_period: 5m
+    environment:
+      OTZ_DB_PASSWORD: ${OTZ_LOCAL_DB_PASSWORD:?Run bash deploy/docker-local.sh}
+      TFS_FORCE_LOOPBACK: "0"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:7171:7171"
+      - "127.0.0.1:7172:7172"
+    networks: [backend, client]
+    volumes:
+      - otz_state:/data
+      - ./data:/data/data:ro
+      - ./mods:/data/mods:ro
+      - ./config.lua.dist:/etc/otz/defaults.lua:ro
+      - ./deploy/docker-local-config.lua:/etc/otz/config.lua:ro
+
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: forgottenserver
+      MARIADB_USER: otz
+      MARIADB_PASSWORD: ${OTZ_LOCAL_DB_PASSWORD:?Run bash deploy/docker-local.sh}
+      MARIADB_ROOT_PASSWORD: ${OTZ_LOCAL_DB_ROOT_PASSWORD:?Run bash deploy/docker-local.sh}
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - ./schemas/mysql.sql:/docker-entrypoint-initdb.d/01-otz.sql:ro
+
+networks:
+  backend:
+    internal: true
+  client: {}
+
+volumes:
+  otz_state: {}
+  mariadb_data: {}

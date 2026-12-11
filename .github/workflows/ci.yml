@@ -41,6 +41,10 @@ jobs:
         working-directory: third_party/gopher-lua
         run: go mod tidy -diff
       - run: go vet ./...
+      - name: Check import boundaries
+        run: |
+          go test -timeout=1m ./tools/archlint
+          go run ./tools/archlint
       - name: Run Staticcheck
         run: |
           GOBIN="$RUNNER_TEMP" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
@@ -195,6 +199,20 @@ jobs:
       - name: Check the macOS build script
         if: ${{ !cancelled() && steps.setup-go.outcome == 'success' && matrix.os == 'macos-latest' }}
         run: ./build.sh
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Check Docker login, play, and persistence
+        run: bash deploy/docker-smoke.sh
 
   builds:
     runs-on: ubuntu-latest

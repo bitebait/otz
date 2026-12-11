@@ -14,6 +14,11 @@ Use `go build ./cmd/otz` to compile the server and `go test` to check the packag
 - The game queue owns mutable state in `internal/world` and the gameplay Lua VMs. `internal/script` loads scripts and provides bindings on top of `internal/luavm`.
 - `internal/db` provides database access. `internal/persist` groups related writes in transactions.
 
+Run `go run ./tools/archlint` from the repository root. Production code in
+`internal/world`, `internal/netmsg`, and `internal/position` and their
+subpackages cannot import `internal/db`, `internal/server`, or `internal/net`
+or their subpackages. This check includes platform-specific files.
+
 ## Code
 
 - Format Go code with `gofmt -s` and check it with `go vet` and `staticcheck`. Use names that describe domain responsibilities. Keep functions focused and remove duplication, dead code, and debugging scaffolding.
@@ -21,6 +26,22 @@ Use `go build ./cmd/otz` to compile the server and `go test` to check the packag
 - Return errors with context and wrap underlying errors with `%w`. Include the source file and input position where available for invalid input. Avoid panics on server paths.
 - Give every goroutine an owner and a shutdown path. Change game state through the game queue and avoid new mutable global state.
 - Justify each new dependency, check that its license is compatible with GPL-3.0-or-later, and record it in [NOTICE](NOTICE).
+
+## Local Docker checks
+
+Run `bash deploy/docker-local.sh` from the repository root with Bash, OpenSSL,
+and Docker Compose 2.24.1 or later. On Windows, use Docker Desktop with the
+WSL 2 backend and run the command in WSL. Connect an 8.60 client to `127.0.0.1:7171` and use
+account number `1` and password `1` to open Account Manager.
+
+Use `bash deploy/docker-local.sh stop` to stop the stack and rerun the start
+command to resume with the same database. Keep the generated
+`.env.otz-local` file with the local volumes. It contains the project name and
+database credentials.
+
+Run `bash deploy/docker-smoke.sh` with Go, Bash, OpenSSL, and a local Linux
+Docker daemon to reproduce the CI check. It creates a disposable database,
+walks a character, restarts the server, and checks the saved position.
 
 ## Tests
 
