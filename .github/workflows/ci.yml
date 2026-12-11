@@ -34,6 +34,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          check-latest: true
       - name: Check module dependencies
         run: go mod tidy -diff
       - name: Check gopher-lua module dependencies
@@ -59,6 +60,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          check-latest: true
       - name: Check for known vulnerabilities
         run: |
           GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
@@ -94,6 +96,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          check-latest: true
       - name: Test one boot shard
         shell: bash
         env:
@@ -162,6 +165,7 @@ jobs:
         id: setup-go
         with:
           go-version-file: go.mod
+          check-latest: true
           cache-dependency-path: |
             go.sum
             third_party/gopher-lua/go.mod
@@ -202,6 +206,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          check-latest: true
       - name: Compile for Linux, macOS, and Windows
         shell: bash
         run: |
