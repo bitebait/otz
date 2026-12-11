@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -187,7 +188,7 @@ rsaPublic = %q
 
 func TestMRWiringBootLua(t *testing.T) {
 	ref := refRoot(t)
-	env := newReservedEnv(t, "")
+	env := newReservedEnv(t, "saveGlobalStorage = true\n")
 	linkDatapackForLoginRevision(t, env.dir, ref)
 	lib := filepath.Join(env.dir, "data", "lib")
 	if err := os.Remove(lib); err != nil {
@@ -241,15 +242,44 @@ assert(getPlayerClientVersion(cid) == 860 and getPlayerOperatingSystem(cid) == 2
 assert(type(getCreatureStorageList(cid)) == "table")
 assert(setGlobalStorageValue(88773, "boot"))
 assert(mrNativeIsInArray(getStorageList(), "88773", true))
+assert(doCreatureSetStorage(cid, 10, "numeric"))
+assert(doCreatureSetStorage(cid, "01", "literal"))
+assert(doCreatureSetStorage(cid, "-1", "signed"))
+assert(doSetStorage("01", "world literal"))
+local creatureKeys = {}
+for _, key in ipairs(getCreatureStorageList(cid)) do
+    if key == "10" or key == "-1" or key == "01" then
+        creatureKeys[#creatureKeys + 1] = key
+    end
+end
+assert(table.concat(creatureKeys, ",") == "10,-1,01")
+assert(table.concat(getStorageList(), ",") == "88773,01")
 assert(db.connected() and db.tableExists("accounts"))
 assert(db.query("CREATE TABLE mr_lua_probe (id INTEGER)"))
 `) {
-		t.Fatal("the Boot Lua APIs failed")
+		out := env.out.String()
+		if i := strings.LastIndex(out, "Description:"); i >= 0 {
+			out = out[i:]
+		}
+		t.Fatalf("the Boot Lua APIs failed: %s", out)
 	}
 	if !removedOnQueue(t, s, func() bool {
-		return slices.Contains(host{s: s}.GlobalStorageList(), persist.StorageEntry{Key: 88773, Value: "boot"})
+		return slices.Contains(host{s: s}.GlobalStorageList(), persist.StorageEntry{Key: persist.NumericStorageKey(88773), Value: "boot"})
 	}) {
 		t.Fatal("the World did not see the global storage written by the Lua")
+	}
+	if !run(`doSaveServer(false)`) || !removedOnQueue(t, s, func() bool { return true }) {
+		t.Fatal("Lua could not queue the world save")
+	}
+	if err := s.Game.WaitForWorldPersistence(); err != nil {
+		t.Fatal(err)
+	}
+	var playerValue, globalValue string
+	if err := d.QueryRow(`SELECT s.value FROM otz_player_storage_text s JOIN players p ON s.player_id=p.id WHERE p.name=? AND s.key=?`, "Alice", []byte("01")).Scan(&playerValue); err != nil || playerValue != "literal" {
+		t.Fatalf("saved player literal = %q, err = %v", playerValue, err)
+	}
+	if err := d.QueryRow(`SELECT value FROM otz_global_storage_text WHERE world_id=? AND key=?`, 0, []byte("01")).Scan(&globalValue); err != nil || globalValue != "world literal" {
+		t.Fatalf("saved global literal = %q, err = %v", globalValue, err)
 	}
 	if run(`
 assert(db.transBegin())

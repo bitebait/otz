@@ -149,8 +149,8 @@ func TestAddItemCountMinusOne(t *testing.T) {
 
 func TestPushThingCreatureTypes(t *testing.T) {
 	w := newTestWorld(t)
-	npc := w.host.add(&fakeUnit{id: 0x80000001, name: "Npc", storage: map[uint32]string{}, conds: map[[2]uint32]bool{}})
-	mon := w.host.add(&fakeUnit{id: 0x40000001, name: "Rat", monster: true, storage: map[uint32]string{}, conds: map[[2]uint32]bool{}})
+	npc := w.host.add(&fakeUnit{id: 0x80000001, name: "Npc", conds: map[[2]uint32]bool{}})
+	mon := w.host.add(&fakeUnit{id: 0x40000001, name: "Rat", monster: true, conds: map[[2]uint32]bool{}})
 	L := w.m.CreatureEvents.Interface().State()
 	for _, c := range []struct {
 		u        *fakeUnit

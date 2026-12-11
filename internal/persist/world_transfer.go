@@ -204,10 +204,7 @@ func (w *worldSaveWriter) transferTables(batch TransferBatch) []string {
 	return slices.Compact(tables)
 }
 
-func (w *worldSaveWriter) writeTransfer(tx db.Tx, batch TransferBatch, timing *WorldSaveTimings) (WorldSaveStage, error) {
-	if batch.Rescue != nil {
-		return w.writeHouseRescue(tx, batch.WorldID, batch.Houses[0], *batch.Rescue)
-	}
+func (batch TransferBatch) saveRecords() []PlayerRecord {
 	cfg := batch.Options.config(batch.WorldID)
 	records := make([]PlayerRecord, len(batch.Players))
 	for i, p := range batch.Players {
@@ -217,7 +214,16 @@ func (w *worldSaveWriter) writeTransfer(tx db.Tx, batch TransferBatch, timing *W
 			preSavePlayer(&records[i], cfg)
 		}
 	}
-	if stage, err := w.writePlayers(tx, records, cfg, false, false, timing); err != nil {
+	orderSavePlayers(records)
+	return records
+}
+
+func (w *worldSaveWriter) writeTransfer(tx db.Tx, batch TransferBatch, storage *worldSaveStorage, timing *WorldSaveTimings) (WorldSaveStage, error) {
+	if batch.Rescue != nil {
+		return w.writeHouseRescue(tx, batch.WorldID, batch.Houses[0], *batch.Rescue)
+	}
+	cfg := batch.Options.config(batch.WorldID)
+	if stage, err := w.writePlayers(tx, storage, cfg, false, timing); err != nil {
 		return stage, err
 	}
 	for _, house := range batch.Houses {
@@ -289,7 +295,7 @@ func (w *worldSaveWriter) writeTransferHouseItems(tx db.Tx, world int64, house T
 		return WorldSaveItems, saveHouseTiles(tx, world, house.ID, items.Tiles, items.TileItems, house.LegacyTileIDs)
 	case HouseItemsBinary:
 		table, hasWorld := w.schema.houseBlobTable()
-		if err := checkHouseBlobWorld(tx, hasWorld, world); err != nil {
+		if err := w.checkHouseBlobWorld(tx, hasWorld, world); err != nil {
 			return WorldSaveItems, err
 		}
 		return WorldSaveItems, saveHouseData(tx, table, hasWorld, world, &house.ID, items.HouseBlobs, nil)

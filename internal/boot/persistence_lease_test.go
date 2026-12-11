@@ -475,9 +475,10 @@ type blockedRentSource struct {
 	started, rolledBack chan struct{}
 }
 
-func (s blockedRentSource) Engine() db.Engine                         { return db.EngineMySQL }
-func (s blockedRentSource) ColumnType(string, string) (string, error) { return "", nil }
-func (s blockedRentSource) NewScope() db.Scope                        { return blockedRentScope{source: s} }
+func (s blockedRentSource) Engine() db.Engine                            { return db.EngineMySQL }
+func (s blockedRentSource) ColumnType(string, string) (string, error)    { return "", nil }
+func (s blockedRentSource) NewScope() db.Scope                           { return blockedRentScope{source: s} }
+func (s blockedRentSource) StoreQuery(string, ...any) (db.Result, error) { return nil, nil }
 
 type blockedRentScope struct {
 	db.Scope

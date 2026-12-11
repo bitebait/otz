@@ -143,7 +143,7 @@ func fullRecord() PlayerRecord {
 			{Level: 16, Tries: 7, Present: true},
 		},
 		Spells:  []string{"Light", "Magic Shield", "O'Neil's \"spell\"; DROP TABLE x"},
-		Storage: []StorageEntry{{1, "um"}, {5, "cinco' OR '1'='1"}, {30018, ""}, {4000000000, "uint32 alto"}},
+		Storage: []StorageEntry{{"1", "um"}, {"5", "cinco' OR '1'='1"}, {"30018", ""}, {"4000000000", "uint32 alto"}},
 		VIP:     []uint32{101, 102},
 		Inventory: []ItemRecord{
 			item(1, 2000, 1, nil),
@@ -272,7 +272,7 @@ func TestPlayerRoundTrip(t *testing.T) {
 	want.Account, want.Password, want.PremiumDays, want.WorldID = "Conta10", "pw10", 30, 0
 	want.RankID, want.RankName, want.GuildName = rankID(t, d, 1, 2), "Vice-Leader", "G1"
 	want.Wars = []WarRecord{{War: 1, Type: enums.WAR_ENEMY, Guild: 2}, {War: 2, Type: enums.WAR_GUILD, Guild: 2}}
-	want.Storage = []StorageEntry{{1, "um"}, {5, "cinco' OR '1'='1"}, {30018, ""}, {4000000000, "uint32 alto"}}
+	want.Storage = []StorageEntry{{"1", "um"}, {"5", "cinco' OR '1'='1"}, {"30018", ""}, {"4000000000", "uint32 alto"}}
 
 	got.Saving, got.SaveDescription, got.Premium = true, true, true
 	want.Inventory = renumber(want.Inventory)
@@ -479,7 +479,7 @@ func TestSavePlayerRules(t *testing.T) {
 		before := dbtest.DumpTable(t, d, "players", "") + dbtest.DumpTable(t, d, "player_items", "") + dbtest.DumpTable(t, d, "player_spells", "") + dbtest.DumpTable(t, d, "player_storage", "")
 		mustExec(t, d, "CREATE TRIGGER `falha_storage` BEFORE INSERT ON `player_storage` WHEN NEW.`key` = 999 BEGIN SELECT RAISE(ABORT, 'falha de teste'); END;")
 		rec.Level, rec.Spells, rec.Inventory = 99, []string{"Novo"}, nil
-		rec.Storage = append(rec.Storage, StorageEntry{999, "x"})
+		rec.Storage = append(rec.Storage, StorageEntry{"999", "x"})
 		if s.SavePlayer(&rec, false, false) {
 			t.Fatal("SavePlayer should fail")
 		}
@@ -643,7 +643,7 @@ func TestPlayerTextStopsAtNULAndBlobsStayIntact(t *testing.T) {
 		if !bytes.Equal(got.Conditions, all) || len(got.Inventory) != 1 || !bytes.Equal(got.Inventory[0].Attrs, all) {
 			t.Error("conditions or attributes changed")
 		}
-		if want := []StorageEntry{{1, "prefixo"}, {2, ""}}; !reflect.DeepEqual(got.Storage, want) {
+		if want := []StorageEntry{{"1", "prefixo"}, {"2", ""}}; !reflect.DeepEqual(got.Storage, want) {
 			t.Errorf("storage = %#v, want %#v", got.Storage, want)
 		}
 		if want := []string{"Exura"}; !reflect.DeepEqual(got.Spells, want) {

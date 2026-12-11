@@ -21,10 +21,10 @@ import (
 )
 
 func TestGlobalStorageInitialLoad(t *testing.T) {
-	persisted := map[uint32]string{1: "first", 2: "", 4294967295: "last"}
+	persisted := map[persist.StorageKey]string{"1": "first", "2": "", "remove": "literal to delete", "4294967295": "last", "keep": "literal"}
 	for _, test := range []struct {
 		name        string
-		rows        map[uint32]string
+		rows        map[persist.StorageKey]string
 		failure     bool
 		recoverWith string
 	}{
@@ -32,7 +32,7 @@ func TestGlobalStorageInitialLoad(t *testing.T) {
 		{name: "read recovers on direct save", rows: persisted, failure: true, recoverWith: "direct"},
 		{name: "read recovers on world save", rows: persisted, failure: true, recoverWith: "world"},
 		{name: "empty table"},
-		{name: "three keys", rows: persisted},
+		{name: "mixed keys", rows: persisted},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "world.sqlite")
@@ -86,6 +86,7 @@ func TestGlobalStorageInitialLoad(t *testing.T) {
 				assert(getStorage(7) == "runtime")
 				assert(doSetStorage(1, "updated"))
 				assert(doSetStorage(2, nil))
+				assert(doSetStorage("remove", nil))
 			`); err != nil {
 				t.Fatal(err)
 			}
@@ -129,17 +130,18 @@ func TestGlobalStorageInitialLoad(t *testing.T) {
 				if reads != 2 {
 					t.Fatalf("save retried the global storage read %d times, want 2", reads)
 				}
-				const skippedLog = "> ERROR: Skipped global storage save after a failed reload; 3 keys have unpersisted changes.\n"
+				const skippedLog = "> ERROR: Skipped global storage save after a failed reload; 4 keys have unpersisted changes.\n"
 				if got := strings.Count(log.String(), skippedLog); got != 2 {
 					t.Fatalf("save logged %d errors with the pending key count, want 2; log = %q", got, log.String())
 				}
 			} else {
 				if wantSaved == nil {
-					wantSaved = make(map[uint32]string)
+					wantSaved = make(map[persist.StorageKey]string)
 				}
-				wantSaved[7] = "runtime"
-				wantSaved[1] = "updated"
-				delete(wantSaved, 2)
+				wantSaved["7"] = "runtime"
+				wantSaved["1"] = "updated"
+				delete(wantSaved, "2")
+				delete(wantSaved, "remove")
 			}
 			reloaded := NewHooks(NewScriptRuntime(&Deps{Stack: luavm.NewEnvStack(&log), GlobalStorage: seed}))
 			if !reloaded.LoadGlobalStorage() {
@@ -158,7 +160,7 @@ type globalStorageReadFault struct {
 }
 
 func (d *globalStorageReadFault) StoreQuery(sql string, args ...any) (db.Result, error) {
-	if d.fail && strings.HasPrefix(sql, "SELECT `key`, `value` FROM `global_storage`") {
+	if d.fail && strings.HasPrefix(sql, "SELECT ") && strings.Contains(sql, " FROM `global_storage` ") {
 		return nil, errors.New("injected global storage read failure")
 	}
 	return d.Source.StoreQuery(sql, args...)

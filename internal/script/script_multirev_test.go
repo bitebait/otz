@@ -76,7 +76,7 @@ func (h *multiRevTestHost) ChangePlayerName(guid uint32, oldName, newName string
 }
 
 func (h *multiRevTestHost) CreatureStorageList(uint32) []persist.StorageEntry {
-	return []persist.StorageEntry{{Key: 7, Value: "ignored"}, {Key: 4294967295}}
+	return []persist.StorageEntry{{Key: persist.NumericStorageKey(7), Value: "ignored"}, {Key: persist.NumericStorageKey(4294967295)}}
 }
 
 func (h *multiRevTestHost) CreatureChannelSay(target, source uint32, text string, speakType uint8, channel uint16) bool {
@@ -148,6 +148,9 @@ func TestMultiRevLuaBindings(t *testing.T) {
 		doSetStorage(17, "a")
 		doSetStorage(6, "b")
 		assert(table.concat(getStorageList(), ",") == "6,17")
+		assert(doSetStorage("06", "literal") and doSetStorage("-1", "literal"))
+		assert(doSetStorage("6", "updated") and getStorage(6) == "updated")
+		assert(table.concat(getStorageList(), ",") == "6,17,-1,06")
 		assert(db.connected() and db.tableExists("players") and not db.tableExists("missing"))
 		assert(db.transBegin() and not db.transCommit() and db.transRollback())
 		assert(isItemDoor(1210) and not isItemDoor(2148) and not isItemDoor(65536) and not isItemDoor(0))

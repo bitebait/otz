@@ -9,6 +9,8 @@ import (
 	lua "github.com/yuin/gopher-lua"
 
 	"github.com/bitebait/otz/internal/enums"
+	"github.com/bitebait/otz/internal/luavm"
+	"github.com/bitebait/otz/internal/persist"
 	"github.com/bitebait/otz/internal/position"
 	"github.com/bitebait/otz/internal/tools"
 )
@@ -54,46 +56,73 @@ func (a *luaAPI) doPlayerSendMailByName(L *lua.LState) int {
 	return pushBool(L, sent)
 }
 
+func luaCreatureStorageKey(value lua.LValue) (uint32, persist.StorageKey, bool) {
+	if key, ok := value.(lua.LNumber); ok {
+		number, valid := luaStorageNumber(key)
+		return number, "", valid
+	}
+	text, valid := luaStorageKey(value)
+	if !valid {
+		return 0, "", false
+	}
+	if number, ok := text.Uint32(); ok {
+		return number, "", true
+	}
+	return 0, text, true
+}
+
 func (a *luaAPI) getCreatureStorage(L *lua.LState) int {
-	p := newPopper(L)
-	key := p.uid()
-	if c := a.env(L).getCreatureByUID(p.uid()); c != nil {
-		if v, ok := c.Storage(key); ok {
-			if n := tools.Atoi(v); n != 0 || v == "0" {
-				return pushNum(L, float64(n))
-			}
-			L.Push(lua.LString(cString(v)))
-			return 1
-		}
+	number, text, ok := luaCreatureStorageKey(L.Get(2))
+	if !ok {
+		return pushBool(L, false)
+	}
+	c := a.env(L).getCreatureByUID(uint32(luavm.ToNumber(L.Get(1))))
+	if c == nil {
+		a.notFound("luaGetCreatureStorage", luaErrCreatureNotFound)
+		return pushBool(L, false)
+	}
+	var value string
+	if text == "" {
+		value, ok = c.Storage(number)
+	} else {
+		value, ok = c.StorageByKey(text)
+	}
+	if !ok {
 		return pushNum(L, -1)
 	}
-	a.notFound("luaGetCreatureStorage", luaErrCreatureNotFound)
-	return pushBool(L, false)
+	if n := tools.Atoi(value); n != 0 || value == "0" {
+		return pushNum(L, float64(n))
+	}
+	L.Push(lua.LString(cString(value)))
+	return 1
 }
 
 func (a *luaAPI) doCreatureSetStorage(L *lua.LState) int {
-	params := L.GetTop()
-	p := newPopper(L)
-	var value string
-	isNil := true
-	if params > 2 {
-		if !p.isNilTop() {
-			value, isNil = p.str(), false
-		} else {
-			p.discard()
-		}
+	number, text, ok := luaCreatureStorageKey(L.Get(2))
+	if !ok {
+		return pushBool(L, false)
 	}
-	key := p.uid()
-	if c := a.env(L).getCreatureByUID(p.uid()); c != nil {
-		if !isNil {
-			isNil = c.SetStorage(key, value)
-		} else {
-			c.EraseStorage(key)
-		}
-		return pushBool(L, isNil)
+	c := a.env(L).getCreatureByUID(uint32(luavm.ToNumber(L.Get(1))))
+	if c == nil {
+		a.notFound("luaDoCreatureSetStorage", luaErrCreatureNotFound)
+		return pushBool(L, false)
 	}
-	a.notFound("luaDoCreatureSetStorage", luaErrCreatureNotFound)
-	return pushBool(L, false)
+	value := L.Get(3)
+	if text == "" {
+		if value == lua.LNil {
+			c.EraseStorage(number)
+			return pushBool(L, true)
+		}
+		return pushBool(L, c.SetStorage(number, luavm.ToString(value)))
+	}
+	if a.d.PlayerTextStorageDisabled && c.AsPlayer() != nil {
+		return pushBool(L, false)
+	}
+	if value == lua.LNil {
+		c.EraseStorageByKey(text)
+		return pushBool(L, true)
+	}
+	return pushBool(L, c.SetStorageByKey(text, luavm.ToString(value)))
 }
 
 func (a *luaAPI) registerCreatureEvent(L *lua.LState) int {

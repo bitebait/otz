@@ -4,6 +4,7 @@ package persist
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -467,6 +468,145 @@ func TestWorldSaveRejectsTileWithoutHouse(t *testing.T) {
 		house := TransferHouse{ID: 1, Items: TransferHouseItems{Format: HouseItemsRelational, Tiles: batch.Tiles}}
 		if got := w.Transfer(t.Context(), TransferBatch{Houses: []TransferHouse{house}}); got.Outcome != WorldSaveRolledBack || got.Err == nil {
 			t.Fatalf("transfer tile without house = %+v", got)
+		}
+	})
+}
+
+func TestWorldSaveRelationalMultiworld(t *testing.T) {
+	forBackends(t, func(t *testing.T, env envFunc) {
+		_, d := env(t)
+		houseWorld(t, d)
+		mustExec(t, d, "INSERT INTO `tiles` (`id`, `world_id`, `house_id`, `x`, `y`, `z`) VALUES (0, 0, 1, 10, 10, 7), (0, 1, 1, 20, 20, 7)")
+		mustExec(t, d, "INSERT INTO `tile_items` (`tile_id`, `world_id`, `sid`, `itemtype`, `count`, `attributes`) VALUES (0, 0, 1, 2148, 5, ''), (0, 1, 1, 2148, 10, '')")
+		for range 2 {
+			if err := db.EnsureWorldSaveSchema(d); err != nil {
+				t.Fatal(err)
+			}
+		}
+		const counts = "SELECT `world_id`, `count` FROM `tile_items` ORDER BY `world_id`"
+		wantRows(t, "existing items after startup", rows(t, d, counts, "world_id", "count"), "world_id=0|count=5", "world_id=1|count=10")
+		w := NewWorldSaveWriter(d.(db.ContextSource), Config{})
+		batch := WorldSaveBatch{HouseItems: HouseItemsRelational, Tiles: []TileRow{{ID: 0, HouseID: 1}},
+			TileItems: []TileItemRow{{TileID: 0, SID: 1, ItemType: 2148, Count: 7}}}
+		if got := w.SaveWorld(t.Context(), batch); got.Outcome != WorldSaveCommitted {
+			t.Fatalf("world save = %+v", got)
+		}
+		wantRows(t, "replace world 0", rows(t, d, counts, "world_id", "count"), "world_id=0|count=7", "world_id=1|count=10")
+		s := New(d, Config{})
+		if !s.SaveHouseTiles(0, 1, batch.Tiles, batch.TileItems) || !s.SaveTiles(0, nil, nil) {
+			t.Fatal("legacy relational save failed")
+		}
+		wantRows(t, "remove tiles from world 0", rows(t, d, counts, "world_id", "count"), "world_id=1|count=10")
+		wantRows(t, "world 1 tile", rows(t, d, "SELECT `world_id`, `x` FROM `tiles`", "world_id", "x"), "world_id=1|x=20")
+	})
+}
+
+func TestWorldSaveTileStoreMultiworld(t *testing.T) {
+	forBackends(t, func(t *testing.T, env envFunc) {
+		d := worldSaveFixture(t, env)
+		mustExec(t, d, "CREATE TABLE `tile_store` (`house_id` INTEGER NOT NULL, `data` BLOB NOT NULL)")
+		mustExec(t, d, "INSERT INTO `tile_store` (`house_id`, `data`) VALUES (1, 'other')")
+		cfg := Config{TileBasedHouseStorage: true}
+		batch := WorldSaveBatch{HouseItems: HouseItemsBinary, HouseBlobs: []HouseBlob{{HouseID: 1, Data: []byte("current")}}}
+		reject := func(source string) {
+			got := NewWorldSaveWriter(d, cfg).SaveWorld(t.Context(), batch)
+			if got.Outcome != WorldSaveRolledBack || got.Stage != WorldSaveItems || got.Err == nil || !strings.Contains(got.Err.Error(), "tile_store has no world_id") {
+				t.Fatalf("legacy binary save with another world in %s = %+v", source, got)
+			}
+			wantRows(t, "legacy blob", rows(t, d, "SELECT `data` FROM `tile_store`", "data"), "data=other")
+		}
+		reject("houses")
+		mustExec(t, d, "DELETE FROM `houses` WHERE `world_id` = 1")
+		mustExec(t, d, "DELETE FROM `players` WHERE `world_id` = 1")
+		reject("global_storage")
+		mustExec(t, d, "DELETE FROM `global_storage` WHERE `world_id` = 1")
+		mustExec(t, d, "INSERT INTO `otz_global_storage_text` (`world_id`, `key`, `value`) VALUES (?, ?, ?)", 1, []byte("quest"), "other")
+		reject("otz_global_storage_text")
+		mustExec(t, d, "DELETE FROM `otz_global_storage_text` WHERE `world_id` = 1")
+		if d.Engine() == db.EngineMySQL {
+			mustExec(t, d, "ALTER TABLE `tiles` DROP FOREIGN KEY `tiles_ibfk_1`")
+		}
+		mustExec(t, d, "INSERT INTO `tiles` (`id`, `world_id`, `house_id`, `x`, `y`, `z`) VALUES (0, 1, 1, 10, 10, 7)")
+		reject("tiles")
+		mustExec(t, d, "DELETE FROM `tiles` WHERE `world_id` = 1")
+		mustExec(t, d, "INSERT INTO `world_save_commits` (`world_id`, `operation_id`) VALUES (1, 'other')")
+		reject("world_save_commits")
+		mustExec(t, d, "ALTER TABLE `tile_store` ADD `world_id` INTEGER NOT NULL DEFAULT 1")
+		if got := NewWorldSaveWriter(d, cfg).SaveWorld(t.Context(), batch); got.Outcome != WorldSaveCommitted {
+			t.Fatalf("binary save with world_id = %+v", got)
+		}
+		q := "SELECT `world_id`, `data` FROM `tile_store` ORDER BY `world_id`"
+		wantRows(t, "world blobs", rows(t, d, q, "world_id", "data"), "world_id=0|data=current", "world_id=1|data=other")
+	})
+}
+
+func TestWorldBlobGuardQueries(t *testing.T) {
+	forBackends(t, func(t *testing.T, env envFunc) {
+		for _, tc := range []struct {
+			name                    string
+			auxiliary, scoped, fail bool
+			queries                 int
+		}{
+			{name: "other world only in auxiliary", auxiliary: true, fail: true, queries: 1},
+			{name: "no auxiliary", queries: 1},
+			{name: "world column", auxiliary: true, scoped: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				d := worldSaveFixture(t, env)
+				for _, table := range []string{"players", "houses", "global_storage"} {
+					mustExec(t, d, "DELETE FROM `"+table+"` WHERE `world_id` = 1")
+				}
+				columns := "`house_id` INTEGER NOT NULL, `data` BLOB NOT NULL"
+				if tc.scoped {
+					columns += ", `world_id` INTEGER NOT NULL DEFAULT 1"
+				}
+				mustExec(t, d, "CREATE TABLE `tile_store` ("+columns+")")
+				if !tc.auxiliary {
+					mustExec(t, d, "DROP TABLE IF EXISTS `otz_global_storage_text`")
+					mustExec(t, d, "DROP TABLE `global_storage`")
+					mustExec(t, d, "CREATE TABLE `global_storage` (`world_id` INTEGER NOT NULL, `key` VARCHAR(255) NOT NULL, `value` VARCHAR(255) NOT NULL, PRIMARY KEY (`world_id`, `key`))")
+				}
+				layout, warnings, err := PrepareStorage(d)
+				if err != nil || len(warnings) != 0 {
+					t.Fatalf("PrepareStorage = %v, %v", warnings, err)
+				}
+				if tc.auxiliary {
+					mustExec(t, d, "INSERT INTO `otz_global_storage_text` (`world_id`, `key`, `value`) VALUES (1, 'quest', 'other')")
+				}
+				var reads int
+				observed := &worldSaveSource{ContextSource: d, query: func(q string, args []any) {
+					if strings.HasPrefix(q, "SELECT 1 FROM `houses` WHERE `world_id` <> ?") {
+						reads++
+						want := []any{int64(0), int64(0), int64(0), int64(0), int64(0)}
+						if tc.auxiliary {
+							want = append(want, int64(0))
+						}
+						if !reflect.DeepEqual(args, want) || strings.Contains(q, "`otz_global_storage_text`") != tc.auxiliary ||
+							!strings.Contains(q, "FROM `world_save_commits`") || strings.Contains(q, "LOCK IN SHARE MODE") != (d.Engine() == db.EngineMySQL) {
+							t.Fatalf("guard query = %s, args = %v", q, args)
+						}
+					}
+				}, tableExists: func(name string) { t.Fatalf("unexpected catalog lookup of %s in transaction", name) }}
+				w := NewWorldSaveWriter(observed, Config{StorageLayout: &layout, TileBasedHouseStorage: true})
+				blobs := []HouseBlob{{HouseID: 1, Data: []byte("blob")}}
+				check := func(got WorldSaveResult) {
+					t.Helper()
+					if tc.fail {
+						if got.Outcome != WorldSaveRolledBack || got.Stage != WorldSaveItems || got.Err == nil || !strings.Contains(got.Err.Error(), "no world_id") {
+							t.Fatalf("guard result = %+v", got)
+						}
+					} else if got.Outcome != WorldSaveCommitted {
+						t.Fatalf("write result = %+v", got)
+					}
+					if reads != tc.queries {
+						t.Fatalf("guard queries = %d, want %d", reads, tc.queries)
+					}
+					reads = 0
+				}
+				check(w.SaveWorld(t.Context(), WorldSaveBatch{HouseItems: HouseItemsBinary, HouseBlobs: blobs}))
+				check(w.Transfer(t.Context(), TransferBatch{Houses: []TransferHouse{{ID: 1, ClearOnly: true,
+					Items: TransferHouseItems{Format: HouseItemsBinary, HouseBlobs: blobs}}}}))
+			})
 		}
 	})
 }

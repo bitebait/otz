@@ -20,6 +20,7 @@ func TestUpdatePremiumDays(t *testing.T) {
 		const now = 1700000000
 		spy := dbtest.NewSpy(d)
 		s := New(spy, Config{Clock: func() time.Time { return time.Unix(now, 0) }})
+		spy.Reset() // layout detection is not part of the asserted SQL
 		mustExec(t, d, "UPDATE `accounts` SET `lastday` = ?", now)
 		args := readArgs([]any{int64(now - 86400)})
 		selectPremium := "tx.store SELECT `id`, `name`, `premdays`, `lastday` FROM `accounts` WHERE `lastday` <= ? AND (`lastday` <> 0 OR `premdays` NOT IN (0, 65535))" + args

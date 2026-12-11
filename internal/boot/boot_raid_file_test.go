@@ -66,8 +66,8 @@ func TestRaidFilesExecuteRegisteredCallbacks(t *testing.T) {
 		got := make(map[uint32]string)
 		w.onQueue(func(g *world.Game) {
 			for _, entry := range g.GlobalStorageList() {
-				if entry.Key >= 996501 && entry.Key <= 996503 {
-					got[entry.Key] = entry.Value
+				if key, numeric := entry.Key.Uint32(); numeric && key >= 996501 && key <= 996503 {
+					got[key] = entry.Value
 				}
 			}
 		})

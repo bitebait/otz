@@ -529,6 +529,27 @@ func TestAdmissionManagerSessionStaysWithAuthenticatedAccount(t *testing.T) {
 	})
 }
 
+func TestAdmissionRejectsDuplicateManagerWithTextStorage(t *testing.T) {
+	id := persist.AdmissionRequest{GUID: 1, AccountID: 70, Name: "Account Manager"}
+	live := &Player{guid: id.GUID, acctManager: managerAccount, rec: &persist.PlayerRecord{SaveDisabled: true}}
+	g := &Game{Config: testConfig(t, "accountManager = true\n"), playerOrder: []*Player{live}}
+	client := &admissionTestClient{recClient: &recClient{}}
+	attempt := &admissionAttempt{
+		req:    LoginRequest{Name: id.Name, AccountID: 21, Mode: LoginManager, Identity: id},
+		client: client,
+	}
+	if !g.routeAdmission(attempt) {
+		t.Fatalf("empty manager template refused another login: %v", client.events())
+	}
+	if !live.SetStorageByKey("quest", "1") {
+		t.Fatal("could not set a literal key on the live manager")
+	}
+	if g.routeAdmission(attempt) {
+		t.Fatal("manager with a literal storage key allowed another login")
+	}
+	mustEq(t, "second manager login", client.events(), []string{"disconnectClient:0x14:" + loginDuplicate})
+}
+
 func TestAdmissionResolvesOnlyLiteralAccountManagerAcrossAccounts(t *testing.T) {
 	store := admissionTestStore{
 		resolve: func(_ context.Context, account uint32, name string) (persist.AdmissionRequest, bool, error) {

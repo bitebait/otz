@@ -45,8 +45,8 @@ type adminModeration interface {
 }
 
 type globalStorage interface {
-	LoadGlobalStorage() (map[uint32]string, bool)
-	SaveGlobalStorage(map[uint32]string) bool
+	LoadGlobalStorage() (map[persist.StorageKey]string, bool)
+	SaveGlobalStorage(map[persist.StorageKey]string) bool
 }
 
 // Deps groups the services, loaders and Lua state shared by the script systems.
@@ -122,7 +122,13 @@ type Deps struct {
 	Accounts            accountLookup
 	Moderation          adminModeration
 	GlobalStorage       globalStorage
-	Scheduler           Scheduler
+	// PlayerTextStorageDisabled blocks Lua text-key writes to player storage
+	// when the database layout cannot persist them.
+	PlayerTextStorageDisabled bool
+	// GlobalTextStorageDisabled blocks Lua text-key writes to global storage
+	// when the database layout cannot persist them.
+	GlobalTextStorageDisabled bool
+	Scheduler                 Scheduler
 	// Now supplies the world clock. Global event timestamps start at load time.
 	Now   func() time.Time
 	EFile func(file, text string, newLine bool)
@@ -135,7 +141,7 @@ type Deps struct {
 	profiler      *luaProfiler
 
 	storageLoadFailed     bool
-	storagePendingDeletes map[uint32]struct{}
+	storagePendingDeletes map[persist.StorageKey]struct{}
 
 	luaTransaction luaDBTransaction
 	inlineLuaDepth int

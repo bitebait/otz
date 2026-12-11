@@ -7,6 +7,7 @@ import (
 
 	"github.com/bitebait/otz/internal/db"
 	"github.com/bitebait/otz/internal/luavm"
+	"github.com/bitebait/otz/internal/persist"
 	"github.com/bitebait/otz/internal/position"
 	"github.com/bitebait/otz/internal/tools"
 	"github.com/bitebait/otz/internal/world"
@@ -50,7 +51,7 @@ func (t thing) same(o thing) bool {
 // runtimeState holds the state shared across the script runtime's environments.
 type runtimeState struct {
 	globalMap    map[uint32]*world.Item
-	storage      map[uint32]string
+	storage      map[persist.StorageKey]string
 	combats      map[uint32]*combatModel
 	areas        map[uint32]*world.CombatArea
 	conditions   map[uint32]conditionModel
@@ -130,7 +131,7 @@ func (d *Deps) runtime() *runtimeState {
 	if d.rt == nil {
 		d.rt = &runtimeState{
 			globalMap:  map[uint32]*world.Item{},
-			storage:    map[uint32]string{},
+			storage:    map[persist.StorageKey]string{},
 			combats:    map[uint32]*combatModel{},
 			areas:      map[uint32]*world.CombatArea{},
 			conditions: map[uint32]conditionModel{},

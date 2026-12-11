@@ -126,56 +126,84 @@ func TestMRBancoSaltedAccountManager(t *testing.T) {
 	}
 }
 
-func TestMRBancoStorageKeys(t *testing.T) {
-	for _, typ := range []string{"INTEGER", "VARCHAR(32)"} {
-		t.Run(typ, func(t *testing.T) {
-			d := dbtest.NewPureSchema(t)
-			dbtest.AddAccount(t, d, dbtest.Account{ID: 10, Name: "Conta10", Password: "pw"})
-			dbtest.AddPlayer(t, d, dbtest.Player{ID: 100, AccountID: 10, Name: "Heroi"})
-			isText := typ != "INTEGER"
-			if isText {
-				mustExec(t, d, "DROP TABLE player_storage")
-				mustExec(t, d, "DROP TABLE global_storage")
-				mustExec(t, d, "CREATE TABLE player_storage (player_id INTEGER, `key` "+typ+", value TEXT, PRIMARY KEY (player_id, `key`))")
-				mustExec(t, d, "CREATE TABLE global_storage (world_id INTEGER, `key` "+typ+", value TEXT, PRIMARY KEY (world_id, `key`))")
-				for _, key := range []string{"quest", "01", "4294967296", "1suffix", "1\x00suffix"} {
-					mustExec(t, d, "INSERT INTO player_storage VALUES (100, ?, 'external')", key)
-					mustExec(t, d, "INSERT INTO global_storage VALUES (0, ?, 'external')", key)
+func TestStorageNumericKeysRoundTrip(t *testing.T) {
+	sqlite := func(t *testing.T) db.Source { return dbtest.NewPureSchema(t) }
+	for _, tc := range []struct {
+		name string
+		open func(*testing.T) db.Source
+		text bool
+	}{
+		{"INTEGER", sqlite, false},
+		{"VARCHAR(32)", sqlite, true},
+		{"mysql unsigned integer", newMySQLFixture, false},
+		{"mysql varchar", newMySQLFixture, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := tc.open(t)
+			addHeroPlayer(t, d)
+			var literals []StorageEntry
+			var literalValues map[StorageKey]string
+			if tc.text {
+				if d.Engine() == db.EngineMySQL {
+					const textKey = " MODIFY COLUMN `key` VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL"
+					mustExec(t, d, "ALTER TABLE `player_storage`"+textKey)
+					mustExec(t, d, "ALTER TABLE `global_storage`"+textKey)
+				} else {
+					mustExec(t, d, "DROP TABLE player_storage")
+					mustExec(t, d, "DROP TABLE global_storage")
+					mustExec(t, d, "CREATE TABLE player_storage (player_id INTEGER, `key` VARCHAR(32), value TEXT, PRIMARY KEY (player_id, `key`))")
+					mustExec(t, d, "CREATE TABLE global_storage (world_id INTEGER, `key` VARCHAR(32), value TEXT, PRIMARY KEY (world_id, `key`))")
+				}
+				literalValues = make(map[StorageKey]string)
+				for _, key := range []StorageKey{"quest", "01", "4294967296", "1suffix"} {
+					literals = append(literals, StorageEntry{Key: key, Value: "external"})
+					literalValues[key] = "external"
+				}
+				for _, key := range []StorageKey{"quest", "01", "4294967296", "1suffix", "1\x00suffix"} {
+					mustExec(t, d, "INSERT INTO player_storage (player_id, `key`, value) VALUES (100, ?, 'external')", string(key))
+					mustExec(t, d, "INSERT INTO global_storage (world_id, `key`, value) VALUES (0, ?, 'external')", string(key))
 				}
 			}
-			mustExec(t, d, "INSERT INTO global_storage (world_id, `key`, value) VALUES (3, '1', 'outro mundo')")
+			mustExec(t, d, "INSERT INTO global_storage (world_id, `key`, value) VALUES (3, '1', 'other world')")
 			s := New(d, testConfig())
 			rec := fullRecord()
-			rec.Storage = []StorageEntry{{Key: 0, Value: "zero"}, {Key: 1, Value: "um"}, {Key: ^uint32(0), Value: "max"}}
-			want := map[uint32]string{0: "zero", 1: "um", ^uint32(0): "max"}
+			rec.Storage = []StorageEntry{{Key: "0", Value: "zero"}, {Key: "1", Value: "one"}, {Key: "4294967295", Value: "max"}}
+			rec.Storage = append(rec.Storage, literals...)
+			want := map[StorageKey]string{"0": "zero", "1": "one", "4294967295": "max"}
+			maps.Copy(want, literalValues)
 			if !s.SavePlayer(&rec, false, false) || !s.SaveGlobalStorage(want) {
-				t.Fatal("write of storage")
+				t.Fatal("could not save player and global storage")
 			}
 			loaded, ok := s.LoadPlayer("Heroi", false)
 			if !ok || len(loaded.Storage) != len(rec.Storage) {
-				t.Fatalf("storage of player: %v, %v", loaded.Storage, ok)
+				t.Fatalf("player storage = %v, loaded = %t", loaded.Storage, ok)
 			}
 			for _, e := range loaded.Storage {
 				if e.Value != want[e.Key] {
-					t.Errorf("key %d: %q", e.Key, e.Value)
+					t.Errorf("key %q: value = %q, want %q", e.Key, e.Value, want[e.Key])
 				}
 			}
 			if got, ok := s.LoadGlobalStorage(); !ok || !maps.Equal(got, want) {
-				t.Fatalf("storage global: %v", got)
+				t.Fatalf("global storage = %v, loaded = %t", got, ok)
 			}
-			rec.Storage = nil
-			if !s.SavePlayer(&rec, false, false) || !s.SaveGlobalStorage(nil) {
-				t.Fatal("removal of the numeric keys")
+			rec.Storage = literals
+			if !s.SavePlayer(&rec, false, false) || !s.SaveGlobalStorage(literalValues) {
+				t.Fatal("could not remove numeric keys")
 			}
-			if isText {
+			for _, table := range []string{"player_storage", "global_storage"} {
+				if got := dbtest.Count(t, d, "SELECT COUNT(*) AS n FROM "+table+" WHERE value IN ('zero', 'one', 'max')"); got != 0 {
+					t.Errorf("%s: found %d numeric rows after removal", table, got)
+				}
+			}
+			if tc.text {
 				for _, table := range []string{"player_storage", "global_storage"} {
 					if got := dbtest.Count(t, d, "SELECT COUNT(*) AS n FROM "+table+" WHERE value = 'external'"); got != 5 {
-						t.Errorf("%s: %d foreign keys preserved", table, got)
+						t.Errorf("%s: preserved %d external keys, want 5", table, got)
 					}
 				}
 			}
 			if got := dbtest.Count(t, d, "SELECT COUNT(*) AS n FROM global_storage WHERE world_id = 3"); got != 1 {
-				t.Fatal("global storage of other world changed")
+				t.Fatal("global storage of another world changed")
 			}
 		})
 	}

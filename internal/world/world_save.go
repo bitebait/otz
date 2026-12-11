@@ -331,7 +331,7 @@ func (g *Game) snapshotWorld(shallow bool) (persist.WorldSaveBatch, savedOwners)
 	}
 	g.traceStep("save:map")
 	if scripts, ok := g.Scripts.(interface {
-		SnapshotGlobalStorage() (map[uint32]string, bool)
+		SnapshotGlobalStorage() (map[persist.StorageKey]string, bool)
 	}); ok {
 		batch.GlobalStorage, batch.GlobalsSaved = scripts.SnapshotGlobalStorage()
 	}

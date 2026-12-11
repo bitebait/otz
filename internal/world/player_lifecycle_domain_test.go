@@ -122,7 +122,7 @@ func (store logoutBattleStore) HasCustomFlag(id uint32, flag enums.PlayerCustomF
 func TestLoginLoadsPlayerAndShowsIt(t *testing.T) {
 	s := newScenario(t, "")
 	rec := s.record(1, position.New(110, 105, 7))
-	rec.Storage = []persist.StorageEntry{{Key: 5000, Value: "7"}, {Key: 30001, Value: "1"}}
+	rec.Storage = []persist.StorageEntry{{Key: persist.NumericStorageKey(5000), Value: "7"}, {Key: persist.NumericStorageKey(30001), Value: "1"}}
 	rec.VIP = []uint32{9, 3}
 	rec.Description = " the brave"
 	left := mustItem(t, s.g, s.ids.plain, 0)
@@ -394,7 +394,7 @@ func TestRoundTripKeepsWhatTheWorldDoesNotInterpret(t *testing.T) {
 	rec.Marriage, rec.Balance = 7, 999
 	rec.GuildID, rec.GuildName, rec.RankName, rec.GuildNick = 5, "Guild", "Leader", "nick"
 	rec.Spells = []string{"exura", "exori"}
-	rec.Storage = []persist.StorageEntry{{Key: 1, Value: "a"}, {Key: 2, Value: "b"}}
+	rec.Storage = []persist.StorageEntry{{Key: persist.NumericStorageKey(1), Value: "a"}, {Key: persist.NumericStorageKey(2), Value: "b"}}
 	s.store.add("Alice", rec)
 	s.login("Alice", 10)
 	var id uint32

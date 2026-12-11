@@ -4,12 +4,12 @@ package script
 
 import (
 	"slices"
-	"strconv"
 
 	lua "github.com/yuin/gopher-lua"
 
 	"github.com/bitebait/otz/internal/config"
 	"github.com/bitebait/otz/internal/luavm"
+	"github.com/bitebait/otz/internal/persist"
 )
 
 // MultiRevChannel supplies the channel metadata returned by the compatibility API.
@@ -241,7 +241,7 @@ func (a *luaAPI) creatureStorageList(L *lua.LState) int {
 	entries := call(creature.ID())
 	t := L.CreateTable(len(entries), 0)
 	for _, entry := range entries {
-		t.Append(lua.LString(strconv.FormatUint(uint64(entry.Key), 10)))
+		t.Append(lua.LString(entry.Key))
 	}
 	L.Push(t)
 	return 1
@@ -249,14 +249,14 @@ func (a *luaAPI) creatureStorageList(L *lua.LState) int {
 
 func (a *luaAPI) storageList(L *lua.LState) int {
 	storage := a.d.runtime().storage
-	keys := make([]uint32, 0, len(storage))
+	keys := make([]persist.StorageKey, 0, len(storage))
 	for key := range storage {
 		keys = append(keys, key)
 	}
-	slices.Sort(keys)
+	slices.SortFunc(keys, persist.StorageKey.Compare)
 	t := L.CreateTable(len(keys), 0)
 	for _, key := range keys {
-		t.Append(lua.LString(strconv.FormatUint(uint64(key), 10)))
+		t.Append(lua.LString(key))
 	}
 	L.Push(t)
 	return 1

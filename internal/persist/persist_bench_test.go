@@ -22,18 +22,33 @@ const (
 
 func persistPlayerBenchFixture(t testing.TB) (*store, PlayerRecord) {
 	t.Helper()
-	d := dbtest.NewPureSchema(t)
-	s := New(d, testConfig())
+	s, rec := persistPlayerBenchOn(t, dbtest.NewPureSchema(t))
+	if !s.SavePlayer(&rec, false, false) {
+		t.Fatal("failed to save the player fixture")
+	}
+	return s, rec
+}
+
+func persistPlayerBenchOn(t testing.TB, d db.Source) (*store, PlayerRecord) {
+	t.Helper()
+	s := preparedPersistBenchStore(t, d)
 	dbtest.AddAccount(t, d, dbtest.Account{ID: benchAccountID, Name: "Conta10", Password: "pw10"})
 	dbtest.AddPlayer(t, d, dbtest.Player{ID: 100, Name: benchPlayerName, AccountID: benchAccountID})
 	dbtest.AddPlayer(t, d, dbtest.Player{ID: 101, Name: "Amigo1", AccountID: benchAccountID})
 	dbtest.AddPlayer(t, d, dbtest.Player{ID: 102, Name: "Amigo2", AccountID: benchAccountID})
 
-	rec := fullRecord()
-	if !s.SavePlayer(&rec, false, false) {
-		t.Fatal("failed to save the player fixture")
+	return s, fullRecord()
+}
+
+func preparedPersistBenchStore(t testing.TB, d db.Source) *store {
+	t.Helper()
+	layout, warnings, err := PrepareStorage(d)
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("prepare benchmark storage: %v, warnings: %v", err, warnings)
 	}
-	return s, rec
+	cfg := testConfig()
+	cfg.StorageLayout = &layout
+	return New(d, cfg)
 }
 
 func persistHouseBenchFixture(t testing.TB) (*store, []HouseRecord) {
@@ -84,15 +99,18 @@ func BenchmarkPersistLoadPlayer(b *testing.B) {
 }
 
 func BenchmarkPersistSavePlayer(b *testing.B) {
-	s, rec := persistPlayerBenchFixture(b)
-	b.ReportAllocs()
-	for b.Loop() {
-
-		rec.LastLogin ^= 1
-		if !s.SavePlayer(&rec, false, false) {
-			b.Fatal("SavePlayer")
+	benchmarkPersistBackends(b, func(b *testing.B, open func(*testing.B) db.Source) {
+		d := open(b)
+		s, rec := persistPlayerBenchOn(b, d)
+		defer reportPersistBenchSQL(b, d)()
+		b.ReportAllocs()
+		for b.Loop() {
+			rec.LastLogin ^= 1
+			if !s.SavePlayer(&rec, false, false) {
+				b.Fatal("SavePlayer")
+			}
 		}
-	}
+	})
 }
 
 func BenchmarkPersistSaveHouses(b *testing.B) {
@@ -145,9 +163,13 @@ func BenchmarkUpdateHouses(b *testing.B) {
 }
 
 func BenchmarkPersistConcurrentReadsAndSaves(b *testing.B) {
+	benchmarkPersistBackends(b, benchmarkPersistSaveAndLoad)
+}
+
+func benchmarkPersistBackends(b *testing.B, run func(*testing.B, func(*testing.B) db.Source)) {
 	b.Run("sqlite", func(b *testing.B) {
-		benchmarkPersistSaveAndLoad(b, func(b *testing.B) db.Source {
-			return dbtest.NewPureSchema(b)
+		run(b, func(b *testing.B) db.Source {
+			return tracePersistBenchSQL(dbtest.NewPureSchema(b))
 		})
 	})
 	b.Run("mysql", func(b *testing.B) {
@@ -167,10 +189,58 @@ func BenchmarkPersistConcurrentReadsAndSaves(b *testing.B) {
 		user, pass, _ := strings.Cut(spec[:at], ":")
 		options := db.Options{Type: "mysql", Host: host, Port: port, User: user, Pass: pass,
 			Name: spec[slash+1:], MaxConns: 2, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
-		benchmarkPersistSaveAndLoad(b, func(b *testing.B) db.Source {
-			return openPersistBenchMySQL(b, options)
+		run(b, func(b *testing.B) db.Source {
+			return tracePersistBenchSQL(openPersistBenchMySQL(b, options))
 		})
 	})
+}
+
+func tracePersistBenchSQL(d db.Source) db.Source {
+	if os.Getenv("OTZ_BENCH_SQL") == "1" {
+		return dbtest.NewSpy(d)
+	}
+	return d
+}
+
+func reportPersistBenchSQL(b *testing.B, d db.Source) func() {
+	spy, ok := d.(*dbtest.Spy)
+	if !ok {
+		return func() {}
+	}
+	spy.Reset()
+	return func() {
+		var reads, writes, auxiliaryReads, loginAuxiliaryReads, auxiliaryWrites, setupSQL int
+		for _, stmt := range spy.Statements() {
+			switch stmt.Kind {
+			case "store":
+				reads++
+				if strings.Contains(stmt.SQL, "otz_player_storage_text") || strings.Contains(stmt.SQL, "otz_global_storage_text") {
+					if stmt.InTx {
+						auxiliaryReads++
+					} else {
+						loginAuxiliaryReads++
+					}
+				}
+			case "exec", "query":
+				writes++
+				if strings.Contains(stmt.SQL, "otz_player_storage_text") || strings.Contains(stmt.SQL, "otz_global_storage_text") {
+					auxiliaryWrites++
+				}
+			case "begin":
+				setupSQL++
+				if stmt.SQL != "" {
+					setupSQL++
+				}
+			}
+		}
+		ops := float64(b.N)
+		b.ReportMetric(float64(reads)/ops, "read-sql/op")
+		b.ReportMetric(float64(writes)/ops, "write-sql/op")
+		b.ReportMetric(float64(auxiliaryReads)/ops, "aux-read/op")
+		b.ReportMetric(float64(loginAuxiliaryReads)/ops, "load-aux/op")
+		b.ReportMetric(float64(auxiliaryWrites)/ops, "aux-write/op")
+		b.ReportMetric(float64(setupSQL)/ops, "tx-setup-sql/op")
+	}
 }
 
 func openPersistBenchMySQL(b *testing.B, options db.Options) db.Source {
@@ -214,7 +284,7 @@ func benchmarkPersistSaveAndLoad(b *testing.B, open func(*testing.B) db.Source) 
 	}{{"short-save", 0}, {"full-save", 1}} {
 		b.Run(variant.name, func(b *testing.B) {
 			d := open(b)
-			s := New(d, testConfig())
+			s := preparedPersistBenchStore(b, d)
 			dbtest.AddAccount(b, d, dbtest.Account{ID: 10, Name: "writer", Password: "pw"})
 			dbtest.AddAccount(b, d, dbtest.Account{ID: 11, Name: "reader", Password: "pw"})
 			dbtest.AddPlayer(b, d, dbtest.Player{ID: 50, Name: "Writer", AccountID: 10})
@@ -230,11 +300,8 @@ func benchmarkPersistSaveAndLoad(b *testing.B, open func(*testing.B) db.Source) 
 			rec.Spells = []string{"exura", "exori"}
 			rec.Inventory = []ItemRecord{{Slot: 3, ID: 1987, Count: 1}}
 			rec.Depots = []ItemRecord{{Slot: 1, ID: 2594, Count: 1}}
-			rec.Storage = []StorageEntry{{Key: 30002, Value: "73"}}
+			rec.Storage = []StorageEntry{{Key: "30002", Value: "73"}}
 			rec.VIP = []uint32{51}
-			if !s.SavePlayer(&rec, false, false) {
-				b.Fatal("setup save failed")
-			}
 			if _, ok := s.LoadPlayer("Reader", false); !ok {
 				b.Fatal("login data is unavailable")
 			}
@@ -253,9 +320,9 @@ func benchmarkPersistSaveAndLoad(b *testing.B, open func(*testing.B) db.Source) 
 				close(read)
 				<-stopped
 			}()
+			defer reportPersistBenchSQL(b, d)()
 			for b.Loop() {
 				read <- struct{}{}
-
 				rec.LastLogin ^= 1
 				saved := s.SavePlayer(&rec, false, false)
 				if ok := <-loaded; !saved || !ok {

@@ -153,7 +153,7 @@ func (g *Game) managerTemplateHasAssets(guid uint32) bool {
 
 func liveManagerWithoutAssets(p *Player) bool {
 	return p.IsAccountManager() && p.rec != nil && managerWithoutAssets(p.rec) &&
-		p.guildID == 0 && len(p.depots) == 0 && len(p.storage) == 0 &&
+		p.guildID == 0 && len(p.depots) == 0 && len(p.storage) == 0 && len(p.textStorage) == 0 &&
 		!slices.ContainsFunc(p.inventory[:], func(item *Item) bool { return item != nil })
 }
 

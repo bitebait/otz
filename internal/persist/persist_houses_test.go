@@ -106,6 +106,7 @@ func TestHouseWorldIDUsesSignedConfig(t *testing.T) {
 		_, d := env(t)
 		spy := dbtest.NewSpy(d)
 		s := New(spy, Config{WorldID: -2147483648})
+		spy.Reset() // layout detection is not part of the asserted SQL
 		s.LoadHouseState(0)
 		s.LoadHouseLists(0, 1)
 		want := []dbtest.Statement{
@@ -160,6 +161,7 @@ func TestSaveHousesRollbackOnMissingHouse(t *testing.T) {
 		recs := houseRecords(t, d)
 		spy := dbtest.NewSpy(d)
 		s := New(spy, testConfig())
+		spy.Reset() // layout detection is not part of the asserted SQL
 		ok := s.SaveHouses(recs)
 
 		h1 := rows(t, d, "SELECT `owner`, `paid`, `warnings`, `lastwarning` FROM `houses` WHERE `id` = 1 AND `world_id` = 0", "owner", "paid", "warnings", "lastwarning")
@@ -304,7 +306,9 @@ func TestUpdateHousesRollsBackOnStatementFailure(t *testing.T) {
 			}
 
 			writer := dbtest.NewSpy(d)
-			changed, ok := New(writer, testConfig()).UpdateHouses(0, []HouseSync{
+			houseStore := New(writer, testConfig())
+			writer.Reset() // layout detection is not part of the asserted SQL
+			changed, ok := houseStore.UpdateHouses(0, []HouseSync{
 				{ID: 1, Price: 200, Flags: HouseSyncPrice},
 				{ID: 7, Price: 300},
 				{ID: 2, Price: 200, Flags: HouseSyncPrice},
@@ -621,7 +625,9 @@ func TestSaveHouseStopsAtFirstFailure(t *testing.T) {
 			}
 			failTrigger(t, d, c.trigger, c.event, c.table, cond)
 			spy := dbtest.NewSpy(d)
-			ok := New(spy, testConfig()).SaveHouses(recs)
+			houseStore := New(spy, testConfig())
+			spy.Reset() // layout detection is not part of the asserted SQL
+			ok := houseStore.SaveHouses(recs)
 
 			total := 0
 			for _, st := range spy.Statements() {

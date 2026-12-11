@@ -22,6 +22,13 @@ type ContextSource interface {
 	BeginContext(context.Context) (Tx, error)
 }
 
+type readCommittedWriteKey struct{}
+
+// ReadCommittedWriteContext requests statement-level snapshots for a MySQL write transaction.
+func ReadCommittedWriteContext(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readCommittedWriteKey{}, true)
+}
+
 // BeginContext starts a write transaction whose statements and completion honor cancellation.
 func (c *core) BeginContext(parent context.Context) (Tx, error) {
 	return c.beginContext(parent, false)
@@ -123,6 +130,11 @@ func (t *tx) beginContext(command func(string) error, read bool) error {
 		}
 		return command("START TRANSACTION READ ONLY")
 	}
+	if t.Engine() == EngineMySQL && t.ctx.Value(readCommittedWriteKey{}) == true {
+		if err := command("SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
+			return err
+		}
+	}
 	return command("BEGIN")
 }
 
@@ -137,8 +149,8 @@ func IsWriteContention(err error) bool {
 	return errors.As(err, &my) && (my.Number == 1205 || my.Number == 1213)
 }
 
-// EnsureWorldSaveSchema installs the save marker and scopes the legacy tile cascade.
-func EnsureWorldSaveSchema(d Source) error {
+// EnsureWorldSaveMarker installs the per-world transaction marker when missing.
+func EnsureWorldSaveMarker(d DB) error {
 	if !d.TableExists("world_save_commits") {
 		q := "CREATE TABLE IF NOT EXISTS `world_save_commits` (`world_id` INTEGER NOT NULL PRIMARY KEY, `operation_id` VARCHAR(32) NOT NULL)"
 		if d.Engine() == EngineMySQL {
@@ -147,6 +159,14 @@ func EnsureWorldSaveSchema(d Source) error {
 		if err := d.Query(q); err != nil {
 			return fmt.Errorf("db: create world save marker: %w", err)
 		}
+	}
+	return nil
+}
+
+// EnsureWorldSaveSchema installs the save marker and scopes the legacy tile cascade.
+func EnsureWorldSaveSchema(d Source) error {
+	if err := EnsureWorldSaveMarker(d); err != nil {
+		return err
 	}
 	var err error
 	switch d.Engine() {

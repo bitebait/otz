@@ -35,12 +35,11 @@ func (p *popper) top() lua.LValue {
 	return lua.LNil
 }
 
-func (p *popper) number() int64  { return luavm.ToNumber(p.value()) }
-func (p *popper) str() string    { return luavm.ToString(p.value()) }
-func (p *popper) boolean() bool  { return luavm.ToBoolean(p.value()) }
-func (p *popper) uid() uint32    { return uint32(p.number()) }
-func (p *popper) discard()       { p.i-- }
-func (p *popper) isNilTop() bool { return p.top() == lua.LNil }
+func (p *popper) number() int64 { return luavm.ToNumber(p.value()) }
+func (p *popper) str() string   { return luavm.ToString(p.value()) }
+func (p *popper) boolean() bool { return luavm.ToBoolean(p.value()) }
+func (p *popper) uid() uint32   { return uint32(p.number()) }
+func (p *popper) discard()      { p.i-- }
 
 // A boolean Lua position maps to the zero position.
 func (p *popper) position() (pos position.Position, stackpos uint32) {

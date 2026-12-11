@@ -6,6 +6,7 @@ import (
 	"github.com/bitebait/otz/internal/config"
 	"github.com/bitebait/otz/internal/dispatch"
 	"github.com/bitebait/otz/internal/enums"
+	"github.com/bitebait/otz/internal/persist"
 	"github.com/bitebait/otz/internal/position"
 )
 
@@ -43,6 +44,7 @@ type Creature struct {
 	masterRadius  uint32
 	lastPos       position.Position
 	storage       map[uint32]string
+	textStorage   map[persist.StorageKey]string
 	events        []string // Event names are unique and in registration order.
 
 	damageMap             map[uint32]countBlock

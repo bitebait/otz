@@ -53,6 +53,16 @@ func (h host) CreatureStorageList(cid uint32) []persist.StorageEntry {
 	return h.s.Game.CreatureStorageList(cid)
 }
 
+var (
+	_ script.CreatureStorage = hCreature{}
+	_ interface {
+		GlobalStorageValues() map[persist.StorageKey]string
+	} = (*scriptHooks)(nil)
+	_ interface {
+		SnapshotGlobalStorage() (map[persist.StorageKey]string, bool)
+	} = (*scriptHooks)(nil)
+)
+
 // GlobalStorageList returns the shared world storage entries.
 func (h host) GlobalStorageList() []persist.StorageEntry {
 	return h.s.Game.GlobalStorageList()

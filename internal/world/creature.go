@@ -11,6 +11,7 @@ import (
 	"github.com/bitebait/otz/internal/config"
 	"github.com/bitebait/otz/internal/dispatch"
 	"github.com/bitebait/otz/internal/enums"
+	"github.com/bitebait/otz/internal/persist"
 	"github.com/bitebait/otz/internal/position"
 	"github.com/bitebait/otz/internal/tools"
 )
@@ -87,6 +88,39 @@ func (c *Creature) SetStorage(key uint32, value string) bool {
 	}
 	c.storage[key] = value
 	return true
+}
+
+// StorageByKey returns a numeric or literal storage value.
+func (c *Creature) StorageByKey(key persist.StorageKey) (string, bool) {
+	if number, ok := key.Uint32(); ok {
+		return c.Storage(number)
+	}
+	value, ok := c.textStorage[key]
+	return value, ok
+}
+
+// SetStorageByKey stores a value for a valid numeric or literal key.
+func (c *Creature) SetStorageByKey(key persist.StorageKey, value string) bool {
+	if number, ok := key.Uint32(); ok {
+		return c.SetStorage(number, value)
+	}
+	if !key.Valid() {
+		return false
+	}
+	if c.textStorage == nil {
+		c.textStorage = make(map[persist.StorageKey]string)
+	}
+	c.textStorage[key] = value
+	return true
+}
+
+// EraseStorageByKey removes a numeric or literal storage value.
+func (c *Creature) EraseStorageByKey(key persist.StorageKey) {
+	if number, ok := key.Uint32(); ok {
+		c.EraseStorage(number)
+		return
+	}
+	delete(c.textStorage, key)
 }
 
 // StackPos returns the creature's client stack position on its tile.
