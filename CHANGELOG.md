@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Lua creature and global storage accept text keys alongside numeric keys. Player and global text keys survive world saves and reloads. Existing integer schemas keep numeric keys in their original tables and use auxiliary tables for text. See [Migration](docs/en/MIGRATION.md#database-settings).
+- On MySQL and MariaDB, a Lua `db.query` or `db.storeQuery` statement that starts with `SET` or `USE` (after optional comments) no longer returns its connection to the pool, so `SET sql_mode` or `SET NAMES` cannot change how later `db.escapeString` text is escaped. The statement runs and returns as before.
 - On MySQL and MariaDB, startup table optimization doubles backticks in table names read from `information_schema` before building `OPTIMIZE TABLE`, so a table name that contains a backtick cannot alter the statement.
 - A failed RSA decryption on the login protocols now closes the connection as an invalid packet, the same classification the game protocol already uses. Repeated warnings for the same address and the same failure are written at most once a minute, unlike TFS 0.4, which logged every failure. The first warning is still immediate, and a different failure text is still logged at once.
 - Fixed Lua `table.remove(t)` and sequence length `#t` after assigning `nil` to `t[#t+1]`, matching Lua 5.1 behavior.
