@@ -9,6 +9,7 @@
 - Fixed Lua `table.remove(t)` and sequence length `#t` after assigning `nil` to `t[#t+1]`, matching Lua 5.1 behavior.
 - Direct edits to the text storage tables require stopping every OTZ instance that writes to the database and restarting those instances after the edit, before resuming normal operation. See [Migration](docs/en/MIGRATION.md#database-settings).
 - On MySQL and MariaDB, a save that has to reconcile text storage keys is refused when the matching `player_storage` or `global_storage` table is MyISAM, even when it only removes existing text rows. Numeric keys still save. See [Migration](docs/en/MIGRATION.md#database-settings).
+- On MySQL and MariaDB, a server that starts with a MyISAM `player_storage` or `global_storage` table reads at startup which owners hold text storage rows, so numeric-key saves keep working instead of being refused.
 - Status queries now default to a 5-second interval per IP (`statusTimeout = 5000`), preventing false offline reports from server lists that poll once a minute. Explicit `statusTimeout` settings still apply.
 - The `items.xml` loader reads TFS 0.4 `r3884` item type attributes `pickupable`, `text`, and `date`. Items inherit the type's text and date when those fields are absent on the item. Text cleared on an editable item stays blank after saving and reloading.
 - Item decay processes up to 4,096 items per pass and lets other game tasks run between passes while preserving decay order.

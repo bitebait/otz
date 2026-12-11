@@ -326,3 +326,35 @@ func assertNoStorageAuxiliary(t *testing.T, spy *dbtest.Spy) {
 		}
 	}
 }
+
+// A store built without a prepared layout detects the schema itself. On a
+// legacy MyISAM base it must know which owners hold auxiliary rows, or every
+// numeric save looks like a reconcile and is refused (found on MariaDB).
+func TestDetectedLayoutAttachesLegacyCoordinator(t *testing.T) {
+	detect := func(legacy bool) StorageLayout {
+		d := db.SchemaDiagnostics(storageFixture(t))
+		layout := detectStorageLayout(d)
+		layout.prepare(d)
+		layout.player.legacyBase, layout.global.legacyBase = legacy, legacy
+		layout.attachLegacyCoordinator(d)
+		if err := layout.err(); err != nil {
+			t.Fatal(err)
+		}
+		return layout
+	}
+	if layout := detect(false); layout.player.coordinator != nil || layout.global.coordinator != nil {
+		t.Fatal("InnoDB layout gained a coordinator at store creation")
+	}
+	layout := detect(true)
+	for name, storage := range map[string]storageSchema{"player": layout.player, "global": layout.global} {
+		if storage.text.name == "" || storage.coordinator == nil {
+			t.Fatalf("%s: text = %q, coordinator = %v", name, storage.text.name, storage.coordinator)
+		}
+		if storage.reconcileAuxiliary(100, []StorageEntry{{"7", "x"}}) {
+			t.Fatalf("%s: numeric save of an owner without auxiliary rows reconciles", name)
+		}
+		if !storage.reconcileAuxiliary(100, []StorageEntry{{"quest", "x"}}) {
+			t.Fatalf("%s: literal key does not reconcile", name)
+		}
+	}
+}

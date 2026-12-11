@@ -63,6 +63,14 @@ func PrepareStorage(d db.Source) (StorageLayout, []error, error) {
 	if err := s.err(); err != nil {
 		return StorageLayout{}, nil, err
 	}
+	warnings = append(warnings, s.attachCoordinator(d)...)
+	return s, warnings, nil
+}
+
+// attachCoordinator records which owners may hold auxiliary text rows, so a save
+// can prove an owner has none and skip the auxiliary table.
+func (s *StorageLayout) attachCoordinator(d db.Source) []error {
+	var warnings []error
 	c := &storageCoordinator{guards: make(map[storageOwner]storageGuard)}
 	for _, schema := range []*storageSchema{&s.player, &s.global} {
 		p := c.presence(schema.owner(0))
@@ -86,7 +94,17 @@ func PrepareStorage(d db.Source) (StorageLayout, []error, error) {
 		}
 		schema.coordinator = c
 	}
-	return s, warnings, nil
+	return warnings
+}
+
+// attachLegacyCoordinator gives a layout detected at store creation the same
+// presence knowledge as PrepareStorage when a base table is not InnoDB. That
+// table cannot reconcile the auxiliary table in one transaction, so a save the
+// store cannot prove numeric-only for the owner would be refused.
+func (s *StorageLayout) attachLegacyCoordinator(d db.Source) {
+	if s.err() == nil && (s.player.legacyBase || s.global.legacyBase) {
+		s.attachCoordinator(d)
+	}
 }
 
 func detectStorageLayout(d db.Source) StorageLayout {

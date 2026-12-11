@@ -31,6 +31,7 @@ func detectSchema(d db.Source, cfg Config) storeSchema {
 		schemaDB := db.SchemaDiagnostics(d)
 		detected := detectStorageLayout(schemaDB)
 		detected.prepare(schemaDB)
+		detected.attachLegacyCoordinator(schemaDB)
 		layout = &detected
 	}
 	s := storeSchema{salt: column("accounts", "salt"), playerKey: layout.player, globalKey: layout.global}
