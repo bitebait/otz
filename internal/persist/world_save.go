@@ -138,8 +138,6 @@ const legacyTileStoreMarker = -1
 
 // SaveWorld commits the world snapshot with a marker so uncertain commits can be reconciled.
 func (w *worldSaveWriter) SaveWorld(ctx context.Context, batch WorldSaveBatch) WorldSaveResult {
-	batch.Players = slices.Clone(batch.Players)
-	orderSavePlayers(batch.Players)
 	globals := worldStoragePlan{save: batch.GlobalsSaved, entries: storageEntries(batch.GlobalStorage)}
 	storage := worldSaveStorage{players: batch.Players, shallow: batch.Shallow, globals: globals}
 	result := w.commitBatch(ctx, worldSaveOperation{
@@ -208,8 +206,15 @@ type worldSaveStorage struct {
 	changes storageChanges
 }
 
-func orderSavePlayers(players []PlayerRecord) {
-	slices.SortFunc(players, func(a, b PlayerRecord) int { return cmp.Compare(a.GUID, b.GUID) })
+// byGUID returns player indexes in ascending GUID order, the global lock order
+// shared by every writer, whatever order the caller listed the players in.
+func byGUID(players []PlayerRecord) []int {
+	order := make([]int, len(players))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(players[a].GUID, players[b].GUID) })
+	return order
 }
 
 func (s *worldSaveStorage) owners(world int32) []storageOwner {
@@ -217,8 +222,8 @@ func (s *worldSaveStorage) owners(world int32) []storageOwner {
 	if s.globals.save {
 		owners = append(owners, storageOwner{id: int64(world)})
 	}
-	for _, p := range s.players {
-		owners = append(owners, storageOwner{player: true, id: int64(p.GUID)})
+	for _, i := range byGUID(s.players) {
+		owners = append(owners, storageOwner{player: true, id: int64(s.players[i].GUID)})
 	}
 	return owners
 }
@@ -568,15 +573,15 @@ func (w *worldSaveWriter) writePlayers(tx db.Tx, storage *worldSaveStorage, cfg 
 	}()
 	mysql := tx.Engine() == db.EngineMySQL
 	checkedMode := playerSaveLogin
-	type plannedPlayer struct {
-		record *PlayerRecord
-		mode   playerSaveMode
-	}
-	planned := make([]plannedPlayer, 0, len(players))
-	for i := range players {
+	modes := make([]playerSaveMode, len(players))
+	skipped := make([]bool, len(players))
+	// Row locks follow GUID order so concurrent writers cannot deadlock;
+	// the writes below keep the caller's order.
+	for _, i := range byGUID(players) {
 		p := &players[i]
 		save, err := playerSaveFlag(tx, p.GUID, &cfg.WorldID, mysql)
 		if skipMissing && errors.Is(err, errPlayerRowNotFound) && !p.RequireItemSave {
+			skipped[i] = true
 			continue
 		}
 		if err != nil {
@@ -597,11 +602,14 @@ func (w *worldSaveWriter) writePlayers(tx db.Tx, storage *worldSaveStorage, cfg 
 			}
 			checkedMode = mode
 		}
-		planned = append(planned, plannedPlayer{p, mode})
+		modes[i] = mode
 	}
-	for _, player := range planned {
-		if err := savePlayer(tx, player.record, player.mode, cfg, w.schema.playerKey, &storage.changes); err != nil {
-			return WorldSavePlayers, fmt.Errorf("player %d: %w", player.record.GUID, err)
+	for i := range players {
+		if skipped[i] {
+			continue
+		}
+		if err := savePlayer(tx, &players[i], modes[i], cfg, w.schema.playerKey, &storage.changes); err != nil {
+			return WorldSavePlayers, fmt.Errorf("player %d: %w", players[i].GUID, err)
 		}
 	}
 	return WorldSavePlayers, nil

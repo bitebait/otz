@@ -298,15 +298,18 @@ func (g *Game) snapshotWorld(shallow bool) (persist.WorldSaveBatch, savedOwners)
 		batch.Players = append(batch.Players, rec)
 		owners.keys[durableKey{id: p.guid}] = items
 	}
+	var orphans []persist.PlayerRecord
 	for _, guid := range slices.Sorted(maps.Keys(d.orphans)) {
 		// A live session already occupies this GUID. A second row is a duplicate.
 		if _, found := playerSlots[guid]; found {
 			continue
 		}
 		rec := d.orphans[guid].tp.Record
-		batch.Players = append(batch.Players, rec)
+		orphans = append(orphans, rec)
 		owners.keys[durableKey{id: guid}] = playerWroteItems(rec, shallow)
 	}
+	// Online sessions write the account-wide VIP list after retained snapshots.
+	batch.Players = slices.Insert(batch.Players, 0, orphans...)
 	g.traceStep("save:players")
 	if batch.HouseItems != persist.HouseItemsDisabled {
 		for _, id := range g.Houses.IDs() {
