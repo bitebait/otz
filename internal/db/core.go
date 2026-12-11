@@ -220,6 +220,7 @@ type connRunner struct {
 	*core
 	conn           *sql.Conn
 	checkoutFailed bool
+	sessionDirty   bool // The statement may have changed per-connection state.
 }
 
 func runOnConn[T any](ctx context.Context, r *connRunner, run func(*sql.Conn) (T, error)) (T, error) {
@@ -249,6 +250,7 @@ func runOnConn[T any](ctx context.Context, r *connRunner, run func(*sql.Conn) (T
 
 // ExecContext executes on a checked-out connection and retries only when the driver guarantees safe replay.
 func (r *connRunner) ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error) {
+	r.sessionDirty = r.sessionDirty || r.changesSession(q)
 	return runOnConn(ctx, r, func(cn *sql.Conn) (sql.Result, error) {
 		return cn.ExecContext(ctx, q, args...)
 	})
@@ -256,6 +258,7 @@ func (r *connRunner) ExecContext(ctx context.Context, q string, args ...any) (sq
 
 // QueryContext keeps the checked-out connection available while the caller reads the rows.
 func (r *connRunner) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
+	r.sessionDirty = r.sessionDirty || r.changesSession(q)
 	return runOnConn(ctx, r, func(cn *sql.Conn) (*sql.Rows, error) {
 		return cn.QueryContext(ctx, q, args...)
 	})
@@ -263,9 +266,22 @@ func (r *connRunner) QueryContext(ctx context.Context, q string, args ...any) (*
 
 func (r *connRunner) release() {
 	if r.conn != nil {
+		if r.sessionDirty {
+			discardConn(r.conn)
+		}
 		r.conn.Close()
 		r.conn = nil
 	}
+}
+
+// changesSession reports whether q can leave per-connection state on MySQL.
+func (c *core) changesSession(q string) bool {
+	return c.d.engine() == EngineMySQL && changesSessionState(q)
+}
+
+// discardConn makes the pool close cn instead of reusing it.
+func discardConn(cn *sql.Conn) {
+	_ = cn.Raw(func(any) error { return driver.ErrBadConn })
 }
 
 // Query runs SQL outside the legacy session and records its insert ID.
@@ -385,6 +401,7 @@ type tx struct {
 	rollback func() error
 	mu       sync.Mutex // Serializes SQL with transaction completion.
 	done     bool
+	dirty    bool // A statement may have changed per-connection state.
 	lastID   atomic.Uint64
 	readWait time.Duration // SQLite contention budget for reads; zero fails at once.
 }
@@ -396,6 +413,7 @@ func (t *tx) Query(q string) error {
 	if t.done {
 		return sql.ErrTxDone
 	}
+	t.dirty = t.dirty || t.c.changesSession(q)
 	return t.c.doQuery(t.ctx, t.runner, &t.lastID, q)
 }
 
@@ -406,6 +424,7 @@ func (t *tx) StoreQuery(q string, args ...any) (Result, error) {
 	if t.done {
 		return nil, sql.ErrTxDone
 	}
+	t.dirty = t.dirty || t.c.changesSession(q)
 	return t.storeWaiting(q, args)
 }
 
@@ -484,6 +503,7 @@ func (t *tx) Exec(q string, args ...any) (ExecResult, error) {
 	if t.done {
 		return nil, sql.ErrTxDone
 	}
+	t.dirty = t.dirty || t.c.changesSession(q)
 	return t.c.doExec(t.ctx, t.runner, &t.lastID, q, args)
 }
 
@@ -535,6 +555,9 @@ func (t *tx) finish(f func() error, afterErr func()) (ran bool, err error) {
 	}
 	if t.release != nil {
 		t.release()
+	}
+	if t.dirty {
+		t.discardConn()
 	}
 	_ = t.cn.Close()
 	return true, err
@@ -627,6 +650,4 @@ func (t *tx) alreadyRolledBack(err error) bool {
 	return t.Engine() == EngineSQLite && strings.Contains(err.Error(), "no transaction is active")
 }
 
-func (t *tx) discardConn() {
-	_ = t.cn.Raw(func(any) error { return driver.ErrBadConn })
-}
+func (t *tx) discardConn() { discardConn(t.cn) }

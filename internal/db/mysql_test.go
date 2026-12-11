@@ -347,3 +347,46 @@ func TestMySQLConnectorEscapeMode(t *testing.T) {
 		})
 	}
 }
+
+// A script-issued SET must not reach the next statement through the pool.
+func TestMySQLSessionStateDoesNotLeak(t *testing.T) {
+	opts := mysqlOptions(t)
+	opts.MaxConns = 1
+	h, err := Open(opts)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = h.Close() })
+
+	text := func(query, column string) string {
+		t.Helper()
+		r, err := h.StoreQuery(query)
+		if err != nil || r == nil {
+			t.Fatalf("%s: r=%v err=%v", query, r, err)
+		}
+		defer r.Close()
+		return r.String(column)
+	}
+	const clientCharset = "SELECT @@SESSION.character_set_client AS `v`"
+	const mode = "SELECT @@SESSION.sql_mode AS `v`"
+	wantCharset, wantMode := text(clientCharset, "v"), text(mode, "v")
+
+	for _, set := range []string{
+		"SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES'",
+		"/* x */ set names gbk",
+		"SET NAMES sjis",
+	} {
+		if err := h.Query(set); err != nil {
+			t.Fatalf("%s: %v", set, err)
+		}
+		if got := text(mode, "v"); got != wantMode {
+			t.Errorf("after %q: sql_mode = %q, want %q", set, got, wantMode)
+		}
+		if got := text(clientCharset, "v"); got != wantCharset {
+			t.Errorf("after %q: character_set_client = %q, want %q", set, got, wantCharset)
+		}
+		if got := text("SELECT "+h.EscapeString("a'b")+" AS `v`", "v"); got != "a'b" {
+			t.Errorf("after %q: escaped literal reads %q, want a'b", set, got)
+		}
+	}
+}
