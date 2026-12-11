@@ -118,7 +118,8 @@ type loader struct {
 	sink TileSink
 	hdr  Header
 
-	prepared bool
+	prepared   bool
+	headerOnly bool
 
 	scratch      []ItemData
 	areaChildren otb.Children
@@ -140,16 +141,33 @@ func (l *loader) warn(format string, a ...any) {
 // Load reads a map and streams decoded records to the sink.
 func Load(path string, cat *items.Catalog, sink TileSink) (Header, error) {
 	l := &loader{path: path, cat: cat, sink: sink}
-	err := l.load()
-	return l.hdr, err
+	return l.loadFile()
 }
 
-func (l *loader) load() error {
+// Inspect checks a map without building a world. A nil catalog limits the check to the tree and header.
+func Inspect(path string, cat *items.Catalog) (Header, error) {
+	l := &loader{path: path, cat: cat, sink: inspectionSink{}, headerOnly: cat == nil}
+	return l.loadFile()
+}
+
+type inspectionSink struct{}
+
+// Tile discards a tile after the loader validates it.
+func (inspectionSink) Tile(position.Position, uint32, bool, uint32, []ItemData) error { return nil }
+
+// Town discards a town after the loader validates it.
+func (inspectionSink) Town(uint32, string, position.Position) error { return nil }
+
+// Waypoint discards a waypoint after the loader validates it.
+func (inspectionSink) Waypoint(string, position.Position) error { return nil }
+
+func (l *loader) loadFile() (Header, error) {
 	r, err := otb.Load(l.path, 0)
 	if err != nil {
-		return &MapError{Path: l.path, Offset: -1, Msg: "Could not open the file " + l.path + ".", Err: err}
+		return l.hdr, l.wrap(-1, "Could not open the file "+l.path+".", err)
 	}
-	return l.loadTree(r.Root())
+	err = l.loadTree(r.Root())
+	return l.hdr, err
 }
 
 // PreparedMap holds the decoded map tree before applying the world's item catalog.
@@ -197,8 +215,7 @@ func (l *loader) loadTree(root otb.Node) error {
 	if h.ItemsMajor < 3 {
 		return l.fail(-1, "This map needs to be upgraded by using the latest map editor version to be able to load correctly.")
 	}
-	ver := l.cat.Version()
-	if h.ItemsMajor > ver.Major {
+	if !l.headerOnly && h.ItemsMajor > l.cat.Version().Major {
 		return l.fail(-1, "The map was saved with a different items.otb version, an upgraded items.otb is required.")
 	}
 	if h.ItemsMinor < clientVersion810 {
@@ -243,6 +260,9 @@ func (l *loader) loadTree(root otb.Node) error {
 		default:
 			return l.fail(nodeMap.Offset(), "Unknown header node.")
 		}
+	}
+	if l.headerOnly {
+		return nil
 	}
 
 	it := nodeMap.Children()
