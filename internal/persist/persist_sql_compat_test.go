@@ -136,7 +136,7 @@ func (c *capture) Write(p []byte) (int, error) {
 }
 func (c *capture) String() string { c.mu.Lock(); defer c.mu.Unlock(); return c.buf.String() }
 
-// A duplicate door list can discard part of a MySQL batch. SQLite inserts one row at a time.
+// A duplicate door list can discard part of a MySQL batch. SQLite groups the rows by parameter budget.
 func TestHouseListsBatchBoundaryDuplicate(t *testing.T) {
 	big := strings.Repeat("x", 9000)
 	cases := []struct {
@@ -149,13 +149,13 @@ func TestHouseListsBatchBoundaryDuplicate(t *testing.T) {
 	}{
 		{"long guest list and duplicate door",
 			[]HouseAccessList{{ListID: 256, Text: big}, {ListID: 7, Text: "a"}, {ListID: 7, Text: "b"}}, true,
-			[]string{"listid=256"}, 2, 3},
+			[]string{"listid=256"}, 2, 1},
 		{"short guest list and duplicate door",
 			[]HouseAccessList{{ListID: 256, Text: "g"}, {ListID: 7, Text: "a"}, {ListID: 7, Text: "b"}}, true,
-			[]string{"listid=256"}, 1, 3},
+			[]string{"listid=256"}, 1, 1},
 		{"long guest list and distinct doors",
 			[]HouseAccessList{{ListID: 256, Text: big}, {ListID: 7, Text: "a"}, {ListID: 8, Text: "b"}}, false,
-			[]string{"listid=7", "listid=8", "listid=256"}, 2, 3},
+			[]string{"listid=7", "listid=8", "listid=256"}, 2, 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -350,11 +350,8 @@ func expand(list []want, mysql bool) []string {
 			if w.tx {
 				pre = "tx."
 			}
-			if !mysql {
-				for k := 0; k < n; k++ {
-					out = append(out, pre+"exec "+prefix+ph)
-				}
-			} else if n > 0 {
+			// Both engines send the rows of these small fixtures in one statement.
+			if n > 0 {
 				out = append(out, pre+"exec "+prefix+strings.TrimSuffix(strings.Repeat(ph+",", n), ","))
 			}
 		case "begin", "commit", "rollback":

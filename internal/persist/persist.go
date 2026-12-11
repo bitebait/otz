@@ -299,7 +299,8 @@ func (s *store) queryPlayerExistsByName(name string, multiworld, cacheMiss bool)
 }
 
 // inserter matches DBInsert's batch boundaries using legacy SQL text lengths.
-// It binds row values as parameters. SQLite executes each row immediately.
+// It binds row values as parameters. SQLite groups consecutive rows up to a
+// bound-parameter budget and sends them in order.
 type inserter struct {
 	d      db.DB
 	prefix string
@@ -311,6 +312,9 @@ type inserter struct {
 
 // Flush before adding the next row when the current batch exceeds 8192 bytes.
 const insertBufferLimit = 8192
+
+// sqliteParamBudget caps bound parameters per grouped SQLite statement.
+const sqliteParamBudget = 900
 
 func newInserter(d db.DB, prefix string) *inserter {
 	return &inserter{d: d, prefix: prefix, multi: d.MultiInsert()}
@@ -326,8 +330,14 @@ func (b *inserter) addRow(row ...any) error {
 		b.ph = "(" + strings.TrimSuffix(strings.Repeat("?, ", len(row)), ", ") + ")"
 	}
 	if !b.multi {
-		_, err := b.d.Exec(b.prefix+b.ph, row...)
-		return err
+		// A row wider than the budget still goes alone.
+		if len(b.rows) > 0 && (len(b.rows)+1)*len(row) > sqliteParamBudget {
+			if err := b.flushRows(); err != nil {
+				return err
+			}
+		}
+		b.rows = append(b.rows, row)
+		return nil
 	}
 	n := b.rowTextLen(row)
 	switch {

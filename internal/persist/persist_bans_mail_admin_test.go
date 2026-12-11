@@ -84,9 +84,6 @@ func TestGlobalStorage(t *testing.T) {
 		const ins = "tx.exec INSERT INTO `global_storage` (`key`, `world_id`, `value`) VALUES "
 		placeholder := "(?, ?, ?)"
 		inserts := []string{ins + strings.Repeat(placeholder+",", len(keys)-1) + placeholder}
-		if d.Engine() == db.EngineSQLite {
-			inserts = []string{ins + placeholder, ins + placeholder, ins + placeholder, ins + placeholder}
-		}
 		beforeInserts := []string{"begin"}
 		textRead := "tx.store SELECT CAST(`key` AS BLOB) AS `key`, `value`, 3 AS kind FROM `otz_global_storage_text` WHERE `world_id` = ?" + readArgs([]any{int64(7)})
 		if d.Engine() == db.EngineMySQL {

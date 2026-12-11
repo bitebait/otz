@@ -176,9 +176,6 @@ func TestSaveHousesRollbackOnMissingHouse(t *testing.T) {
 		lim := d.UpdateLimiter()
 		insertOne := "tx.exec " + ins + "(?, ?, ?, ?)"
 		firstHouseInserts := []string{"tx.exec " + ins + "(?, ?, ?, ?),(?, ?, ?, ?)"}
-		if d.Engine() == db.EngineSQLite {
-			firstHouseInserts = []string{insertOne, insertOne}
-		}
 		if ok {
 			t.Error("SaveHouses committed a batch containing a missing house")
 		}
