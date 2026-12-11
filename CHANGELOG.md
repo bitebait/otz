@@ -26,6 +26,7 @@
 - The opt-in `/metrics` endpoint exposes Go garbage collection scan gauges in bytes for total memory (`tfs_go_gc_scan_bytes`), the heap (`tfs_go_gc_scan_heap_bytes`), stacks scanned in the previous cycle (`tfs_go_gc_scan_stack_bytes`), and global variables (`tfs_go_gc_scan_globals_bytes`). Available gauges include zero values.
 - The opt-in `/metrics` endpoint reports dispatcher task durations in seconds with sub-millisecond buckets, including when slow tick logging is disabled.
 - `make bench` includes the Lua packages and accepts `BENCH_COUNT` to set the number of runs per benchmark (five by default).
+- With `accountManagerMaxAccountsPerIP` enabled, the Account Manager tracks at most 65,536 addresses inside the `accountManagerWindowSeconds` window. When that many addresses are active, an account creation from an untracked address is refused and a warning is logged at most once a minute. Tracked history is never evicted, and a reload that shortens the window frees expired entries on the next creation attempt.
 
 ## v0.1.0 — 2026-12-08
 
