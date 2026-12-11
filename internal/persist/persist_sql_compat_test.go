@@ -262,6 +262,7 @@ type want struct {
 	vals       []string
 	args       []any
 	sqliteOnly bool
+	mysqlTmpl  string // Replaces tmpl when the statement differs on MySQL.
 }
 
 func rd(tmpl string, vals ...string) want { return want{kind: "store", tmpl: tmpl, vals: vals} }
@@ -299,7 +300,11 @@ func (w want) sql(mysql bool) string {
 	if mysql {
 		cmp, lim, lock, binary = "= ", " LIMIT 1;", " FOR UPDATE", "BINARY"
 	}
-	s := strings.NewReplacer("{cmp}", cmp, "{lim}", lim, "{lock}", lock, "{binary}", binary).Replace(w.tmpl)
+	tmpl := w.tmpl
+	if mysql && w.mysqlTmpl != "" {
+		tmpl = w.mysqlTmpl
+	}
+	s := strings.NewReplacer("{cmp}", cmp, "{lim}", lim, "{lock}", lock, "{binary}", binary).Replace(tmpl)
 	for _, v := range w.vals {
 		s = strings.Replace(s, "{}", v, 1)
 	}
@@ -588,7 +593,8 @@ func flows() []flow {
 			rec := savedRecord()
 			rec.Saving = false
 			s.SavePlayer(&rec, false, false)
-		}, want: []want{rd(qSave, "100"), ctl("begin"), twr(upd + " WHERE `id` = ?{lim}")}},
+		}, want: []want{rd(qSave, "100"), ctl("begin"), {kind: "exec", tx: true, tmpl: upd + " WHERE `id` = ?{lim}",
+			mysqlTmpl: "UPDATE `players` SET `lastlogin` = {}, `lastip` = {} WHERE `id` = {}{lim}", vals: []string{"1700000000", "16777343", "100"}}}},
 		{name: "SavePlayer shallow", run: func(s *store, d db.DB) {
 			rec := savedRecord()
 			s.SavePlayer(&rec, false, true)
