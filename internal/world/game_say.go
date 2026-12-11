@@ -283,7 +283,7 @@ func (g *Game) addMagicEffect(pos position.Position, effect uint8) {
 	}
 	for _, s := range g.spectators(pos) {
 		if p := s.player; p != nil {
-			p.sendMapToCast(func(c MapCreatureClient) { c.SendMagicEffect(pos, effect) })
+			sendMapToCast(p, mapMagicEffect{pos: pos, effect: effect}, sendMapMagicEffect)
 		}
 	}
 }

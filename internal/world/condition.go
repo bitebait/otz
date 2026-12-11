@@ -385,7 +385,7 @@ func (c *Creature) changeConditionSpeed(delta int32) {
 	} else if old <= 0 && len(c.walkDirs) > 0 {
 		c.addEventWalk(false)
 	}
-	c.g.creatureClients(c, func(client MapCreatureClient) { client.SendChangeSpeed(c, uint32(c.StepSpeed())) })
+	creatureClients(c.g, c, c, sendMapCreatureSpeed)
 }
 
 // The outfit callback can veto publication of opcode 0x8E.
@@ -401,7 +401,7 @@ func (g *Game) internalCreatureChangeOutfit(c *Creature, outfit enums.Outfit, fo
 	c.currentOutfit = outfit
 	for _, s := range g.spectators(c.Position()) {
 		if p := s.player; p != nil {
-			p.sendMapToCast(func(client MapCreatureClient) { client.SendCreatureOutfit(c, outfit) })
+			sendMapToCast(p, mapCreatureOutfit{creature: c, outfit: outfit}, sendMapCreatureOutfit)
 		}
 	}
 }
@@ -433,7 +433,7 @@ func (p *Player) sendCreatureChangeVisible(c *Creature, v visibleKind) {
 	switch {
 	case op == p || (op != nil && (v < visibleGhostAppear || p.GhostAccess() >= op.GhostAccess())) ||
 		(op == nil && p.HasFlag(enums.PlayerFlag_CanSenseInvisibility)):
-		p.sendMapToCast(func(client MapCreatureClient) { client.SendCreatureOutfit(c, c.currentOutfit) })
+		sendMapToCast(p, c, sendMapCurrentOutfit)
 	case v == visibleDisappear || v == visibleGhostDisappear:
 		p.sendCreatureDisappear(c, uint32(c.tile.clientIndexOfCreature(p, c)))
 	default:

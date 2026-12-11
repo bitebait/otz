@@ -72,7 +72,7 @@ func (g *Game) addThing(actor *Creature, d cyl, index int32, it *Item) bool {
 		list := g.spectators(pos)
 		for _, s := range list {
 			if p := s.player; p != nil {
-				p.sendMapToCast(func(c MapCreatureClient) { c.SendAddTileItem(d.t, pos, uint32(d.t.clientIndexOfItem(it, p)), it) })
+				sendMapToCast(p, mapAddItem{tile: d.t, pos: pos, item: it}, sendMapAddItem)
 			}
 		}
 		for _, s := range list {

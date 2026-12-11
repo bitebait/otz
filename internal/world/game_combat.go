@@ -274,7 +274,7 @@ func (c *Creature) onAttacked() {
 
 func (p *Player) sendCreatureSkull(c *Creature) {
 	if p.CanSee(c.Position()) && p.CanSeeCreature(c) {
-		p.sendMapToCast(func(client MapCreatureClient) { client.SendCreatureSkull(c) })
+		sendMapToCast(p, c, sendMapCreatureSkull)
 	}
 }
 
@@ -288,12 +288,12 @@ func (g *Game) updateCreatureSkull(c *Creature) {
 	}
 }
 
-func (g *Game) creatureClients(c *Creature, send func(MapCreatureClient)) {
+func creatureClients[T any](g *Game, c *Creature, arg T, send func(MapCreatureClient, *Player, T)) {
 	list := g.borrowSpectators(c.Position())
 	defer releaseSpectators(list)
 	for _, s := range *list {
 		if p := s.player; p != nil && p.client != nil && p.CanSee(c.Position()) && p.CanSeeCreature(c) {
-			p.sendMapToCast(send)
+			sendMapToCast(p, arg, send)
 		}
 	}
 }
@@ -301,7 +301,7 @@ func (g *Game) creatureClients(c *Creature, send func(MapCreatureClient)) {
 func sendCreatureHealthTo(spectators []*Creature, target *Creature) {
 	for _, s := range spectators {
 		if p := s.player; p != nil && p.CanSee(target.Position()) && p.CanSeeCreature(target) {
-			p.sendMapToCast(func(client MapCreatureClient) { client.SendCreatureHealth(target) })
+			sendMapToCast(p, target, sendMapCreatureHealth)
 		}
 	}
 }
@@ -313,7 +313,7 @@ func (g *Game) addCreatureHealth(target *Creature) {
 }
 
 func (p *Player) sendCancelTarget() {
-	p.sendMapToCast(func(c MapCreatureClient) { c.SendCancelTarget() })
+	sendMapToCast(p, struct{}{}, sendMapCancelTarget)
 }
 
 // Clearing the attack target also reaches summons and releases the follow target.
@@ -463,7 +463,7 @@ func (p *Player) blockHitSquare(attacker *Creature) {
 		color = int16(p.g.roll(0, 254, tools.DistroUniform))
 	}
 	if p.client != nil && !attacker.IsRemoved() && p.CanSee(attacker.Position()) && p.CanSeeCreature(attacker) {
-		p.sendMapToCast(func(client MapCreatureClient) { client.SendCreatureSquare(attacker, uint8(color)) })
+		sendMapToCast(p, mapCreatureSquare{creature: attacker, color: uint8(color)}, sendMapCreatureSquare)
 	}
 }
 func (p *Player) addSkillAdvance(skill enums.Skills, count uint32) {
@@ -524,10 +524,6 @@ func (p *Player) executeAdvanceEvents(skill enums.Skills, oldLevel, newLevel uin
 	}
 }
 
-func (p *Player) sendMapToCast(send func(MapCreatureClient)) {
-	p.sendToCast(func(client GameClient) { send(client) })
-}
-
 func (p *Player) sendInventoryToCast(send func(InventoryClient)) {
 	p.sendToCast(func(client GameClient) { send(client) })
 }
@@ -559,7 +555,7 @@ func (g *Game) animatedText(pos position.Position, color enums.Color, msg string
 	defer releaseSpectators(list)
 	for _, s := range *list {
 		if p := s.player; p != nil && p.CanSee(pos) {
-			p.sendMapToCast(func(c MapCreatureClient) { c.SendAnimatedText(pos, uint8(color), msg) })
+			sendMapToCast(p, mapAnimatedText{pos: pos, color: uint8(color), text: msg}, sendMapAnimatedText)
 		}
 	}
 }

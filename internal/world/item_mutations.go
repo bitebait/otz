@@ -94,7 +94,7 @@ func (g *Game) sendUpdateTileItem(t *Tile, old, it *Item, oldType *items.ItemTyp
 	for _, s := range list {
 		if p := s.player; p != nil {
 			if stack := t.clientIndexOfItem(it, p); stack >= 0 {
-				p.sendMapToCast(func(c MapCreatureClient) { c.SendUpdateTileItem(t, t.pos, uint32(stack), it) })
+				sendMapToCast(p, mapUpdateItem{tile: t, stack: uint32(stack), item: it}, sendMapUpdateItem)
 			}
 		}
 	}
@@ -238,7 +238,7 @@ func (g *Game) removeThing(d cyl, it *Item, count uint32) {
 		}
 		for i, s := range list {
 			if p := s.player; p != nil {
-				p.sendMapToCast(func(c MapCreatureClient) { c.SendRemoveTileItem(t, t.pos, uint32(stackpos[i])) })
+				sendMapToCast(p, mapRemoveItem{tile: t, stack: uint32(stackpos[i])}, sendMapRemoveItem)
 			}
 		}
 		typ := it.Type()
