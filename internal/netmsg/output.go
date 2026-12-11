@@ -76,21 +76,22 @@ func (o *OutputMessage) NameBytes(s string) string {
 	return s
 }
 
-func (o *OutputMessage) addHeader(n int, put func(b []byte)) {
-	if int(o.start)-n < 0 {
+func (o *OutputMessage) addHeader16(v uint16) {
+	if int(o.start)-2 < 0 {
 		return
 	}
-	o.start -= uint16(n)
-	put(o.buf[o.start:])
-	o.size += uint16(n)
-}
-
-func (o *OutputMessage) addHeader16(v uint16) {
-	o.addHeader(2, func(b []byte) { binary.LittleEndian.PutUint16(b, v) })
+	o.start -= 2
+	binary.LittleEndian.PutUint16(o.buf[o.start:], v)
+	o.size += 2
 }
 
 func (o *OutputMessage) addHeader32(v uint32) {
-	o.addHeader(4, func(b []byte) { binary.LittleEndian.PutUint32(b, v) })
+	if int(o.start)-4 < 0 {
+		return
+	}
+	o.start -= 4
+	binary.LittleEndian.PutUint32(o.buf[o.start:], v)
+	o.size += 4
 }
 
 // OutputBuffer aliases the framed bytes in pooled storage, from the header through the written length.
