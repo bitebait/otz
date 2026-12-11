@@ -182,6 +182,7 @@ func (st *stage) build() (persist.TransferBatch, error) {
 	g := st.g
 	d := &g.saves.durable
 	var batch persist.TransferBatch
+	var orphans []persist.TransferPlayer
 	for _, sp := range st.players {
 		// A session still on the map keeps its own record. Any other player is
 		// an offline photo: absence from virtualEpoch is not a live session, so
@@ -207,9 +208,12 @@ func (st *stage) build() (persist.TransferBatch, error) {
 			tp.Record.LoginPos, tp.Record.Virtual = rec.LoginPos, rec.Virtual
 			tp.Record.Description, tp.Record.SaveDescription = rec.Description, rec.SaveDescription
 			tp.PreSave = orphan.tp.PreSave
+			orphans = append(orphans, tp)
+		} else {
+			batch.Players = append(batch.Players, tp)
 		}
-		batch.Players = append(batch.Players, tp)
 	}
+	batch.Players = slices.Insert(batch.Players, 0, orphans...)
 	if g.HouseRecords == nil {
 		return batch, nil
 	}
@@ -749,17 +753,28 @@ func (g *Game) closeBatch(b *persist.TransferBatch, st *stage) error {
 		return nil
 	}
 	d := &g.saves.durable
-	for i := range b.Players {
+	var orphans []persist.TransferPlayer
+	players := b.Players[:0]
+	for _, player := range b.Players {
 		// Never replace a session that is still on the map with another session's photo.
-		guid := b.Players[i].Record.GUID
-		if orphan, ok := d.orphans[guid]; ok && st == nil && !g.playerOnMap(guid) {
-			b.Players[i] = orphan.tp
+		guid := player.Record.GUID
+		orphan, retained := d.orphans[guid]
+		retained = retained && st == nil && !g.playerOnMap(guid)
+		if retained {
+			player = orphan.tp
 		}
-		rec := &b.Players[i].Record
-		if d.needsItemSave(durableKey{id: rec.GUID}) {
-			rec.Mode, rec.RequireItemSave = persist.PlayerSaveFull, true
+		if d.needsItemSave(durableKey{id: guid}) {
+			player.Record.Mode, player.Record.RequireItemSave = persist.PlayerSaveFull, true
+		}
+		if retained {
+			orphans = append(orphans, player)
+		} else {
+			players = append(players, player)
 		}
 	}
+	b.Players = slices.Insert(players, 0, orphans...)
+	orphanCount := len(orphans)
+	orphans = orphans[:0]
 	for i := range b.Houses {
 		th := &b.Houses[i]
 		if th.Items.Format == persist.HouseItemsDisabled && d.needsItemSave(durableKey{house: true, id: th.ID}) {
@@ -801,12 +816,14 @@ func (g *Game) closeBatch(b *persist.TransferBatch, st *stage) error {
 			if p != nil && p.saving {
 				b.Players = append(b.Players, p.transferRecord(false))
 			} else if orphan, ok := d.orphans[member.id]; ok {
-				b.Players = append(b.Players, orphan.tp)
+				orphans = append(orphans, orphan.tp)
 			} else {
 				return fmt.Errorf("durable link to player %d that is neither online nor staged", member.id)
 			}
 		}
 	}
+	// Retained snapshots must write before the online sessions sharing their account.
+	b.Players = slices.Insert(b.Players, orphanCount, orphans...)
 	return nil
 }
 

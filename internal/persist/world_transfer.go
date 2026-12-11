@@ -214,7 +214,6 @@ func (batch TransferBatch) saveRecords() []PlayerRecord {
 			preSavePlayer(&records[i], cfg)
 		}
 	}
-	orderSavePlayers(records)
 	return records
 }
 
