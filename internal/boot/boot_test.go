@@ -171,8 +171,16 @@ func makeSQLite(t testing.TB, root, file string) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Exec(strings.Join(keep, "\n")); err != nil {
+	tx, err := d.Begin()
+	if err != nil {
+		t.Fatalf("begin schema transaction: %v", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(strings.Join(keep, "\n")); err != nil {
 		t.Fatalf("schema: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit schema: %v", err)
 	}
 }
 

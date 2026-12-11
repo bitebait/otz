@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"database/sql"
 	"fmt"
-	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -86,9 +85,8 @@ bankSystem = false
 `
 
 func TestHouseRentWarningsAndEvictionSQLite(t *testing.T) {
-	dbFile := filepath.Join(t.TempDir(), "test.s3db")
-	makeSQLite(t, refRoot(t), dbFile)
-	db, err := sql.Open("sqlite", dbFile)
+	env := newGameplayEnv(t, houseRentTestConfig)
+	db, err := sql.Open("sqlite", env.dbFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +95,7 @@ func TestHouseRentWarningsAndEvictionSQLite(t *testing.T) {
 	execFixtureSQL(t, db,
 		`INSERT INTO houses (id, owner, name, lastwarning) VALUES (1, 11, 'Rhyves Flats 14', 1700000000)`,
 		`INSERT INTO house_lists (house_id, listid, list) VALUES (1, 256, 'Convidado')`)
-	for _, day := range []struct {
+	for i, day := range []struct {
 		name                        string
 		now, owner, warnings, stamp int64
 	}{
@@ -106,8 +104,11 @@ func TestHouseRentWarningsAndEvictionSQLite(t *testing.T) {
 		{"eviction", houseRentTestEpoch + 172800, 0, 0, 0},
 	} {
 		if passed := t.Run(day.name, func(t *testing.T) {
-			env := newReservedEnv(t, houseRentTestConfig+fmt.Sprintf("sqlFile = %q\n", dbFile))
-			s, done := startRun(t, env)
+			runEnv := env
+			if i != 0 {
+				runEnv = restartTestEnv(t, env.opts)
+			}
+			s, done := startRun(t, runEnv)
 			w := &observedGameFixture{t: t, gameSessionFixture: &gameSessionFixture{s: s}}
 			var rent uint32
 			w.onQueue(func(g *world.Game) {
