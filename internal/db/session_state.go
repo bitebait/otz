@@ -2,9 +2,10 @@
 
 package db
 
-// changesSessionState reports whether a MySQL statement can leave per-connection
-// state (SET sql_mode, SET NAMES, USE) behind. The pool cannot tell that a
-// connection drifted, so such a connection is closed instead of reused.
+// changesSessionState reports whether a statement may leave per-connection state
+// behind; only plain read/DML statements keep the connection. The pool cannot tell
+// that a connection drifted (SET, USE, PREPARE/EXECUTE, compound blocks, open
+// transactions), so any other statement closes its connection instead of reusing it.
 func changesSessionState(q string) bool {
 	i, n := 0, len(q)
 	for i < n {
@@ -25,7 +26,21 @@ func changesSessionState(q string) bool {
 			}
 			i = end + 2
 		default:
-			return startsWithWord(q[i:], "SET") || startsWithWord(q[i:], "USE")
+			return !startsWithCleanWord(q[i:])
+		}
+	}
+	return false
+}
+
+// cleanStatementWords are the leading words of statements that cannot alter the session.
+var cleanStatementWords = [...]string{
+	"SELECT", "INSERT", "UPDATE", "DELETE", "REPLACE", "WITH", "SHOW", "DESCRIBE", "DESC", "EXPLAIN",
+}
+
+func startsWithCleanWord(s string) bool {
+	for _, w := range cleanStatementWords {
+		if startsWithWord(s, w) {
+			return true
 		}
 	}
 	return false
