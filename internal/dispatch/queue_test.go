@@ -770,6 +770,41 @@ func TestQueue_ExpirationAndShutdown(t *testing.T) {
 	})
 }
 
+func TestQueue_SignalsWhenIdle(t *testing.T) {
+	h := start(t, Options{})
+	var n atomic.Int32
+	for range 2 {
+		if !h.Post(func() { n.Add(1) }) {
+			t.Fatal("idle post refused")
+		}
+		h.sync(t)
+	}
+	release := h.block(t)
+	for range 8 {
+		if !h.Post(func() { n.Add(1) }) {
+			t.Fatal("burst post refused")
+		}
+	}
+	if !h.PostFront(func() { n.Add(10) }) {
+		t.Fatal("PostFront refused")
+	}
+	release()
+	h.sync(t)
+	if got := n.Load(); got != 20 {
+		t.Fatalf("ran %d tasks, want 20", got)
+	}
+	h.Stop()
+	done := make(chan struct{})
+	if !h.PostCompletion(func() { close(done) }) {
+		t.Fatal("PostCompletion refused")
+	}
+	select {
+	case <-done:
+	case <-time.After(wait):
+		t.Fatal("completion did not run")
+	}
+}
+
 func BenchmarkQueue_Submit(b *testing.B) {
 	const batch = 128
 	q := New(Options{})
