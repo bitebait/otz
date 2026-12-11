@@ -246,13 +246,18 @@ func (q *Queue) post(t task, front, completion bool) bool {
 		q.mu.Unlock()
 		return false
 	}
+	// The owner drains until empty, so only an idle queue needs a wake.
+	// The scheduler and shutdown paths signal themselves.
+	wasEmpty := q.tasks.len() == 0
 	if front {
 		q.tasks.pushFront(t)
 	} else {
 		q.tasks.pushBack(t)
 	}
 	q.mu.Unlock()
-	q.cond.Signal()
+	if wasEmpty {
+		q.cond.Signal()
+	}
 	return true
 }
 
