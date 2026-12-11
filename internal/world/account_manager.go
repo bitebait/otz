@@ -3,6 +3,7 @@
 package world
 
 import (
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -572,41 +573,95 @@ func (p *Player) manageNewAccount(text, command string) (string, bool) {
 	return "Sorry, but I can't understand you, please try to repeat that.", false
 }
 
+// maxAccountCreationIPs caps the distinct addresses tracked once the
+// per-address creation limit is enabled.
+const maxAccountCreationIPs = 65536
+
+// accountCreationNoticeMS spaces the saturation log lines.
+const accountCreationNoticeMS = 60 * 1000
+
 type accountCreationLimit struct {
 	byIP      map[uint32][]int64
 	nextSweep int64
+	// oldestLast is a lower bound for the newest creation time of the entry
+	// that expires first. It stores a timestamp, not a deadline, so a window
+	// changed by a reload is applied to it at the next check.
+	oldestLast int64
+	saturated  uint64
+	noticedAt  int64
+	noticed    bool
 }
 
-func (l *accountCreationLimit) recent(ip uint32, now, window int64) []int64 {
+func (l *accountCreationLimit) sweep(now, window int64) {
+	cutoff := now - window
+	l.oldestLast = math.MaxInt64
+	for source, times := range l.byIP {
+		last := times[len(times)-1]
+		if last <= cutoff {
+			delete(l.byIP, source)
+		} else {
+			l.oldestLast = min(l.oldestLast, last)
+		}
+	}
+	l.nextSweep = now + window
+}
+
+// recent returns the live creation times of ip. It reports false when ip is
+// new and every slot is held by an address that is still inside its window:
+// active history is never evicted, so the caller must refuse the creation.
+func (l *accountCreationLimit) recent(ip uint32, now, window int64) ([]int64, bool) {
 	if l.byIP == nil {
 		l.byIP = make(map[uint32][]int64)
 		l.nextSweep = now + window
+		l.oldestLast = math.MaxInt64
+	}
+	if now >= l.nextSweep {
+		l.sweep(now, window)
+	}
+	times, known := l.byIP[ip]
+	if !known && len(l.byIP) >= maxAccountCreationIPs {
+		if l.oldestLast <= now-window {
+			l.sweep(now, window)
+		}
+		if len(l.byIP) >= maxAccountCreationIPs {
+			return nil, false
+		}
 	}
 	cutoff := now - window
-	if now >= l.nextSweep {
-		for source, times := range l.byIP {
-			if times[len(times)-1] <= cutoff {
-				delete(l.byIP, source)
-			}
-		}
-		l.nextSweep = now + window
-	}
-	times := l.byIP[ip]
 	for len(times) > 0 && times[0] <= cutoff {
 		times = times[1:]
 	}
-	return times
+	return times, true
+}
+
+func (l *accountCreationLimit) record(ip uint32, recent []int64, now, window int64) {
+	l.byIP[ip] = append(recent, now)
+	l.oldestLast = min(l.oldestLast, now)
+}
+
+// noteSaturation counts a refusal and reports whether it should be logged.
+func (l *accountCreationLimit) noteSaturation(now int64) bool {
+	l.saturated++
+	if l.noticed && now >= l.noticedAt && now-l.noticedAt < accountCreationNoticeMS {
+		return false
+	}
+	l.noticed, l.noticedAt = true, now
+	return true
 }
 
 func (p *Player) accountCreateAccount(generated bool) (string, bool) {
 	m, g := &p.manager, p.g
 	shield := g.cfg().WorldShield()
-	var now int64
+	var now, window int64
 	var recent []int64
 	if limit := shield.AccountManagerMaxAccountsPerIP; limit > 0 {
-		now = g.now()
-		recent = g.accountCreations.recent(p.ip, now, int64(shield.AccountManagerWindowSeconds)*1000)
-		if len(recent) >= int(limit) {
+		now, window = g.now(), int64(shield.AccountManagerWindowSeconds)*1000
+		var tracked bool
+		recent, tracked = g.accountCreations.recent(p.ip, now, window)
+		if !tracked && g.accountCreations.noteSaturation(now) {
+			g.warn("Account creation tracking is full; new addresses are refused until older entries expire.")
+		}
+		if !tracked || len(recent) >= int(limit) {
 			clear(m.state[1:6])
 			return "Too many accounts have been created from your IP address. Please try again later.", false
 		}
@@ -617,7 +672,7 @@ func (p *Player) accountCreateAccount(generated bool) (string, bool) {
 		return accountCreationFailed, false
 	}
 	if shield.AccountManagerMaxAccountsPerIP > 0 {
-		g.accountCreations.byIP[p.ip] = append(recent, now)
+		g.accountCreations.record(p.ip, recent, now, window)
 	}
 	m.accountID = id
 	reply := "Your account has been created, you may manage it now, but remember your account name: '" +
