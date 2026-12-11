@@ -40,6 +40,14 @@ No Linux, `sqlHost = "localhost"` (ou vazio) usa o socket de `MYSQL_UNIX_PORT`, 
 
 Mantenha o modo estrito ao validar. O `--check` mostra o `@@SESSION.sql_mode` em ordem alfabética e avisa se `max_allowed_packet` for menor que 16.776.192 bytes com o armazenamento de casas ativo.
 
+O storage de criaturas e o global do Lua aceitam chaves de até 32 caracteres UTF-8. O texto `"1"` identifica a mesma chave que o número `1`. `"01"` e `"-1"` são chaves de texto distintas. As colunas inteiras existentes mantêm as chaves numéricas e usam tabelas auxiliares para texto. As colunas de texto gravam os dois tipos de chave na própria coluna e seguem seu limite de tamanho, conjunto de caracteres e regras de comparação. Se a gravação alterar os bytes da chave ou causar colisão com outra chave, a operação falha.
+
+Na inicialização, o OTZ prepara e verifica separadamente o storage dos personagens e o do mundo. Se a conta não tiver permissão para criar uma auxiliar necessária e a ausência da tabela for confirmada, o OTZ emite um aviso e aceita apenas gravações numéricas nesse storage. Erros inesperados de schema ou acesso interrompem a inicialização. Ao voltar para uma versão anterior do OTZ que só trata chaves numéricas, mantenha as tabelas auxiliares. Os números em colunas inteiras continuam disponíveis e a versão anterior não lê nem altera as linhas de texto das auxiliares.
+
+Antes de editar diretamente `otz_player_storage_text` ou `otz_global_storage_text`, pare todas as instâncias do OTZ que gravam no banco. Depois da edição, reinicie essas instâncias antes de retomar a operação para que o OTZ volte a identificar quais personagens e mundos têm chaves de texto.
+
+Chaves de texto exigem InnoDB na tabela base correspondente, `player_storage` ou `global_storage`. Com a base em MyISAM, as chaves numéricas continuam sendo gravadas, mas o OTZ recusa qualquer gravação que precise reconciliar chaves de texto, inclusive a que só precisa remover linhas de texto existentes. As tabelas auxiliares de texto devem continuar em InnoDB.
+
 ## Senhas
 
 Mantenha o modo de senha atual durante o teste. O diagnóstico avisa se um `encryptionType` desconhecido cair para `plain` ou se a troca de hash for incompatível. Ao subir, o servidor pode converter senhas em texto puro para hash. Antes de reabrir os cadastros, confira se o site usa o mesmo modo e o mesmo formato de salt. Se mudar o tratamento de senhas, teste à parte o cadastro, a redefinição pelo site e o login com uma conta antiga.

@@ -3,10 +3,12 @@
 package persist
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,7 +74,7 @@ type WorldSaveBatch struct {
 	TileItems      []TileItemRow
 	HouseBlobs     []HouseBlob
 	GlobalsSaved   bool
-	GlobalStorage  map[uint32]string
+	GlobalStorage  map[StorageKey]string
 }
 
 // WorldSaveOutcome distinguishes a confirmed commit, a rollback, and an unconfirmed result.
@@ -136,11 +138,16 @@ const legacyTileStoreMarker = -1
 
 // SaveWorld commits the world snapshot with a marker so uncertain commits can be reconciled.
 func (w *worldSaveWriter) SaveWorld(ctx context.Context, batch WorldSaveBatch) WorldSaveResult {
+	batch.Players = slices.Clone(batch.Players)
+	orderSavePlayers(batch.Players)
+	globals := worldStoragePlan{save: batch.GlobalsSaved, entries: storageEntries(batch.GlobalStorage)}
+	storage := worldSaveStorage{players: batch.Players, shallow: batch.Shallow, globals: globals}
 	result := w.commitBatch(ctx, worldSaveOperation{
 		id: batch.ID, world: batch.WorldID, validate: batch.validate, tables: w.writeTables(batch),
 		legacyTileStore: w.writesLegacyTileStore(batch.HouseItems),
+		storage:         &storage,
 		write: func(tx db.Tx, timing *WorldSaveTimings) (WorldSaveStage, error) {
-			return w.writeBatch(tx, batch, timing)
+			return w.writeBatch(tx, batch, &storage, timing)
 		},
 	})
 	result.Workload = batch.Workload()
@@ -162,12 +169,14 @@ func (w *worldSaveWriter) Transfer(ctx context.Context, batch TransferBatch) Wor
 	for _, house := range batch.Houses {
 		legacyTileStore = legacyTileStore || w.writesLegacyTileStore(house.Items.Format)
 	}
+	storage := worldSaveStorage{players: batch.saveRecords()}
 	return w.commitBatch(ctx, worldSaveOperation{
 		id: batch.ID, world: batch.WorldID, tables: w.transferTables(batch),
 		legacyTileStore: legacyTileStore,
 		validate:        func() error { return batch.validate(w.schema.tileStore) },
+		storage:         &storage,
 		write: func(tx db.Tx, timing *WorldSaveTimings) (WorldSaveStage, error) {
-			return w.writeTransfer(tx, batch, timing)
+			return w.writeTransfer(tx, batch, &storage, timing)
 		},
 	})
 }
@@ -180,9 +189,52 @@ type worldSaveOperation struct {
 	id              uint64
 	world           int32
 	legacyTileStore bool
+	readCommitted   bool
 	validate        func() error
 	tables          []string
+	storage         *worldSaveStorage
 	write           func(db.Tx, *WorldSaveTimings) (WorldSaveStage, error)
+}
+
+type worldStoragePlan struct {
+	save    bool
+	entries []StorageEntry
+}
+
+type worldSaveStorage struct {
+	players []PlayerRecord
+	shallow bool
+	globals worldStoragePlan
+	changes storageChanges
+}
+
+func orderSavePlayers(players []PlayerRecord) {
+	slices.SortFunc(players, func(a, b PlayerRecord) int { return cmp.Compare(a.GUID, b.GUID) })
+}
+
+func (s *worldSaveStorage) owners(world int32) []storageOwner {
+	owners := make([]storageOwner, 0, len(s.players)+1)
+	if s.globals.save {
+		owners = append(owners, storageOwner{id: int64(world)})
+	}
+	for _, p := range s.players {
+		owners = append(owners, storageOwner{player: true, id: int64(p.GUID)})
+	}
+	return owners
+}
+
+func (s *worldSaveStorage) reconciles(schema storeSchema, world int32) bool {
+	if s.globals.save && schema.globalKey.reconcileAuxiliary(int64(world), s.globals.entries) {
+		return true
+	}
+	for i := range s.players {
+		p := &s.players[i]
+		if playerSaveModeFor(p, true, s.shallow) == playerSaveFull &&
+			schema.playerKey.reconcileAuxiliary(int64(p.GUID), p.Storage) {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *worldSaveWriter) commitBatch(ctx context.Context, op worldSaveOperation) (result WorldSaveResult) {
@@ -202,10 +254,33 @@ func (w *worldSaveWriter) commitBatch(ctx context.Context, op worldSaveOperation
 	if result.Err != nil {
 		return result
 	}
+	coordinator := w.schema.playerKey.coordinator
+	if op.storage != nil {
+		owners := op.storage.owners(op.world)
+		if result.Err = coordinator.lock(ctx, owners); result.Err != nil {
+			return result
+		}
+		defer coordinator.unlock(owners)
+		if op.storage.globals.save {
+			if result.Err = w.schema.globalKey.checkSnapshot(op.storage.globals.entries); result.Err != nil {
+				result.Stage = WorldSaveGlobals
+				return result
+			}
+		}
+		op.readCommitted = w.db.Engine() == db.EngineMySQL && op.storage.reconciles(w.schema, op.world)
+	}
 	result.OperationID = rand.Text()
 	delays := [...]time.Duration{50 * time.Millisecond, 200 * time.Millisecond}
 	for {
 		result = w.saveAttempt(ctx, op, result.OperationID, result.Attempts+1, &timing)
+		if op.storage != nil {
+			outcome := result.Outcome
+			if outcome == WorldSaveRolledBack && result.CleanupErr != nil {
+				outcome = WorldSaveIndeterminate
+			}
+			op.storage.changes.finish(coordinator, outcome)
+			op.storage.changes = op.storage.changes[:0]
+		}
 		if result.Outcome != WorldSaveRolledBack || result.CleanupErr != nil ||
 			!db.IsWriteContention(result.Err) || result.Attempts > len(delays) {
 			return result
@@ -309,7 +384,11 @@ func validateHouseItems(format HouseItemsFormat, tiles []TileRow, items []TileIt
 func (w *worldSaveWriter) saveAttempt(ctx context.Context, op worldSaveOperation, operation string, attempt int, timing *WorldSaveTimings) WorldSaveResult {
 	result := WorldSaveResult{ID: op.id, OperationID: operation, Attempts: attempt,
 		Outcome: WorldSaveRolledBack, Stage: WorldSaveBegin}
-	tx, err := w.beginMeasured(ctx, timing)
+	beginCtx := ctx
+	if op.readCommitted {
+		beginCtx = db.ReadCommittedWriteContext(ctx)
+	}
+	tx, err := w.beginMeasured(beginCtx, timing)
 	if err != nil {
 		result.Err = err
 		return result
@@ -432,9 +511,9 @@ func waitWorldSave(ctx context.Context, delay time.Duration) error {
 	}
 }
 
-func (w *worldSaveWriter) writeBatch(tx db.Tx, batch WorldSaveBatch, timing *WorldSaveTimings) (WorldSaveStage, error) {
+func (w *worldSaveWriter) writeBatch(tx db.Tx, batch WorldSaveBatch, storage *worldSaveStorage, timing *WorldSaveTimings) (WorldSaveStage, error) {
 	cfg := batch.Options.config(batch.WorldID)
-	if stage, err := w.writePlayers(tx, batch.Players, cfg, batch.Shallow, true, timing); err != nil {
+	if stage, err := w.writePlayers(tx, storage, cfg, true, timing); err != nil {
 		return stage, err
 	}
 	world := int64(batch.WorldID)
@@ -457,7 +536,7 @@ func (w *worldSaveWriter) writeBatch(tx db.Tx, batch WorldSaveBatch, timing *Wor
 	}
 	if batch.GlobalsSaved {
 		defer timing.start(SavePhaseGlobals)()
-		return WorldSaveGlobals, saveGlobalStorage(tx, world, w.schema.globalKey, batch.GlobalStorage)
+		return WorldSaveGlobals, w.schema.globalKey.save(tx, world, storage.globals.entries, &storage.changes)
 	}
 	return WorldSaveMarker, nil
 }
@@ -468,7 +547,7 @@ func (w *worldSaveWriter) writeHouseItems(tx db.Tx, world int64, batch WorldSave
 		return saveTiles(tx, world, batch.Tiles, batch.TileItems, preserved)
 	case HouseItemsBinary:
 		table, hasWorld := w.schema.houseBlobTable()
-		if err := checkHouseBlobWorld(tx, hasWorld, world); err != nil {
+		if err := w.checkHouseBlobWorld(tx, hasWorld, world); err != nil {
 			return err
 		}
 		return saveHouseData(tx, table, hasWorld, world, nil, batch.HouseBlobs, preserved.houses)
@@ -477,7 +556,8 @@ func (w *worldSaveWriter) writeHouseItems(tx db.Tx, world int64, batch WorldSave
 	}
 }
 
-func (w *worldSaveWriter) writePlayers(tx db.Tx, players []PlayerRecord, cfg Config, shallow, skipMissing bool, timing *WorldSaveTimings) (WorldSaveStage, error) {
+func (w *worldSaveWriter) writePlayers(tx db.Tx, storage *worldSaveStorage, cfg Config, skipMissing bool, timing *WorldSaveTimings) (WorldSaveStage, error) {
+	players := storage.players
 	if len(players) == 0 {
 		return WorldSavePlayers, nil
 	}
@@ -488,6 +568,11 @@ func (w *worldSaveWriter) writePlayers(tx db.Tx, players []PlayerRecord, cfg Con
 	}()
 	mysql := tx.Engine() == db.EngineMySQL
 	checkedMode := playerSaveLogin
+	type plannedPlayer struct {
+		record *PlayerRecord
+		mode   playerSaveMode
+	}
+	planned := make([]plannedPlayer, 0, len(players))
 	for i := range players {
 		p := &players[i]
 		save, err := playerSaveFlag(tx, p.GUID, &cfg.WorldID, mysql)
@@ -497,26 +582,37 @@ func (w *worldSaveWriter) writePlayers(tx db.Tx, players []PlayerRecord, cfg Con
 		if err != nil {
 			return WorldSavePlayers, fmt.Errorf("player %d: %w", p.GUID, err)
 		}
-		mode := playerSaveModeFor(p, save, shallow)
+		mode := playerSaveModeFor(p, save, storage.shallow)
 		if p.RequireItemSave && mode != playerSaveFull {
 			return WorldSavePlayers, fmt.Errorf("player %d: players.save disables a required item save", p.GUID)
 		}
+		if mode == playerSaveFull {
+			if err := w.schema.playerKey.checkSnapshot(p.Storage); err != nil {
+				return WorldSavePlayers, fmt.Errorf("player %d: %w", p.GUID, err)
+			}
+		}
 		if mysql && mode > checkedMode {
-			if err := measureEngines(tx, mode.childTables(cfg), timing); err != nil {
+			if err := measureEngines(tx, mode.childTables(cfg, w.schema.playerKey), timing); err != nil {
 				return WorldSaveValidate, err
 			}
 			checkedMode = mode
 		}
-		if err := savePlayer(tx, p, mode, cfg, w.schema.playerKey); err != nil {
-			return WorldSavePlayers, fmt.Errorf("player %d: %w", p.GUID, err)
+		planned = append(planned, plannedPlayer{p, mode})
+	}
+	for _, player := range planned {
+		if err := savePlayer(tx, player.record, player.mode, cfg, w.schema.playerKey, &storage.changes); err != nil {
+			return WorldSavePlayers, fmt.Errorf("player %d: %w", player.record.GUID, err)
 		}
 	}
 	return WorldSavePlayers, nil
 }
 
-func checkHouseBlobWorld(tx db.Tx, hasWorld bool, world int64) error {
+func (w *worldSaveWriter) checkHouseBlobWorld(tx db.Tx, hasWorld bool, world int64) error {
 	if hasWorld {
 		return nil
+	}
+	if err := w.schema.globalKey.check(); err != nil {
+		return err
 	}
 	markers := "SELECT 1 FROM `world_save_commits` WHERE `world_id` >= 0 AND `world_id` <> ?"
 	if tx.Engine() == db.EngineMySQL {
@@ -526,9 +622,14 @@ func checkHouseBlobWorld(tx db.Tx, hasWorld bool, world int64) error {
 	query := "SELECT 1 FROM `houses` WHERE `world_id` <> ?" +
 		" UNION ALL SELECT 1 FROM `players` WHERE `world_id` <> ?" +
 		" UNION ALL SELECT 1 FROM `tiles` WHERE `world_id` <> ?" +
-		" UNION ALL SELECT 1 FROM `global_storage` WHERE `world_id` <> ?" +
-		" UNION ALL " + markers + " LIMIT 1"
-	other, err := tx.StoreQuery(query, world, world, world, world, world)
+		" UNION ALL SELECT 1 FROM `global_storage` WHERE `world_id` <> ?"
+	args := []any{world, world, world, world}
+	if table := w.schema.globalKey.text.name; table != "" {
+		query += " UNION ALL SELECT 1 FROM `" + table + "` WHERE `world_id` <> ?"
+		args = append(args, world)
+	}
+	query += " UNION ALL " + markers + " LIMIT 1"
+	other, err := tx.StoreQuery(query, append(args, world)...)
 	if err != nil {
 		return err
 	}
@@ -597,7 +698,10 @@ func (w *worldSaveWriter) writeTables(batch WorldSaveBatch) []string {
 	}
 	tables = append(tables, w.houseItemTables(batch.HouseItems)...)
 	if batch.GlobalsSaved {
-		tables = append(tables, "global_storage")
+		tables = append(tables, w.schema.globalKey.base.name)
+		if w.schema.globalKey.text.name != "" {
+			tables = append(tables, w.schema.globalKey.text.name)
+		}
 	}
 	return tables
 }
@@ -614,20 +718,10 @@ func (w *worldSaveWriter) houseItemTables(format HouseItemsFormat) []string {
 	}
 }
 
-func requireInnoDB(tx db.Tx, tables []string) error {
-	args := make([]any, len(tables))
-	for i, name := range tables {
-		args[i] = name
-	}
-	q := "SELECT TABLE_NAME AS name, ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?" +
-		strings.Repeat(", ?", len(args)-1) + ")"
-	r, err := tx.StoreQuery(q, args...)
+func requireInnoDB(d db.DB, tables []string) error {
+	engines, err := tableEngines(d, tables)
 	if err != nil {
 		return err
-	}
-	engines := make(map[string]string, len(tables))
-	if r != nil {
-		forEach(r, func(r db.Result) { engines[r.String("name")] = r.String("engine") })
 	}
 	for _, name := range tables {
 		if !strings.EqualFold(engines[name], "InnoDB") {
@@ -635,4 +729,22 @@ func requireInnoDB(tx db.Tx, tables []string) error {
 		}
 	}
 	return nil
+}
+
+func tableEngines(d db.DB, tables []string) (map[string]string, error) {
+	args := make([]any, len(tables))
+	for i, name := range tables {
+		args[i] = name
+	}
+	q := "SELECT TABLE_NAME AS name, ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?" +
+		strings.Repeat(", ?", len(args)-1) + ")"
+	r, err := d.StoreQuery(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	engines := make(map[string]string, len(tables))
+	if r != nil {
+		forEach(r, func(r db.Result) { engines[r.String("name")] = r.String("engine") })
+	}
+	return engines, nil
 }

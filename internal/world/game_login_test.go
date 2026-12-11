@@ -627,7 +627,7 @@ func TestLogoutOrder(t *testing.T) {
 					} else if !tradeAndPartyOpen() {
 						t.Error("logout closed the exchange or party before confirming the save")
 					}
-					if !slices.Contains(rec.Storage, persist.StorageEntry{Key: 1201, Value: "salvo pelo callback"}) {
+					if !slices.Contains(rec.Storage, persist.StorageEntry{Key: persist.NumericStorageKey(1201), Value: "salvo pelo callback"}) {
 						t.Errorf("storage on save = %+v", rec.Storage)
 					}
 				}})

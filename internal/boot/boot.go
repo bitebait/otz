@@ -171,7 +171,9 @@ func (s *Server) boot(stdout io.Writer) error {
 	if err := s.loadGroups(xml); err != nil {
 		return err
 	}
-	s.initStore(dbOptions)
+	if err := s.initStore(dbOptions); err != nil {
+		return s.startupError(err.Error())
+	}
 	if err := s.loadCatalogs(xml); err != nil {
 		return err
 	}

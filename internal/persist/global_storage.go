@@ -3,71 +3,50 @@
 package persist
 
 import (
-	"errors"
-	"slices"
+	"context"
 
 	"github.com/bitebait/otz/internal/db"
 )
 
 // LoadGlobalStorage reads the persistent script values belonging to the configured world.
-func (s *store) LoadGlobalStorage() (map[uint32]string, bool) {
-	if !s.schema.globalKey.known {
-		return nil, false
-	}
-	result, err := s.db.StoreQuery("SELECT `key`, `value` FROM `global_storage` WHERE `world_id` = " + s.worldID() + ";")
-	if err != nil {
-		return nil, false
-	}
-	if result == nil {
-		return nil, true
-	}
-	values := make(map[uint32]string)
-	forEach(result, func(r db.Result) {
-		if key, ok := storageKey(r, s.schema.globalKey); ok {
-			values[key] = cstr(r.String("value"))
-		}
-	})
-	return values, true
+func (s *store) LoadGlobalStorage() (map[StorageKey]string, bool) {
+	values, err := s.schema.globalKey.load(s.db, int64(s.cfg.WorldID))
+	return values, err == nil
 }
 
 // SaveGlobalStorage replaces the configured world's script values atomically.
-func (s *store) SaveGlobalStorage(values map[uint32]string) bool {
-	column := s.schema.globalKey
-	if !column.known {
+func (s *store) SaveGlobalStorage(values map[StorageKey]string) bool {
+	storage := s.schema.globalKey
+	world := int64(s.cfg.WorldID)
+	owners := [...]storageOwner{storage.owner(world)}
+	if err := storage.coordinator.lock(context.Background(), owners[:]); err != nil {
 		return false
 	}
-	tx, err := s.db.NewScope().Begin()
+	defer storage.coordinator.unlock(owners[:])
+	var scratch [8]StorageEntry
+	entries := storageEntriesInto(scratch[:], values)
+	if storage.checkSnapshot(entries) != nil {
+		return false
+	}
+	reconcile := storage.reconcileAuxiliary(world, entries)
+	if reconcile && storage.legacyBase {
+		return false
+	}
+	lockMarker := s.db.Engine() == db.EngineMySQL && (reconcile || storage.base.kind == storageNativeText)
+	if lockMarker && db.EnsureWorldSaveMarker(s.db) != nil {
+		return false
+	}
+	tx, err := beginStorageSave(s.db.NewScope(), reconcile)
 	if err != nil {
 		return false
 	}
 	defer tx.Rollback()
-	return saveGlobalStorage(tx, int64(s.cfg.WorldID), column, values) == nil && tx.Commit() == nil
-}
-
-func saveGlobalStorage(tx db.Tx, world int64, column schemaColumn, values map[uint32]string) error {
-	if !column.known {
-		return errors.New("unknown global storage key type")
+	var changes storageChanges
+	if lockMarker {
+		_, err = lockWorldSaveMarker(tx, s.cfg.WorldID)
 	}
-	if _, err := tx.Exec("DELETE FROM `global_storage` WHERE `world_id` = ?"+storageKeyFilter(tx.Engine(), column)+";", world); err != nil {
-		return err
+	if err == nil {
+		err = storage.saveSorted(tx, world, entries, &changes)
 	}
-	keys := make([]uint32, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys) // StorageMap is a std::map<uint32_t, std::string>.
-
-	insert := newInserter(tx, "INSERT INTO `global_storage` (`key`, `world_id`, `value`) VALUES ")
-	for _, key := range keys {
-		value := values[key]
-		if tx.Engine() == db.EngineSQLite {
-			value = cstr(value) // sqlite3_snprintf("%Q", s.c_str()) stops at the first NUL.
-		} else if len(value) > 0 && value[0] == 0 {
-			value = "" // The original MySQL escapeBlob returns an empty literal for a leading NUL.
-		}
-		if err := insert.addRow(storageKeyParam(column, key), world, value); err != nil {
-			return err
-		}
-	}
-	return insert.flushRows()
+	return finishStorageSave(tx, storage.coordinator, changes, err)
 }

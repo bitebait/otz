@@ -302,11 +302,64 @@ func TestStorageAtoi(t *testing.T) {
 	`)
 }
 
+func TestLuaStorageKeyIdentityAndValidation(t *testing.T) {
+	w := newTestWorld(t)
+	w.run(t, `
+		local cid = 0x10000001
+		assert(doCreatureSetStorage(cid, "1", "numeric"))
+		assert(doCreatureSetStorage(cid, "01", "padded"))
+		assert(doCreatureSetStorage(cid, "-1", "literal"))
+		assert(doCreatureSetStorage(cid, -1.75, "wrapped"))
+		assert(getCreatureStorage(cid, 1) == "numeric")
+		assert(getCreatureStorage(cid, "01") == "padded")
+		assert(getCreatureStorage(cid, "-1") == "literal")
+		assert(getCreatureStorage(cid, 4294967295) == "wrapped")
+		assert(doCreatureSetStorage(cid, "01"))
+		assert(getCreatureStorage(cid, "01") == -1)
+		assert(getCreatureStorage(cid, 1) == "numeric")
+		assert(doCreatureSetStorage(cid, 1000, "quest"))
+		assert(getCreatureStorage(cid, "1000") == "quest")
+		assert(doCreatureSetStorage(cid, 1000, nil))
+		assert(getCreatureStorage(cid, "1000") == -1)
+		assert(doSetStorage(0, "zero"))
+		assert(doCreatureSetStorage(cid, 0, "zero"))
+		for _, key in ipairs({false, {}, "", "a" .. string.char(0), string.char(255),
+			string.rep("a", 33), math.huge, -math.huge, 0/0, 2^63}) do
+			assert(getStorage(key) == false and doSetStorage(key, "invalid") == false)
+			assert(getCreatureStorage(cid, key) == false and doCreatureSetStorage(cid, key, "invalid") == false)
+		end
+		assert(getStorage() == false and doSetStorage(nil, 1) == false)
+		assert(getCreatureStorage(cid) == false and doCreatureSetStorage(cid, nil, 1) == false)
+		assert(getStorage(0) == "zero" and getCreatureStorage(cid, 0) == "zero")
+	`)
+}
+
+func TestLuaStorageDisabledByScope(t *testing.T) {
+	w := newTestWorld(t)
+	monster := w.host.add(&fakeUnit{id: 0x40000001, name: "Rat", monster: true})
+	w.d.PlayerTextStorageDisabled = true
+	w.d.GlobalTextStorageDisabled = true
+	w.run(t, `
+		local player, monster = 0x10000001, 0x40000001
+		assert(doSetStorage("text", "value") == false and doSetStorage("text", nil) == false)
+		assert(doCreatureSetStorage(player, "text", "value") == false)
+		assert(doCreatureSetStorage(player, "text") == false)
+		assert(getStorage("text") == -1 and getCreatureStorage(player, "text") == -1)
+		assert(doSetStorage("7", "value") and doCreatureSetStorage(player, "7", "value"))
+		assert(getStorage(7) == "value" and getCreatureStorage(player, 7) == "value")
+		assert(doCreatureSetStorage(monster, "text", "value"))
+		assert(getCreatureStorage(monster, "text") == "value")
+	`)
+	if value, ok := monster.StorageByKey("text"); !ok || value != "value" {
+		t.Fatalf("monster storage = %q, %t", value, ok)
+	}
+}
+
 func TestLuaCreatureStorageCString(t *testing.T) {
 	w := newTestWorld(t)
-	w.p.SetStorage(1, "abc\x00tail")
-	w.p.SetStorage(2, "0\x00tail")
-	w.p.SetStorage(3, "12\x0034")
+	w.p.SetStorageByKey("1", "abc\x00tail")
+	w.p.SetStorageByKey("2", "0\x00tail")
+	w.p.SetStorageByKey("3", "12\x0034")
 	w.mustCast(t, `
 		assert(getCreatureStorage(cid, 1) == "abc")
 		assert(getCreatureStorage(cid, 2) == "0")
@@ -711,7 +764,7 @@ func TestFoodScriptFeedsUntilFull(t *testing.T) {
 func TestLuaRemoveCreatureAndPlayersOnline(t *testing.T) {
 	w := newTestWorld(t)
 	w.host.add(newFakePlayer(0x10000003, "Third", testPos))
-	monster := w.host.add(&fakeUnit{id: 0x40000001, name: "Rat", storage: map[uint32]string{}, conds: map[[2]uint32]bool{}})
+	monster := w.host.add(&fakeUnit{id: 0x40000001, name: "Rat", conds: map[[2]uint32]bool{}})
 	w.run(t, `
 		_a = doRemoveCreature(0x10000001)
 		_b = doRemoveCreature(0x10000001, 0)

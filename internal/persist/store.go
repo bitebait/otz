@@ -75,8 +75,8 @@ type PlayerSnapshotReader interface {
 type WorldMetadata interface {
 	Highscore(skill uint16, top int32) []HighscoreEntry
 	// Global storage is scoped to WorldID. Lua checks SAVE_GLOBAL_STORAGE.
-	LoadGlobalStorage() (map[uint32]string, bool)
-	SaveGlobalStorage(map[uint32]string) bool
+	LoadGlobalStorage() (map[StorageKey]string, bool)
+	SaveGlobalStorage(map[StorageKey]string) bool
 	LoadMotd() (id int32, text string, ok bool)
 	SaveMotd(id int32, text string) bool
 	// LoadRecord reads the record that the Lua globalevent writes.
@@ -356,8 +356,9 @@ type GroupVIPLimits interface {
 
 // Config supplies world identity and persistence policies, with optional runtime settings and a clock.
 type Config struct {
-	GenerateAccountSalt   bool // generateAccountSalt applies when accounts.salt exists.
-	TileBasedHouseStorage bool // binary-tilebased storage requires tile_store.
+	GenerateAccountSalt   bool           // generateAccountSalt applies when accounts.salt exists.
+	TileBasedHouseStorage bool           // binary-tilebased storage requires tile_store.
+	StorageLayout         *StorageLayout // Prepared for this database after migrations.
 
 	WorldID                int32 // WORLD_ID is fixed after boot.
 	StoreDirection         bool
@@ -410,12 +411,6 @@ type SkillRecord struct {
 	Level   uint32
 	Tries   uint64
 	Present bool // A missing row keeps the World constructor's default.
-}
-
-// StorageEntry rows are saved in key order, like std::map.
-type StorageEntry struct {
-	Key   uint32
-	Value string
 }
 
 // WarRecord covers active wars with status 1 or 4.

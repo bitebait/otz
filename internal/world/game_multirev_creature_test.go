@@ -10,6 +10,7 @@ import (
 
 	"github.com/bitebait/otz/internal/datapack"
 	"github.com/bitebait/otz/internal/enums"
+	"github.com/bitebait/otz/internal/persist"
 	"github.com/bitebait/otz/internal/position"
 )
 
@@ -79,18 +80,18 @@ func TestMRWorldPlayerIdentity(t *testing.T) {
 
 type mrGlobalStorageScripts struct {
 	*recScripts
-	values map[uint32]string
+	values map[persist.StorageKey]string
 }
 
-func (s *mrGlobalStorageScripts) GlobalStorageValues() map[uint32]string {
+func (s *mrGlobalStorageScripts) GlobalStorageValues() map[persist.StorageKey]string {
 	return s.values
 }
 
 func TestMRWorldStorageLists(t *testing.T) {
 	s := newScenario(t, "")
 	rec := s.record(1, position.New(110, 105, 7))
-	want := []StorageEntry{{Key: 2, Value: "raw"}, {Key: 60, Value: "007"}}
-	rec.Storage = []StorageEntry{want[1], want[0]}
+	want := []StorageEntry{{Key: persist.NumericStorageKey(2), Value: "raw"}, {Key: persist.NumericStorageKey(10), Value: "007"}, {Key: "-1", Value: "literal"}, {Key: "01", Value: "padded"}}
+	rec.Storage = []StorageEntry{want[3], want[1], want[0], want[2]}
 	s.store.add("Alice", rec)
 	pid := s.login("Alice", 10).accepted
 	if pid == 0 {
@@ -102,14 +103,23 @@ func TestMRWorldStorageLists(t *testing.T) {
 		if got := g.CreatureStorageList(pid); !slices.Equal(got, want) {
 			t.Errorf("creature storage = %v, expected %v", got, want)
 		}
+		p := g.PlayerByID(pid)
+		saved := p.toRecord()
+		if !slices.Equal(saved.Storage, want) {
+			t.Errorf("saved storage = %v, expected %v", saved.Storage, want)
+		}
+		p.EraseStorageByKey("01")
+		if _, ok := p.StorageByKey("01"); ok || !slices.Equal(saved.Storage, want) {
+			t.Errorf("removing a literal affected the saved snapshot: %v", saved.Storage)
+		}
 		if g.CreatureStorageList(0) != nil {
 			t.Error("missing creature returned a list")
 		}
-		global := &mrGlobalStorageScripts{recScripts: s.scripts, values: map[uint32]string{60: "007", 2: "raw"}}
+		global := &mrGlobalStorageScripts{recScripts: s.scripts, values: map[persist.StorageKey]string{"10": "007", "2": "raw", "-1": "literal", "01": "padded"}}
 		g.Scripts = global
 		snapshot := g.GlobalStorageList()
-		global.values[2] = "pending"
-		if got := g.GlobalStorageList(); len(got) != 2 || got[0].Value != "pending" || !slices.Equal(snapshot, want) {
+		global.values["2"] = "pending"
+		if got := g.GlobalStorageList(); len(got) != len(want) || got[0].Value != "pending" || !slices.Equal(snapshot, want) {
 			t.Errorf("current global storage = %v, snapshot = %v", got, snapshot)
 		}
 	})

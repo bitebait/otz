@@ -12,7 +12,7 @@ import (
 	"github.com/bitebait/otz/internal/position"
 )
 
-// StorageEntry is a numeric storage key and its unconverted string value.
+// StorageEntry is a storage key and its unconverted string value.
 type StorageEntry = persist.StorageEntry
 
 // SteerCreature plans one step toward the destination.
@@ -83,7 +83,7 @@ func (g *Game) ChangePlayerNameByGUID(guid uint32, oldName, newName string) bool
 func (g *Game) CreatureStorageList(cid uint32) []StorageEntry {
 	g.assertOnQueue("CreatureStorageList")
 	if c := g.CreatureByID(cid); c != nil {
-		return storageEntries(c.storage)
+		return c.storageEntries()
 	}
 	return nil
 }
@@ -92,18 +92,33 @@ func (g *Game) CreatureStorageList(cid uint32) []StorageEntry {
 // GlobalStorageValues is an optional script hook read on the game queue.
 func (g *Game) GlobalStorageList() []StorageEntry {
 	g.assertOnQueue("GlobalStorageList")
-	if holder, ok := g.Scripts.(interface{ GlobalStorageValues() map[uint32]string }); ok {
+	if holder, ok := g.Scripts.(interface {
+		GlobalStorageValues() map[persist.StorageKey]string
+	}); ok {
 		return storageEntries(holder.GlobalStorageValues())
 	}
 	return nil
 }
 
-func storageEntries(values map[uint32]string) []StorageEntry {
+func storageEntries(values map[persist.StorageKey]string) []StorageEntry {
 	entries := make([]StorageEntry, 0, len(values))
 	for key, value := range values {
 		entries = append(entries, StorageEntry{Key: key, Value: value})
 	}
-	slices.SortFunc(entries, func(a, b StorageEntry) int { return cmp.Compare(a.Key, b.Key) })
+	slices.SortFunc(entries, func(a, b StorageEntry) int { return a.Key.Compare(b.Key) })
+	return entries
+}
+
+func (c *Creature) storageEntries() []StorageEntry {
+	entries := make([]StorageEntry, 0, len(c.storage)+len(c.textStorage))
+	for _, key := range c.StorageKeys() {
+		entries = append(entries, StorageEntry{Key: persist.NumericStorageKey(key), Value: c.storage[key]})
+	}
+	textStart := len(entries)
+	for key, value := range c.textStorage {
+		entries = append(entries, StorageEntry{Key: key, Value: value})
+	}
+	slices.SortFunc(entries[textStart:], func(a, b StorageEntry) int { return cmp.Compare(a.Key, b.Key) })
 	return entries
 }
 

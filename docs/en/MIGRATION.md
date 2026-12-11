@@ -40,6 +40,14 @@ On Linux, `sqlHost = "localhost"` (or empty) uses the socket from `MYSQL_UNIX_PO
 
 Keep strict mode while validating. `--check` shows `@@SESSION.sql_mode` in alphabetical order and warns when `max_allowed_packet` is below 16,776,192 bytes with house storage on.
 
+Lua creature and global storage accept keys of up to 32 UTF-8 characters. The text `"1"` identifies the same key as the number `1`. `"01"` and `"-1"` are separate text keys. Existing integer columns keep numeric keys in place and use the auxiliary tables for text. Existing text columns store both kinds of key directly, subject to their own width, character set, and collation. A write that would change the key's bytes or collide with another key fails.
+
+At startup, OTZ prepares and checks storage for players and the world separately. If an account lacks permission to create a needed auxiliary table and the table is confirmed missing, OTZ warns and accepts only numeric writes for that storage. Unexpected schema or access errors stop startup. When returning to an earlier OTZ version that only handles numeric keys, keep the auxiliary tables. Numeric storage on integer columns remains available and the earlier version does not read or change the auxiliary text rows.
+
+Before editing `otz_player_storage_text` or `otz_global_storage_text` directly, stop every OTZ instance that writes to the database. After the edit, restart those instances before resuming normal operation so OTZ can reload which players and worlds have text keys.
+
+Text storage keys require InnoDB on the matching base table, `player_storage` or `global_storage`. On a MyISAM base table, numeric keys still save, but OTZ refuses any save that has to reconcile text keys, including one that only needs to remove existing text rows. The auxiliary text tables must stay InnoDB.
+
 ## Passwords
 
 Keep your existing password mode while testing the migration. The diagnostic warns when an unknown `encryptionType` falls back to `plain` or when a hash change is incompatible. Startup can convert plaintext passwords to hashes. Before reopening registrations, make sure your account website uses the same mode and salt format. Test password changes separately. Try website signup, a password reset, and login with an existing account.

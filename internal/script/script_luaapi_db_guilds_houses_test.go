@@ -222,16 +222,16 @@ func (s *fakeStore) GetNotationsCount(a, p uint32) uint32 {
 
 type globalStorageStore struct {
 	persisttest.Stub
-	rows  map[uint32]string
+	rows  map[persist.StorageKey]string
 	saves int
 	fail  bool
 }
 
-func (s *globalStorageStore) LoadGlobalStorage() (map[uint32]string, bool) {
+func (s *globalStorageStore) LoadGlobalStorage() (map[persist.StorageKey]string, bool) {
 	return maps.Clone(s.rows), true
 }
 
-func (s *globalStorageStore) SaveGlobalStorage(rows map[uint32]string) bool {
+func (s *globalStorageStore) SaveGlobalStorage(rows map[persist.StorageKey]string) bool {
 	s.saves++
 	if s.fail {
 		return false
@@ -241,8 +241,8 @@ func (s *globalStorageStore) SaveGlobalStorage(rows map[uint32]string) bool {
 }
 
 func TestGlobalStorageRoundTrip(t *testing.T) {
-	store := &globalStorageStore{rows: map[uint32]string{
-		3: "9", 5: "old", 7: "text\x00hidden",
+	store := &globalStorageStore{rows: map[persist.StorageKey]string{
+		"3": "9", "5": "old", "7": "text\x00hidden",
 	}}
 	d, log := realDeps(t)
 	enabled := d.Config.(*config.Config)
@@ -301,7 +301,7 @@ func TestGlobalStorageRoundTrip(t *testing.T) {
 	if !h.SaveGlobalStorage() || store.saves != 2 {
 		t.Fatal("saveGlobalStorage=true should write and return true")
 	}
-	want := map[uint32]string{3: "9", 4: "local", 6: "0", 7: "text\x00hidden", 8: "00", 4294967295: "2147483648suffix"}
+	want := map[persist.StorageKey]string{"3": "9", "4": "local", "6": "0", "7": "text\x00hidden", "8": "00", "4294967295": "2147483648suffix"}
 	if !maps.Equal(store.rows, want) {
 		t.Fatalf("saved map = %v, want %v", store.rows, want)
 	}

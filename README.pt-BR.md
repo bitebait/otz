@@ -66,7 +66,7 @@ Veja o resumo completo de todas as correções herdadas em [Compatibilidade — 
 ## Documentação
 
 - [Instalação](docs/pt-BR/INSTALL.md): pacotes prontos, compilação a partir do código-fonte, MySQL/MariaDB e exemplo de site de contas (AAC).
-- [Migração](docs/pt-BR/MIGRATION.md): como testar um servidor TFS 0.4 ou OTX2 numa cópia, recursos opcionais e sites de contas (AAC).
+- [Migração](docs/pt-BR/MIGRATION.md): como testar um servidor TFS 0.4 ou OTX2 numa cópia, chaves de texto no storage, recursos opcionais e sites de contas (AAC).
 - [Operação](docs/pt-BR/OPERATIONS.md): Docker Compose, systemd, limites de conexão, backups e monitoramento.
 - [Compatibilidade](docs/pt-BR/COMPATIBILITY.md): revisões testadas, tabela de correções herdadas do TFS 0.4, AACs, codificação de texto e limites atuais.
 - [Contribuir](CONTRIBUTING.md): arquitetura, testes, medições locais e pull requests. Relate falhas de segurança em privado via [SECURITY.md](SECURITY.md).

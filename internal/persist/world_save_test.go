@@ -5,6 +5,7 @@ package persist
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"strconv"
 	"strings"
@@ -18,117 +19,6 @@ import (
 	"github.com/bitebait/otz/internal/db"
 	"github.com/bitebait/otz/internal/db/dbtest"
 )
-
-type worldSaveSource struct {
-	db.ContextSource
-	begin func(context.Context, int) error
-	exec  func(int, string, db.Tx) error
-	end   func(db.Tx) error
-	begun int
-}
-
-func (s *worldSaveSource) BeginContext(ctx context.Context) (db.Tx, error) {
-	s.begun++
-	if s.begin != nil {
-		if err := s.begin(ctx, s.begun); err != nil {
-			return nil, err
-		}
-	}
-	tx, err := s.ContextSource.BeginContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &worldSaveTx{Tx: tx, src: s, seq: s.begun}, nil
-}
-
-type worldSaveTx struct {
-	db.Tx
-	src *worldSaveSource
-	seq int
-}
-
-func (t *worldSaveTx) Exec(q string, args ...any) (db.ExecResult, error) {
-	if t.src.exec != nil {
-		if err := t.src.exec(t.seq, q, t.Tx); err != nil {
-			return nil, err
-		}
-	}
-	return t.Tx.Exec(q, args...)
-}
-
-func (t *worldSaveTx) Commit() error {
-	if t.src.end != nil {
-		return t.src.end(t.Tx)
-	}
-	return t.Tx.Commit()
-}
-
-func worldSaveFixture(t *testing.T, env envFunc) db.ContextSource {
-	t.Helper()
-	_, d := env(t)
-	if err := db.EnsureWorldSaveSchema(d); err != nil {
-		t.Fatal(err)
-	}
-	houseWorld(t, d)
-	mustExec(t, d, "INSERT INTO `global_storage` (`key`, `world_id`, `value`) VALUES (10, 1, 'other')")
-	mustExec(t, d, "INSERT INTO `house_data` (`house_id`, `world_id`, `data`) VALUES (1, 1, ?)", []byte("other"))
-	return d.(db.ContextSource)
-}
-
-func worldSaveRecords(updated bool) WorldSaveBatch {
-	batch := WorldSaveBatch{ID: 10, GlobalsSaved: true, HouseItems: HouseItemsRelational,
-		Options: WorldSaveOptions{StoreDirection: true, VIPListPerPlayer: true},
-		Players: []PlayerRecord{
-			{GUID: 100, AccountID: 10, Saving: true, RequireItemSave: true, Level: 20, Balance: 10,
-				Inventory: []ItemRecord{item(1, 2148, 5, []byte{0, 1})}, Depots: []ItemRecord{item(0, 2148, 2, nil)}},
-			{GUID: 101, AccountID: 10, Saving: true, RequireItemSave: true, Level: 30, Balance: 90,
-				Inventory: []ItemRecord{item(2, 2148, 3, nil)}},
-		},
-		Houses: []HouseRecord{{ID: 1, Owner: 100, Lists: []HouseAccessList{{ListID: 256, Text: "old"}}}},
-		Tiles:  []TileRow{{ID: 10, HouseID: 1}}, TileItems: []TileItemRow{{TileID: 10, SID: 1, ItemType: 2148, Count: 10}},
-		GlobalStorage: map[uint32]string{10: "old", 11: "unchanged"},
-	}
-	if updated {
-		batch.ID++
-		batch.Players[0].Inventory[0].Count = 2
-		batch.Players[0].Depots[0].Count = 6
-		batch.Players[0].Balance = 30
-		batch.Players[1].Inventory[0].Count = 4
-		batch.Players[1].Balance = 70
-		batch.Houses[0].Owner = 101
-		batch.Houses[0].Lists[0].Text = "new"
-		batch.TileItems[0].Count = 8
-		batch.GlobalStorage[10] = "new"
-	}
-	return batch
-}
-
-func checkWorldSaveState(t *testing.T, d db.DB, state WorldSaveBatch, operation string) {
-	t.Helper()
-	for _, p := range state.Players {
-		mustEqual := func(got int64, want uint64) {
-			t.Helper()
-			if uint64(got) != want {
-				t.Fatalf("player %d: got %d, want %d", p.GUID, got, want)
-			}
-		}
-		mustEqual(dbtest.Count(t, d, "SELECT `balance` AS n FROM `players` WHERE `id` = "+u(p.GUID)), p.Balance)
-		mustEqual(dbtest.Count(t, d, "SELECT SUM(`count`) AS n FROM `player_items` WHERE `player_id` = "+u(p.GUID)), uint64(p.Inventory[0].Count))
-	}
-	if got := dbtest.Count(t, d, "SELECT SUM(`count`) AS n FROM `player_depotitems` WHERE `player_id` = 100"); got != int64(state.Players[0].Depots[0].Count) {
-		t.Fatalf("depot count = %d", got)
-	}
-	if got := dbtest.Count(t, d, "SELECT SUM(`count`) AS n FROM `tile_items` WHERE `world_id` = 0"); got != int64(state.TileItems[0].Count) {
-		t.Fatalf("house item count = %d", got)
-	}
-	if got := dbtest.Count(t, d, "SELECT `owner` AS n FROM `houses` WHERE `id` = 1 AND `world_id` = 0"); got != int64(state.Houses[0].Owner) {
-		t.Fatalf("house owner = %d", got)
-	}
-	wantRows(t, "house list", rows(t, d, "SELECT `list` FROM `house_lists` WHERE `house_id` = 1 AND `world_id` = 0", "list"), "list="+state.Houses[0].Lists[0].Text)
-	wantRows(t, "globals", rows(t, d, "SELECT `world_id`, `value` FROM `global_storage` WHERE `key` = 10 ORDER BY `world_id`", "world_id", "value"),
-		"world_id=0|value="+state.GlobalStorage[10], "world_id=1|value=other")
-	wantRows(t, "marker", rows(t, d, "SELECT `operation_id` FROM `world_save_commits` WHERE `world_id` = 0", "operation_id"), "operation_id="+operation)
-}
 
 func TestWorldSaveAtomic(t *testing.T) {
 	forBackends(t, func(t *testing.T, env envFunc) {
@@ -152,6 +42,7 @@ func TestWorldSaveAtomic(t *testing.T) {
 			{WorldSaveHouses, "INSERT INTO `house_lists`"},
 			{WorldSaveItems, "INSERT INTO `tile_items`"},
 			{WorldSaveGlobals, "INSERT INTO `global_storage`"},
+			{WorldSaveGlobals, "INSERT INTO `otz_global_storage_text`"},
 			{WorldSaveMarker, "UPDATE `world_save_commits`"},
 		} {
 			t.Run(string(test.stage)+test.sql, func(t *testing.T) {
@@ -610,35 +501,6 @@ func TestWorldSaveModes(t *testing.T) {
 	})
 }
 
-func TestWorldSaveRelationalMultiworld(t *testing.T) {
-	forBackends(t, func(t *testing.T, env envFunc) {
-		_, d := env(t)
-		houseWorld(t, d)
-		mustExec(t, d, "INSERT INTO `tiles` (`id`, `world_id`, `house_id`, `x`, `y`, `z`) VALUES (0, 0, 1, 10, 10, 7), (0, 1, 1, 20, 20, 7)")
-		mustExec(t, d, "INSERT INTO `tile_items` (`tile_id`, `world_id`, `sid`, `itemtype`, `count`, `attributes`) VALUES (0, 0, 1, 2148, 5, ''), (0, 1, 1, 2148, 10, '')")
-		for range 2 {
-			if err := db.EnsureWorldSaveSchema(d); err != nil {
-				t.Fatal(err)
-			}
-		}
-		const counts = "SELECT `world_id`, `count` FROM `tile_items` ORDER BY `world_id`"
-		wantRows(t, "existing items after startup", rows(t, d, counts, "world_id", "count"), "world_id=0|count=5", "world_id=1|count=10")
-		w := NewWorldSaveWriter(d.(db.ContextSource), Config{})
-		batch := WorldSaveBatch{HouseItems: HouseItemsRelational, Tiles: []TileRow{{ID: 0, HouseID: 1}},
-			TileItems: []TileItemRow{{TileID: 0, SID: 1, ItemType: 2148, Count: 7}}}
-		if got := w.SaveWorld(t.Context(), batch); got.Outcome != WorldSaveCommitted {
-			t.Fatalf("world save = %+v", got)
-		}
-		wantRows(t, "replace world 0", rows(t, d, counts, "world_id", "count"), "world_id=0|count=7", "world_id=1|count=10")
-		s := New(d, Config{})
-		if !s.SaveHouseTiles(0, 1, batch.Tiles, batch.TileItems) || !s.SaveTiles(0, nil, nil) {
-			t.Fatal("legacy relational save failed")
-		}
-		wantRows(t, "remove tiles from world 0", rows(t, d, counts, "world_id", "count"), "world_id=1|count=10")
-		wantRows(t, "world 1 tile", rows(t, d, "SELECT `world_id`, `x` FROM `tiles`", "world_id", "x"), "world_id=1|x=20")
-	})
-}
-
 func TestWorldSaveMySQLConcurrentStartup(t *testing.T) {
 	for _, state := range []struct {
 		name string
@@ -768,42 +630,6 @@ func TestWorldSaveMySQLConcurrentLegacyTileStore(t *testing.T) {
 	wantRows(t, "committed world", rows(t, d, "SELECT `world_id` FROM `world_save_commits` WHERE `world_id` >= 0", "world_id"), "world_id=0")
 }
 
-func TestWorldSaveTileStoreMultiworld(t *testing.T) {
-	forBackends(t, func(t *testing.T, env envFunc) {
-		d := worldSaveFixture(t, env)
-		mustExec(t, d, "CREATE TABLE `tile_store` (`house_id` INTEGER NOT NULL, `data` BLOB NOT NULL)")
-		mustExec(t, d, "INSERT INTO `tile_store` (`house_id`, `data`) VALUES (1, 'other')")
-		cfg := Config{TileBasedHouseStorage: true}
-		batch := WorldSaveBatch{HouseItems: HouseItemsBinary, HouseBlobs: []HouseBlob{{HouseID: 1, Data: []byte("current")}}}
-		reject := func(source string) {
-			got := NewWorldSaveWriter(d, cfg).SaveWorld(t.Context(), batch)
-			if got.Outcome != WorldSaveRolledBack || got.Stage != WorldSaveItems || got.Err == nil || !strings.Contains(got.Err.Error(), "tile_store has no world_id") {
-				t.Fatalf("legacy binary save with another world in %s = %+v", source, got)
-			}
-			wantRows(t, "legacy blob", rows(t, d, "SELECT `data` FROM `tile_store`", "data"), "data=other")
-		}
-		reject("houses")
-		mustExec(t, d, "DELETE FROM `houses` WHERE `world_id` = 1")
-		mustExec(t, d, "DELETE FROM `players` WHERE `world_id` = 1")
-		reject("global_storage")
-		mustExec(t, d, "DELETE FROM `global_storage` WHERE `world_id` = 1")
-		if d.Engine() == db.EngineMySQL {
-			mustExec(t, d, "ALTER TABLE `tiles` DROP FOREIGN KEY `tiles_ibfk_1`")
-		}
-		mustExec(t, d, "INSERT INTO `tiles` (`id`, `world_id`, `house_id`, `x`, `y`, `z`) VALUES (0, 1, 1, 10, 10, 7)")
-		reject("tiles")
-		mustExec(t, d, "DELETE FROM `tiles` WHERE `world_id` = 1")
-		mustExec(t, d, "INSERT INTO `world_save_commits` (`world_id`, `operation_id`) VALUES (1, 'other')")
-		reject("world_save_commits")
-		mustExec(t, d, "ALTER TABLE `tile_store` ADD `world_id` INTEGER NOT NULL DEFAULT 1")
-		if got := NewWorldSaveWriter(d, cfg).SaveWorld(t.Context(), batch); got.Outcome != WorldSaveCommitted {
-			t.Fatalf("binary save with world_id = %+v", got)
-		}
-		q := "SELECT `world_id`, `data` FROM `tile_store` ORDER BY `world_id`"
-		wantRows(t, "world blobs", rows(t, d, q, "world_id", "data"), "world_id=0|data=current", "world_id=1|data=other")
-	})
-}
-
 func TestWorldSaveDurabilityLoginOnlyMariaDB(t *testing.T) {
 	d := worldSaveFixture(t, mysqlEnv)
 	mustExec(t, d, "ALTER TABLE `player_skills` DROP FOREIGN KEY `player_skills_ibfk_1`")
@@ -823,4 +649,225 @@ func TestWorldSaveDurabilityLoginOnlyMariaDB(t *testing.T) {
 	}
 	q := "SELECT `id`, `lastlogin` FROM `players` WHERE `id` IN (100, 101) ORDER BY `id`"
 	wantRows(t, "login-only updates", rows(t, d, q, "id", "lastlogin"), "id=100|lastlogin=123", "id=101|lastlogin=124")
+}
+
+func TestWorldSaveMySQLConcurrentTextStorage(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		populated bool
+	}{
+		{name: "empty"},
+		{name: "populated", populated: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { testWorldSaveMySQLConcurrentTextStorage(t, tc.populated) })
+	}
+	t.Run("same players in opposite order", testWorldSaveMySQLSamePlayers)
+	for _, tc := range []struct {
+		name      string
+		peerWorld int32
+	}{
+		{name: "same world", peerWorld: 0},
+		{name: "distinct worlds", peerWorld: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) { testWorldSaveMySQLGlobalStorage(t, tc.peerWorld) })
+	}
+}
+
+func testWorldSaveMySQLConcurrentTextStorage(t *testing.T, populated bool) {
+	d := newMySQLFixture(t).(db.ContextSource)
+	if err := db.EnsureWorldSaveSchema(d); err != nil {
+		t.Fatal(err)
+	}
+	layout, warnings, err := PrepareStorage(d)
+	if err != nil || len(warnings) != 0 || !layout.PlayerTextEnabled() {
+		t.Fatalf("PrepareStorage = %+v, %v, %v", layout, warnings, err)
+	}
+	cfg := Config{StorageLayout: &layout}
+	s := New(d, cfg)
+	dbtest.AddAccount(t, d, dbtest.Account{ID: 10, Name: "storage", Password: "pw"})
+	load := func(id uint32, name string) PlayerRecord {
+		t.Helper()
+		dbtest.AddPlayer(t, d, dbtest.Player{ID: id, AccountID: 10, Name: name})
+		rec, ok := s.LoadPlayer(name, false)
+		if !ok {
+			t.Fatalf("load player %s", name)
+		}
+		rec.Saving = true
+		rec.Storage = []StorageEntry{{"1", "numeric"}, {"seed", "existing literal"}}
+		if populated && !s.SavePlayer(&rec, false, false) {
+			t.Fatalf("seed storage for %s", name)
+		}
+		rec.Storage = []StorageEntry{{"1", "numeric"}, {"fresh", name}}
+		return rec
+	}
+	first, peer, last := load(100, "First"), load(101, "Peer"), load(102, "Last")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	worldWriting, peerWriting := make(chan struct{}), make(chan struct{})
+	var worldOnce, peerOnce sync.Once
+	worldSource := textStorageSource(t, d, func(query string) error {
+		if strings.HasPrefix(query, "INSERT INTO `otz_player_storage_text`") {
+			worldOnce.Do(func() {
+				close(worldWriting)
+				select {
+				case <-peerWriting:
+				case <-ctx.Done():
+				}
+			})
+		}
+		return ctx.Err()
+	})
+	peerSource := textStorageSource(t, d, func(query string) error {
+		if strings.HasPrefix(query, "INSERT INTO `otz_player_storage_text`") {
+			peerOnce.Do(func() { close(peerWriting) })
+		}
+		return ctx.Err()
+	})
+	writer := NewWorldSaveWriter(worldSource, cfg)
+	peerStore := New(peerSource, cfg)
+	worldDone := make(chan WorldSaveResult, 1)
+	go func() {
+		worldDone <- writer.SaveWorld(ctx, WorldSaveBatch{Players: []PlayerRecord{first, last}})
+	}()
+	select {
+	case <-worldWriting:
+	case got := <-worldDone:
+		t.Fatalf("world save ended before writing text storage: %+v", got)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	peerDone := make(chan bool, 1)
+	go func() { peerDone <- peerStore.SavePlayer(&peer, false, false) }()
+	var got WorldSaveResult
+	var saved bool
+	select {
+	case got = <-worldDone:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	select {
+	case saved = <-peerDone:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if got.Outcome != WorldSaveCommitted || got.Attempts != 1 || got.Err != nil || got.CleanupErr != nil || !saved {
+		t.Fatalf("concurrent saves: world=%+v, player=%t", got, saved)
+	}
+	checkTextStorageCommits(t, worldSource, peerSource)
+	for _, want := range []PlayerRecord{first, peer, last} {
+		got, ok := s.LoadPlayer(want.Name, false)
+		if !ok || !reflect.DeepEqual(got.Storage, want.Storage) {
+			t.Errorf("player %s storage = %v, loaded = %t, want %v", want.Name, got.Storage, ok, want.Storage)
+		}
+	}
+}
+
+func testWorldSaveMySQLSamePlayers(t *testing.T) {
+	d := worldSaveFixture(t, mysqlEnv)
+	layout := prepareStorageTestLayout(t, d)
+	cfg := Config{StorageLayout: &layout}
+	s := New(d, cfg)
+	first := []PlayerRecord{
+		{GUID: 101, Saving: true, Storage: []StorageEntry{{"1", "first"}, {"before", "first"}}},
+		{GUID: 100, Saving: true, Storage: []StorageEntry{{"1", "first"}, {"before", "first"}}},
+	}
+	second := []TransferPlayer{
+		{Record: PlayerRecord{GUID: 100, Saving: true, Storage: []StorageEntry{{"2", "next"}, {"after", "next"}}}},
+		{Record: PlayerRecord{GUID: 101, Saving: true, Storage: []StorageEntry{{"2", "next"}, {"after", "next"}}}},
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	writing, started := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	firstSource := textStorageSource(t, d, func(query string) error {
+		if strings.HasPrefix(query, "INSERT INTO `otz_player_storage_text`") {
+			once.Do(func() { close(writing) })
+			return waitTextStorageEvent(ctx, started)
+		}
+		return ctx.Err()
+	})
+	secondSource := textStorageSource(t, d, func(string) error { return ctx.Err() })
+	worldDone := make(chan WorldSaveResult, 1)
+	go func() {
+		worldDone <- NewWorldSaveWriter(firstSource, cfg).SaveWorld(ctx, WorldSaveBatch{Players: first})
+	}()
+	if err := waitTextStorageEvent(ctx, writing); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		close(started)
+		worldDone <- NewWorldSaveWriter(secondSource, cfg).Transfer(ctx, TransferBatch{Players: second})
+	}()
+	for range 2 {
+		select {
+		case got := <-worldDone:
+			if got.Outcome != WorldSaveCommitted || got.Attempts != 1 {
+				t.Fatalf("concurrent player batches: %+v", got)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	checkTextStorageCommits(t, firstSource, secondSource)
+	if first[0].GUID != 101 || second[0].Record.GUID != 100 {
+		t.Fatal("save reordered a caller's snapshot")
+	}
+	for _, p := range second {
+		got, err := s.schema.playerKey.load(d, int64(p.Record.GUID))
+		if err != nil || !maps.Equal(got, map[StorageKey]string{"2": "next", "after": "next"}) {
+			t.Fatalf("player %d storage = %v, err = %v", p.Record.GUID, got, err)
+		}
+	}
+}
+
+func testWorldSaveMySQLGlobalStorage(t *testing.T, peerWorld int32) {
+	d := worldSaveFixture(t, mysqlEnv)
+	layout := prepareStorageTestLayout(t, d)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	worldWriting, peerReady := make(chan struct{}), make(chan struct{})
+	worldSource, peerSource := globalStorageSaveSources(t, d, ctx, worldWriting, peerReady, peerWorld != 0)
+	first := map[StorageKey]string{"1": "first", "before": "first"}
+	second := map[StorageKey]string{"2": "next", "after": "next"}
+	writer := NewWorldSaveWriter(worldSource, Config{StorageLayout: &layout})
+	peer := New(peerSource, Config{WorldID: peerWorld, StorageLayout: &layout})
+	worldDone, peerDone := make(chan WorldSaveResult, 1), make(chan bool, 1)
+	go func() { worldDone <- writer.SaveWorld(ctx, WorldSaveBatch{GlobalsSaved: true, GlobalStorage: first}) }()
+	if err := waitTextStorageEvent(ctx, worldWriting); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		if peerWorld == 0 {
+			close(peerReady)
+		}
+		peerDone <- peer.SaveGlobalStorage(second)
+	}()
+	var world WorldSaveResult
+	select {
+	case world = <-worldDone:
+		if world.Outcome != WorldSaveCommitted || world.Attempts != 1 || world.Err != nil {
+			t.Fatalf("global world save: %+v", world)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	select {
+	case saved := <-peerDone:
+		if !saved {
+			t.Fatal("global standalone save failed")
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	checkTextStorageCommits(t, worldSource, peerSource)
+	if values, ok := peer.LoadGlobalStorage(); !ok || !maps.Equal(values, second) {
+		t.Fatalf("peer global storage = %v, loaded = %t", values, ok)
+	}
+	if peerWorld != 0 {
+		if values, ok := New(d, Config{StorageLayout: &layout}).LoadGlobalStorage(); !ok || !maps.Equal(values, first) {
+			t.Fatalf("first global storage = %v, loaded = %t", values, ok)
+		}
+	}
+	wantRows(t, "standalone preserves marker", rowsOf(t, d, "SELECT `operation_id` FROM `world_save_commits` WHERE `world_id` = 0", "operation_id"), world.OperationID)
 }

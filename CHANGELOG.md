@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+- Lua creature and global storage accept text keys alongside numeric keys. Player and global text keys survive world saves and reloads. Existing integer schemas keep numeric keys in their original tables and use auxiliary tables for text. See [Migration](docs/en/MIGRATION.md#database-settings).
 - A failed RSA decryption on the login protocols now closes the connection as an invalid packet, the same classification the game protocol already uses. Repeated warnings for the same address and the same failure are written at most once a minute, unlike TFS 0.4, which logged every failure. The first warning is still immediate, and a different failure text is still logged at once.
 - Fixed Lua `table.remove(t)` and sequence length `#t` after assigning `nil` to `t[#t+1]`, matching Lua 5.1 behavior.
+- Direct edits to the text storage tables require stopping every OTZ instance that writes to the database and restarting those instances after the edit, before resuming normal operation. See [Migration](docs/en/MIGRATION.md#database-settings).
+- On MySQL and MariaDB, a save that has to reconcile text storage keys is refused when the matching `player_storage` or `global_storage` table is MyISAM, even when it only removes existing text rows. Numeric keys still save. See [Migration](docs/en/MIGRATION.md#database-settings).
 - Status queries now default to a 5-second interval per IP (`statusTimeout = 5000`), preventing false offline reports from server lists that poll once a minute. Explicit `statusTimeout` settings still apply.
 - The `items.xml` loader reads TFS 0.4 `r3884` item type attributes `pickupable`, `text`, and `date`. Items inherit the type's text and date when those fields are absent on the item. Text cleared on an editable item stays blank after saving and reloading.
 - Item decay processes up to 4,096 items per pass and lets other game tasks run between passes while preserving decay order.

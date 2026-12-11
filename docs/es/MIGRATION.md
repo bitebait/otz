@@ -40,6 +40,14 @@ En Linux, `sqlHost = "localhost"` (o vacío) usa el socket de `MYSQL_UNIX_PORT`,
 
 Mantén el modo estricto al validar. `--check` muestra `@@SESSION.sql_mode` en orden alfabético y avisa si `max_allowed_packet` es menor que 16.776.192 bytes con el almacenamiento de casas activo.
 
+El almacenamiento de criaturas y el global de Lua admiten claves de hasta 32 caracteres UTF-8. El texto `"1"` identifica la misma clave que el número `1`. `"01"` y `"-1"` son claves de texto distintas. Las columnas enteras existentes conservan las claves numéricas y usan tablas auxiliares para el texto. Las columnas de texto guardan ambos tipos en la misma columna, con sus propios límites de longitud, juego de caracteres y cotejamiento. Si al guardar cambian los bytes de la clave o esta coincide con otra, la operación falla.
+
+Al arrancar, OTZ prepara y comprueba por separado el almacenamiento de los personajes y el del mundo. Si la cuenta carece de permiso para crear una tabla auxiliar necesaria y se confirma que la tabla no existe, OTZ avisa y solo permite guardar claves numéricas en ese almacenamiento. Los errores inesperados de esquema o de acceso detienen el arranque. Conserva las tablas auxiliares si vuelves a una versión anterior de OTZ que solo gestiona claves numéricas. Los números de las columnas enteras siguen disponibles y la versión anterior no lee ni modifica las filas de texto de las tablas auxiliares.
+
+Antes de editar directamente `otz_player_storage_text` u `otz_global_storage_text`, detén todas las instancias de OTZ que escriban en la base de datos. Tras el cambio, reinícialas antes de reanudar el servicio para que OTZ vuelva a detectar qué personajes y mundos tienen claves de texto.
+
+Las claves de texto requieren InnoDB en la tabla base correspondiente, `player_storage` o `global_storage`. Con una tabla base MyISAM, las claves numéricas se siguen guardando, pero OTZ rechaza cualquier guardado que deba reconciliar claves de texto, incluso uno que solo tenga que eliminar filas de texto existentes. Las tablas auxiliares de texto deben seguir siendo InnoDB.
+
 ## Contraseñas
 
 Mantén el modo de contraseña actual durante la prueba. El diagnóstico te avisa si un `encryptionType` desconocido pasa a `plain` o si el cambio de hash es incompatible. Al iniciar, OTZ puede convertir a hash las contraseñas en texto plano. Antes de reabrir el registro, comprueba que tu web use el mismo modo y el mismo formato de salt. Si cambias el tratamiento de contraseñas, prueba por separado el registro en la web, el restablecimiento de contraseña y el login con una cuenta antigua.

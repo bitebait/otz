@@ -72,12 +72,12 @@ func TestGlobalStorage(t *testing.T) {
 		spy := dbtest.NewSpy(d)
 		s := New(spy, Config{WorldID: 7})
 		other := New(d, Config{WorldID: 8})
-		prior := map[uint32]string{2: "antigo"}
+		prior := map[StorageKey]string{"2": "antigo"}
 		if !other.SaveGlobalStorage(prior) || !s.SaveGlobalStorage(prior) {
 			t.Fatal("could not save the initial data")
 		}
 		keys := []uint32{1, 3, 1 << 31, math.MaxUint32}
-		values := map[uint32]string{1: "a'\\b;%", 3: "antes\x00depois", 1 << 31: "", math.MaxUint32: "\x00fim"}
+		values := map[StorageKey]string{"1": "a'\\b;%", "3": "antes\x00depois", "2147483648": "", "4294967295": "\x00fim"}
 		spy.Reset()
 		saved := s.SaveGlobalStorage(values)
 		const del = "tx.exec DELETE FROM `global_storage` WHERE `world_id` = ?;"
@@ -87,14 +87,25 @@ func TestGlobalStorage(t *testing.T) {
 		if d.Engine() == db.EngineSQLite {
 			inserts = []string{ins + placeholder, ins + placeholder, ins + placeholder, ins + placeholder}
 		}
-		wantSQL := append([]string{"begin", del}, inserts...)
-		wantSQL = append(wantSQL, "tx.commit", "tx.rollback")
+		beforeInserts := []string{"begin"}
+		textRead := "tx.store SELECT CAST(`key` AS BLOB) AS `key`, `value`, 3 AS kind FROM `otz_global_storage_text` WHERE `world_id` = ?" + readArgs([]any{int64(7)})
+		if d.Engine() == db.EngineMySQL {
+			beforeInserts = []string{
+				"begin SET TRANSACTION ISOLATION LEVEL READ COMMITTED",
+				"tx.exec INSERT INTO `world_save_commits` (`world_id`, `operation_id`) VALUES (?, '') ON DUPLICATE KEY UPDATE `world_id` = `world_id`",
+				"tx.store SELECT `operation_id` FROM `world_save_commits` WHERE `world_id` = ? FOR UPDATE" + readArgs([]any{int32(7)}),
+			}
+			textRead = "tx.store SELECT CAST(`key` AS BINARY) AS `key`, `value`, 3 AS kind FROM `otz_global_storage_text` WHERE `world_id` = ?" + readArgs([]any{int64(7)})
+		}
+		beforeInserts = append(beforeInserts, del)
+		afterInserts := []string{textRead, "tx.commit", "tx.rollback"}
+		wantSQL := slices.Concat(beforeInserts, inserts, afterInserts)
 		statements := spy.Statements()
 		if got := spyStrings(statements); !saved || !slices.Equal(got, wantSQL) {
 			t.Fatalf("save=%t, SQL=%q, want %q", saved, got, wantSQL)
 		}
 		var args []any
-		for _, stmt := range statements[2 : len(statements)-2] {
+		for _, stmt := range statements[len(beforeInserts) : len(beforeInserts)+len(inserts)] {
 			args = append(args, stmt.Args...)
 		}
 		for i, key := range keys {
@@ -108,7 +119,7 @@ func TestGlobalStorage(t *testing.T) {
 		} else {
 			wantRows(t, "MySQL stores embedded NUL", nul, "v=616E746573006465706F6973")
 		}
-		values[3], values[math.MaxUint32] = "antes", ""
+		values["3"], values["4294967295"] = "antes", ""
 		if got, ok := s.LoadGlobalStorage(); !ok || !maps.Equal(got, values) {
 			t.Fatalf("after reload: %v, want %v", got, values)
 		}
@@ -116,16 +127,17 @@ func TestGlobalStorage(t *testing.T) {
 			t.Fatalf("storage in the other world: %v", got)
 		}
 		spy.Reset()
-		if !s.SaveGlobalStorage(nil) || !slices.Equal(spyStrings(spy.Statements()), []string{"begin", del, "tx.commit", "tx.rollback"}) {
-			t.Fatal("saving empty global storage should commit the DELETE without an INSERT")
+		wantSQL = slices.Concat(beforeInserts, afterInserts)
+		if saved := s.SaveGlobalStorage(nil); !saved || !slices.Equal(spyStrings(spy.Statements()), wantSQL) {
+			t.Fatalf("empty save=%t, SQL=%q, want %q", saved, spyStrings(spy.Statements()), wantSQL)
 		}
 		if got, ok := s.LoadGlobalStorage(); !ok || got != nil {
 			t.Fatalf("empty storage: values=%v, ok=%t", got, ok)
 		}
 
-		batch := make(map[uint32]string)
+		batch := make(map[StorageKey]string)
 		for key := uint32(1); key <= 65; key++ {
-			batch[key] = strings.Repeat("x", 250)
+			batch[NumericStorageKey(key)] = strings.Repeat("x", 250)
 		}
 		if !s.SaveGlobalStorage(batch) {
 			t.Fatal("failed to save the batch")
@@ -138,7 +150,7 @@ func TestGlobalStorage(t *testing.T) {
 			t.Fatal("failed to restore the data for the failure test")
 		}
 		failTrigger(t, d, "global_storage_fail", "INSERT", "global_storage", "NEW.`key` = 4")
-		if s.SaveGlobalStorage(map[uint32]string{1: "primeiro", 4: "falha", 7: "último"}) {
+		if s.SaveGlobalStorage(map[StorageKey]string{"1": "primeiro", "4": "falha", "7": "último"}) {
 			t.Fatal("DBInsert failure should return false")
 		}
 		if got, ok := s.LoadGlobalStorage(); !ok || !maps.Equal(got, prior) {
@@ -330,6 +342,7 @@ func TestPlayerExistsByNameForOfflineMail(t *testing.T) {
 		houseWorld(t, d)
 		spy := dbtest.NewSpy(d)
 		s := New(spy, testConfig())
+		spy.Reset() // layout detection is not part of the asserted SQL
 		coldOK := d.Engine() == db.EngineSQLite
 		name, ok := s.PlayerExistsByName("dONO", false, true)
 		if ok != coldOK || (ok && name != "Dono") || (!ok && name != "") {
@@ -378,7 +391,11 @@ func TestHouseListFeedsPostalCache(t *testing.T) {
 		houseWorld(t, d)
 		mustExec(t, d, "UPDATE `players` SET `name` = 'visitante' WHERE `id` = 101")
 		spy := dbtest.NewSpy(d)
-		fresh := func() *store { spy.Reset(); return New(spy, testConfig()) }
+		fresh := func() *store {
+			s := New(spy, testConfig())
+			spy.Reset() // layout detection is not part of the asserted SQL
+			return s
+		}
 		sqlite := d.Engine() == db.EngineSQLite
 
 		cases := []struct {

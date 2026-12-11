@@ -41,6 +41,7 @@ func TestGetGuildNameByID(t *testing.T) {
 		houseWorld(t, d)
 		mustExec(t, d, "UPDATE `guilds` SET `name` = ? WHERE `id` = 2", "Clã do outro mundo")
 		spy := dbtest.NewSpy(d)
+		var calls []dbtest.Statement
 		for _, c := range []struct {
 			world int32
 			id    uint32
@@ -54,12 +55,14 @@ func TestGetGuildNameByID(t *testing.T) {
 			{0, 99, "", false},
 		} {
 			s := New(spy, Config{WorldID: c.world})
+			spy.Reset() // layout detection is not part of the asserted SQL
 			if name, ok := s.GetGuildNameByID(c.id); name != c.name || ok != c.ok {
 				t.Errorf("world %d, guild %d: name=%q, ok=%t, want %q, %t", c.world, c.id, name, ok, c.name, c.ok)
 			}
+			calls = append(calls, spy.Statements()...)
 		}
 		const literal = "SELECT `name` FROM `guilds` WHERE `id` = 1 AND `world_id` = 0 LIMIT 1"
-		if calls := spy.Statements(); len(calls) != 5 || calls[0].Kind != "store" || calls[0].SQL != literal {
+		if len(calls) != 5 || calls[0].Kind != "store" || calls[0].SQL != literal {
 			t.Errorf("queries = %v, want literal %q in the first query", calls, literal)
 		}
 	})
@@ -114,6 +117,7 @@ func TestGuildWar(t *testing.T) {
 
 		spy := dbtest.NewSpy(d)
 		guarded := New(spy, testConfig())
+		spy.Reset() // layout detection is not part of the asserted SQL
 		for _, side := range []WarType{-1, 2} {
 			if _, ok := guarded.GuildWar(7, side); ok || len(spy.Statements()) != 0 {
 				t.Fatalf("invalid side %d should return false without querying the database", side)
@@ -490,7 +494,9 @@ func TestDisbandGuildStore(t *testing.T) {
 			t.Error("guild, invite, and rank should exist when in-memory state changes")
 		}
 		spy := dbtest.NewSpy(d)
-		ok := New(spy, testConfig()).DisbandGuild(1)
+		disband := New(spy, testConfig())
+		spy.Reset() // layout detection is not part of the asserted SQL
+		ok := disband.DisbandGuild(1)
 		statements := spy.Statements()
 		if ok || len(statements) != 3 || statements[2].Kind != "rollback" || !s.GuildExists(1) {
 			t.Error("failure of the first DELETE should preserve the guild and prevent later DELETEs")

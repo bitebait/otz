@@ -23,7 +23,7 @@ func BenchmarkLuaDispatch(b *testing.B) {
 	}
 	host := newFakeHost(new(items.Catalog))
 	player := host.add(newFakePlayer(0x10000001, "Tester", testPos))
-	player.level, player.storage[10] = 50, "42"
+	player.level, player.storage[10], player.storage[1000] = 50, "42", "42"
 	deps := &Deps{DataDir: dir, Stack: luavm.NewEnvStack(&log)}
 	setTestPorts(deps, host)
 	manager := NewScriptRuntime(deps)
@@ -55,6 +55,14 @@ func BenchmarkLuaDispatch(b *testing.B) {
 		       getPlayerLevel(cid) == 50 and getCreatureStorage(cid, 10) == 42)
 		return true
 	]]></event>`, manager.CreatureEvents.ParseEventNode)
+	register(`<event name="getStorage" type="think" event="script"><![CDATA[
+		assert(getCreatureStorage(cid, 1000) == 42)
+		return true
+	]]></event>`, manager.CreatureEvents.ParseEventNode)
+	register(`<event name="setStorage" type="think" event="script"><![CDATA[
+		assert(doCreatureSetStorage(cid, 1000, "42"))
+		return true
+	]]></event>`, manager.CreatureEvents.ParseEventNode)
 	register(`<movevent type="stepin" pos="101,100,7" event="script"><![CDATA[
 		return cid == 268435457 and item.uid == 0 and position.x == 0 and
 		       lastPosition.x == 0 and fromPosition.x == 100 and toPosition.x == 101
@@ -73,8 +81,9 @@ func BenchmarkLuaDispatch(b *testing.B) {
 	from, to := host.Tile(fromPos), host.Tile(toPos)
 	actor := new(world.Creature)
 
-	for _, name := range []string{"think", "apis"} {
+	for _, name := range []string{"think", "apis", "getStorage", "setStorage"} {
 		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
 			player.events = []string{name}
 			hooks.OnThink(actor, 1000)
 			if log.Len() != 0 {

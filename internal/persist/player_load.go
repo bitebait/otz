@@ -254,26 +254,11 @@ func loadPlayerItems(d db.DB, rec *PlayerRecord) error {
 }
 
 func (s *store) loadPlayerStorage(d db.DB, rec *PlayerRecord) error {
-	if !s.schema.playerKey.known {
-		return errors.New("unknown player storage key schema")
-	}
-	r, err := d.StoreQuery("SELECT `key`, `value` FROM `player_storage` WHERE `player_id` = " + u(rec.GUID))
+	values, err := s.schema.playerKey.load(d, int64(rec.GUID))
 	if err != nil {
 		return err
 	}
-	if r != nil {
-		m := map[uint32]string{} // The last duplicate storage key wins.
-		forEach(r, func(r db.Result) {
-			if key, ok := storageKey(r, s.schema.playerKey); ok {
-				m[key] = r.String("value")
-			}
-		})
-		for k, v := range m {
-			rec.Storage = append(rec.Storage, StorageEntry{Key: k, Value: v})
-		}
-		sort.Slice(rec.Storage, func(a, b int) bool { return rec.Storage[a].Key < rec.Storage[b].Key })
-	}
-
+	rec.Storage = storageEntries(values)
 	return nil
 }
 

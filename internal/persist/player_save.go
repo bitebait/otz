@@ -3,9 +3,9 @@
 package persist
 
 import (
+	"context"
 	"errors"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -28,12 +28,30 @@ func (s *store) SavePlayer(rec *PlayerRecord, preSave, shallow bool) bool {
 		return false
 	}
 
-	tx, err := scope.Begin()
+	storage := s.schema.playerKey
+	reconcile := false
+	if mode == playerSaveFull {
+		owners := [...]storageOwner{storage.owner(int64(rec.GUID))}
+		if err := storage.coordinator.lock(context.Background(), owners[:]); err != nil {
+			return false
+		}
+		defer storage.coordinator.unlock(owners[:])
+		if storage.checkSnapshot(rec.Storage) != nil {
+			return false
+		}
+		reconcile = storage.reconcileAuxiliary(int64(rec.GUID), rec.Storage)
+	}
+	if reconcile && storage.legacyBase {
+		return false
+	}
+	tx, err := beginStorageSave(scope, reconcile)
 	if err != nil {
 		return false
 	}
 	defer tx.Rollback()
-	return savePlayer(tx, rec, mode, s.cfg, s.schema.playerKey) == nil && tx.Commit() == nil
+	var changes storageChanges
+	err = savePlayer(tx, rec, mode, s.cfg, storage, &changes)
+	return finishStorageSave(tx, storage.coordinator, changes, err)
 }
 
 func preSavePlayer(rec *PlayerRecord, cfg Config) {
@@ -57,23 +75,42 @@ func (s *store) SavePlayers(first, second *PlayerRecord) bool {
 	}
 	s.nameChange.RLock()
 	defer s.nameChange.RUnlock()
-	tx, err := s.db.NewScope().Begin()
+	// Locks follow GUID order; writes keep the caller order because the VIP list is per account.
+	low, high := first, second
+	if low.GUID > high.GUID {
+		low, high = high, low
+	}
+	storage := s.schema.playerKey
+	owners := [...]storageOwner{storage.owner(int64(low.GUID)), storage.owner(int64(high.GUID))}
+	if err := storage.coordinator.lock(context.Background(), owners[:]); err != nil {
+		return false
+	}
+	defer storage.coordinator.unlock(owners[:])
+	if storage.checkSnapshot(first.Storage) != nil || storage.checkSnapshot(second.Storage) != nil {
+		return false
+	}
+	reconcile := storage.reconcileAuxiliary(int64(first.GUID), first.Storage) ||
+		storage.reconcileAuxiliary(int64(second.GUID), second.Storage)
+	if reconcile && storage.legacyBase {
+		return false // refuse before the first player's numeric rows reach a non-transactional base
+	}
+	tx, err := beginStorageSave(s.db.NewScope(), reconcile)
 	if err != nil {
 		return false
 	}
 	defer tx.Rollback()
-	low, high := first.GUID, second.GUID
-	if low > high {
-		low, high = high, low
-	}
-	for _, guid := range [...]uint32{low, high} {
-		save, err := playerSaveFlag(tx, guid, nil, tx.Engine() == db.EngineMySQL)
+	for _, p := range [...]*PlayerRecord{low, high} {
+		save, err := playerSaveFlag(tx, p.GUID, nil, tx.Engine() == db.EngineMySQL)
 		if err != nil || !save {
 			return false
 		}
 	}
-	return savePlayer(tx, first, playerSaveFull, s.cfg, s.schema.playerKey) == nil &&
-		savePlayer(tx, second, playerSaveFull, s.cfg, s.schema.playerKey) == nil && tx.Commit() == nil
+	var changes storageChanges
+	err = savePlayer(tx, first, playerSaveFull, s.cfg, storage, &changes)
+	if err == nil {
+		err = savePlayer(tx, second, playerSaveFull, s.cfg, storage, &changes)
+	}
+	return finishStorageSave(tx, storage.coordinator, changes, err)
 }
 
 var errPlayerRowNotFound = errors.New("player row not found")
@@ -127,13 +164,16 @@ func playerSaveModeFor(rec *PlayerRecord, save, shallow bool) playerSaveMode {
 	return playerSaveFull
 }
 
-func (mode playerSaveMode) childTables(cfg Config) []string {
+func (mode playerSaveMode) childTables(cfg Config, storage storageSchema) []string {
 	if mode == playerSaveLogin {
 		return nil
 	}
 	tables := []string{"player_skills"}
 	if mode == playerSaveFull {
-		tables = append(tables, "player_spells", "player_items", "player_depotitems", "player_storage")
+		tables = append(tables, "player_spells", "player_items", "player_depotitems", storage.base.name)
+		if storage.text.name != "" {
+			tables = append(tables, storage.text.name)
+		}
 		if cfg.IngameGuildManagement {
 			tables = append(tables, "guild_invites")
 		}
@@ -146,13 +186,12 @@ func (mode playerSaveMode) childTables(cfg Config) []string {
 	return tables
 }
 
-func savePlayer(tx db.Tx, rec *PlayerRecord, mode playerSaveMode, cfg Config, storage schemaColumn) error {
+func savePlayer(tx db.Tx, rec *PlayerRecord, mode playerSaveMode, cfg Config, storage storageSchema, changes *storageChanges) error {
 	guid := int64(rec.GUID)
 	if mode == playerSaveLogin {
 		_, err := tx.Exec(playerUpdate+playerUpdateWhere+tx.UpdateLimiter(), rec.LastLogin, int64(rec.LastIP), guid)
 		return err
 	}
-
 	if err := savePlayerFields(tx, rec, guid, cfg); err != nil {
 		return err
 	}
@@ -165,7 +204,7 @@ func savePlayer(tx db.Tx, rec *PlayerRecord, mode playerSaveMode, cfg Config, st
 	if err := savePlayerItems(tx, rec, guid); err != nil {
 		return err
 	}
-	if err := savePlayerStorage(tx, storage, guid, rec.Storage); err != nil {
+	if err := storage.save(tx, guid, rec.Storage, changes); err != nil {
 		return err
 	}
 	if cfg.current().IngameGuildManagement {
@@ -302,24 +341,6 @@ func savePlayerItems(tx db.Tx, rec *PlayerRecord, guid int64) error {
 		return err
 	}
 	return saveItems(tx, "INSERT INTO `player_depotitems` (`player_id`, `pid`, `sid`, `itemtype`, `count`, `attributes`) VALUES ", guid, rec.Depots)
-}
-
-func savePlayerStorage(tx db.Tx, storage schemaColumn, guid int64, entries []StorageEntry) error {
-	if !storage.known {
-		return errors.New("unknown player storage key type")
-	}
-	if _, err := tx.Exec("DELETE FROM `player_storage` WHERE `player_id` = ?"+storageKeyFilter(tx.Engine(), storage), guid); err != nil {
-		return err
-	}
-	st := append([]StorageEntry(nil), entries...)
-	sort.SliceStable(st, func(a, b int) bool { return st[a].Key < st[b].Key }) // StorageMap is a std::map.
-	ins := newInserter(tx, "INSERT INTO `player_storage` (`player_id`, `key`, `value`) VALUES ")
-	for _, e := range st {
-		if err := ins.addRow(guid, storageKeyParam(storage, e.Key), e.Value); err != nil {
-			return err
-		}
-	}
-	return ins.flushRows()
 }
 
 func savePlayerGuildInvites(tx db.Tx, guid int64, invites []uint32) error {

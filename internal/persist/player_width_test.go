@@ -27,7 +27,7 @@ func TestSavePlayerLongTextsHaveNoBufferLimit(t *testing.T) {
 		dbtest.AddPlayer(t, d, dbtest.Player{ID: 100, Name: "Heroi", AccountID: 10})
 		rec := fullRecord()
 		rec.Spells = []string{quotes, slashes, "Light"}
-		rec.Storage = []StorageEntry{{7, quotes}, {8, slashes}, {9, "curto"}}
+		rec.Storage = []StorageEntry{{"7", quotes}, {"8", slashes}, {"9", "curto"}}
 		if !s.SavePlayer(&rec, false, false) {
 			t.Fatal("SavePlayer failed")
 		}
@@ -41,10 +41,10 @@ func TestSavePlayerLongTextsHaveNoBufferLimit(t *testing.T) {
 		if !reflect.DeepEqual(got.Spells, want) {
 			t.Errorf("spells: %d entries, lengths %v", len(got.Spells), lens(got.Spells))
 		}
-		wantStorage := []StorageEntry{{7, quotes}, {8, slashes}, {9, "curto"}}
+		wantStorage := []StorageEntry{{"7", quotes}, {"8", slashes}, {"9", "curto"}}
 		var gotStorage []StorageEntry
 		for _, e := range got.Storage {
-			if e.Key >= 7 && e.Key <= 9 {
+			if key, ok := e.Key.Uint32(); ok && key >= 7 && key <= 9 {
 				gotStorage = append(gotStorage, e)
 			}
 		}

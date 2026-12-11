@@ -116,7 +116,7 @@ func (p *Player) applyFullWithUIDs(rec *persist.PlayerRecord, loadedUIDs *[]*Ite
 	}
 
 	for _, e := range rec.Storage {
-		p.SetStorage(e.Key, e.Value)
+		p.SetStorageByKey(e.Key, e.Value)
 	}
 	p.vipList = append(p.vipList[:0], rec.VIP...)
 	sort.Slice(p.vipList, func(i, j int) bool { return p.vipList[i] < p.vipList[j] })
@@ -333,10 +333,7 @@ func (p *Player) toRecord() persist.PlayerRecord {
 		r.Skills[i] = persist.SkillRecord{Level: p.skills[i][SKILL_LEVEL], Tries: uint64(p.skills[i][SKILL_TRIES]), Present: true}
 	}
 	p.generateReservedStorage()
-	r.Storage = nil
-	for _, k := range p.StorageKeys() {
-		r.Storage = append(r.Storage, persist.StorageEntry{Key: k, Value: p.storage[k]})
-	}
+	r.Storage = p.storageEntries()
 	r.VIP = append([]uint32(nil), p.vipList...)
 	r.Inventory = nil
 	for s := SLOT_FIRST; s < SLOT_LAST; s++ {

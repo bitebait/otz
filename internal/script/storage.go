@@ -5,10 +5,13 @@ package script
 import (
 	"fmt"
 	"maps"
+	"math"
 
 	lua "github.com/yuin/gopher-lua"
 
 	"github.com/bitebait/otz/internal/config"
+	"github.com/bitebait/otz/internal/luavm"
+	"github.com/bitebait/otz/internal/persist"
 	"github.com/bitebait/otz/internal/tools"
 )
 
@@ -32,12 +35,12 @@ func (h *Hooks) LoadGlobalStorage() bool {
 }
 
 // GlobalStorageValues returns a copy of the current global script storage.
-func (h *Hooks) GlobalStorageValues() map[uint32]string {
+func (h *Hooks) GlobalStorageValues() map[persist.StorageKey]string {
 	return maps.Clone(h.d.runtime().storage)
 }
 
 // SnapshotGlobalStorage returns a copy of global script storage when it can be loaded successfully.
-func (h *Hooks) SnapshotGlobalStorage() (map[uint32]string, bool) {
+func (h *Hooks) SnapshotGlobalStorage() (map[persist.StorageKey]string, bool) {
 	if !h.recoverGlobalStorage() {
 		return nil, false
 	}
@@ -86,9 +89,35 @@ func (h *Hooks) recoverGlobalStorage() bool {
 	return false
 }
 
+func luaStorageKey(value lua.LValue) (persist.StorageKey, bool) {
+	switch key := value.(type) {
+	case lua.LNumber:
+		n, ok := luaStorageNumber(key)
+		if !ok {
+			return "", false
+		}
+		return persist.NumericStorageKey(n), true
+	case lua.LString:
+		text := persist.StorageKey(key)
+		return text, text.Valid()
+	default:
+		return "", false
+	}
+}
+
+func luaStorageNumber(key lua.LNumber) (uint32, bool) {
+	n := float64(key)
+	if math.IsNaN(n) || n < -0x1p63 || n >= 0x1p63 {
+		return 0, false
+	}
+	return uint32(int64(n)), true
+}
+
 func (d *Deps) getStorage(L *lua.LState) int {
-	p := newPopper(L)
-	key := p.uid() // Narrow the Lua storage key to uint32.
+	key, ok := luaStorageKey(L.Get(1))
+	if !ok {
+		return pushBool(L, false)
+	}
 	value, ok := d.runtime().storage[key]
 	if !ok {
 		return pushNum(L, -1)
@@ -101,22 +130,25 @@ func (d *Deps) getStorage(L *lua.LState) int {
 }
 
 func (d *Deps) setStorage(L *lua.LState) int {
-	p := newPopper(L)
+	key, ok := luaStorageKey(L.Get(1))
+	if !ok || L.GetTop() < 2 {
+		return pushBool(L, false)
+	}
+	if _, numeric := key.Uint32(); !numeric && d.GlobalTextStorageDisabled {
+		return pushBool(L, false)
+	}
 	storage := d.runtime().storage
-	if p.isNilTop() {
-		p.discard()
-		key := p.uid()
+	value := L.Get(2)
+	if value == lua.LNil {
 		delete(storage, key)
 		if d.storageLoadFailed {
 			if d.storagePendingDeletes == nil {
-				d.storagePendingDeletes = make(map[uint32]struct{})
+				d.storagePendingDeletes = make(map[persist.StorageKey]struct{})
 			}
 			d.storagePendingDeletes[key] = struct{}{}
 		}
 	} else {
-		value := p.str()
-		key := p.uid()
-		storage[key] = value
+		storage[key] = luavm.ToString(value)
 		delete(d.storagePendingDeletes, key)
 	}
 	return pushBool(L, true)

@@ -6,9 +6,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/bitebait/otz/internal/db"
 	"github.com/bitebait/otz/internal/db/dbtest"
@@ -194,8 +197,12 @@ func TestWorldTransferAtomic(t *testing.T) {
 		if d.Engine() == db.EngineSQLite {
 			observer = openOtherWorldSaveSQLite(t, d)
 		}
-		w := NewWorldSaveWriter(d, Config{})
+		layout := prepareStorageTestLayout(t, d)
+		cfg := Config{StorageLayout: &layout}
+		w := NewWorldSaveWriter(d, cfg)
 		before, after := transferCoinBatch(25, 0), transferCoinBatch(0, 25)
+		before.Players[0].Record.Storage = []StorageEntry{{"1", "old"}, {"before", "old"}}
+		after.Players[0].Record.Storage = []StorageEntry{{"2", "new"}, {"after", "new"}}
 		after.Houses = []TransferHouse{{
 			ID: 1, Record: &HouseRecord{ID: 1, Owner: 101, Lists: []HouseAccessList{{ListID: 256, Text: "new"}}},
 			Items: TransferHouseItems{Format: HouseItemsRelational},
@@ -207,6 +214,14 @@ func TestWorldTransferAtomic(t *testing.T) {
 			for _, p := range batch.Players {
 				if got := dbtest.Count(t, observer, "SELECT `balance` AS n FROM `players` WHERE `id` = "+u(p.Record.GUID)); uint64(got) != p.Record.Balance {
 					t.Fatalf("player %d balance = %d, want %d", p.Record.GUID, got, p.Record.Balance)
+				}
+				want := make(map[StorageKey]string, len(p.Record.Storage))
+				for _, entry := range p.Record.Storage {
+					want[entry.Key] = entry.Value
+				}
+				got, err := layout.player.load(observer, int64(p.Record.GUID))
+				if err != nil || !maps.Equal(got, want) {
+					t.Fatalf("player %d storage = %v, err = %v, want %v", p.Record.GUID, got, err, want)
 				}
 			}
 			if got := dbtest.Count(t, observer, "SELECT `owner` AS n FROM `houses` WHERE `id` = 1 AND `world_id` = 0"); got != owner {
@@ -282,7 +297,7 @@ func TestWorldTransferAtomic(t *testing.T) {
 				if test.unknown {
 					want = WorldSaveIndeterminate
 				}
-				got := NewWorldSaveWriter(src, Config{}).Transfer(t.Context(), after)
+				got := NewWorldSaveWriter(src, cfg).Transfer(t.Context(), after)
 				if got.ID != after.ID || got.Outcome != want || got.Stage != test.stage || got.Attempts != 1 ||
 					!errors.Is(got.Err, fault) || (got.CleanupErr != nil) != test.unknown {
 					t.Fatalf("transfer = %+v", got)
@@ -295,6 +310,78 @@ func TestWorldTransferAtomic(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestWorldTransferMySQLConcurrentTextStorage(t *testing.T) {
+	d := worldSaveFixture(t, mysqlEnv)
+	first, second := transferCoinBatch(25, 0), transferCoinBatch(0, 25)
+	for i := range first.Players {
+		first.Players[i].Record.Storage = []StorageEntry{{"1", "old"}, {"before", "old"}}
+		second.Players[i].Record.Storage = []StorageEntry{{"2", "new"}, {"after", "new"}}
+	}
+	slices.Reverse(second.Players)
+	// Independent layouts allow both writers to reach the database marker.
+	firstLayout := prepareStorageTestLayout(t, d)
+	secondLayout := prepareStorageTestLayout(t, d)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	defer cancel()
+	writing, locking := make(chan struct{}), make(chan struct{})
+	var writeOnce, lockOnce sync.Once
+	firstSource := textStorageSource(t, d, func(query string) error {
+		if strings.HasPrefix(query, "INSERT INTO `otz_player_storage_text`") {
+			writeOnce.Do(func() { close(writing) })
+			return waitTextStorageEvent(ctx, locking)
+		}
+		return ctx.Err()
+	})
+	secondSource := textStorageSource(t, d, func(query string) error {
+		if strings.HasPrefix(query, "INSERT INTO `world_save_commits`") {
+			lockOnce.Do(func() { close(locking) })
+		}
+		return ctx.Err()
+	})
+	firstWriter := NewWorldSaveWriter(firstSource, Config{StorageLayout: &firstLayout})
+	secondWriter := NewWorldSaveWriter(secondSource, Config{StorageLayout: &secondLayout})
+	firstDone, secondDone := make(chan WorldSaveResult, 1), make(chan WorldSaveResult, 1)
+	workers.Go(func() { firstDone <- firstWriter.Transfer(ctx, first) })
+	select {
+	case <-writing:
+	case got := <-firstDone:
+		t.Fatalf("first transfer ended before writing text storage: %+v", got)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	workers.Go(func() { secondDone <- secondWriter.Transfer(ctx, second) })
+	var results [2]WorldSaveResult
+	for i, done := range []<-chan WorldSaveResult{firstDone, secondDone} {
+		select {
+		case results[i] = <-done:
+			got := results[i]
+			if got.Outcome != WorldSaveCommitted || got.Attempts != 1 || got.Err != nil || got.CleanupErr != nil {
+				t.Fatalf("transfer %d = %+v", i+1, got)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	checkTextStorageCommits(t, firstSource, secondSource)
+	if results[0].OperationID == "" || results[1].PreviousOperationID != results[0].OperationID {
+		t.Fatalf("second transfer marker = %q, want first commit %q", results[1].PreviousOperationID, results[0].OperationID)
+	}
+	if first.Players[0].Record.GUID != 100 || second.Players[0].Record.GUID != 101 {
+		t.Fatal("transfer reordered a caller's snapshot")
+	}
+	want := map[StorageKey]string{"2": "new", "after": "new"}
+	for _, p := range second.Players {
+		got, err := secondLayout.player.load(d, int64(p.Record.GUID))
+		if err != nil || !maps.Equal(got, want) {
+			t.Fatalf("player %d storage = %v, err = %v, want %v", p.Record.GUID, got, err, want)
+		}
+	}
+	wantRows(t, "transfer marker", rows(t, d, "SELECT `operation_id` FROM `world_save_commits` WHERE `world_id` = 0", "operation_id"),
+		"operation_id="+results[1].OperationID)
 }
 
 func TestWorldTransferPlayerRules(t *testing.T) {

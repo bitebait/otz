@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -135,6 +136,11 @@ func (c *core) tryStore(ctx context.Context, r runner, q string, args []any) (_ 
 	if err != nil {
 		return nil, nil, err
 	}
+	if len(args) == 1 {
+		if value, ok := args[0].(TextProtocolInt64); ok && c.Engine() == EngineMySQL {
+			p, args = bindMySQLTextInt(p, value, args)
+		}
+	}
 	rows, err := r.QueryContext(ctx, p, args...)
 	if err != nil {
 		return nil, err, fmt.Errorf("db: query rows: %w", err)
@@ -147,6 +153,18 @@ func (c *core) tryStore(ctx context.Context, r runner, q string, args []any) (_ 
 		return nil, nil, nil
 	}
 	return buffered, nil, nil
+}
+
+// TextProtocolInt64 binds a lone trailing MySQL read parameter as a decimal integer.
+// It avoids preparing a one-use statement and binds normally on other engines.
+type TextProtocolInt64 int64
+
+func bindMySQLTextInt(query string, value TextProtocolInt64, args []any) (string, []any) {
+	prefix, ok := strings.CutSuffix(query, "?")
+	if !ok || strings.Contains(prefix, "?") {
+		return query, args
+	}
+	return prefix + strconv.FormatInt(int64(value), 10), nil
 }
 
 func (c *core) doExec(ctx context.Context, r runner, last *atomic.Uint64, q string, args []any) (ExecResult, error) {

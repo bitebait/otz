@@ -8,6 +8,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -24,6 +25,7 @@ type testDriverConn struct {
 	rowsErr error
 	ping    func(context.Context) error
 	exec    func(context.Context, string) (driver.Result, error)
+	query   func(string, []driver.NamedValue) (driver.Rows, error)
 }
 
 func (c testDriverConn) Prepare(string) (driver.Stmt, error) { return nil, driver.ErrSkip }
@@ -46,7 +48,10 @@ func (c testDriverConn) ExecContext(ctx context.Context, q string, _ []driver.Na
 	return driver.RowsAffected(1), nil
 }
 
-func (c testDriverConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+func (c testDriverConn) QueryContext(_ context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
+	if c.query != nil {
+		return c.query(q, args)
+	}
 	if c.bad {
 		return nil, driver.ErrBadConn
 	}
@@ -70,6 +75,38 @@ func (r failingDriverRows) Next([]driver.Value) error {
 	return io.EOF
 }
 func (failingDriverRows) Close() error { return nil }
+
+func TestTextProtocolInt64_BindsLoneMySQLReadParameter(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		dialect   dialect
+		args      []any
+		query     string
+		wantQuery string
+		wantArgs  []driver.NamedValue
+	}{
+		{"decimal owner", &mysqlDialect{}, []any{TextProtocolInt64(4294967295)}, "SELECT ?", "SELECT 4294967295", nil},
+		{"normal MySQL parameter", &mysqlDialect{}, []any{int64(7)}, "SELECT ?", "SELECT ?", []driver.NamedValue{{Ordinal: 1, Value: int64(7)}}},
+		{"SQLite parameter", &sqliteDialect{}, []any{TextProtocolInt64(-7)}, "SELECT ?", "SELECT ?", []driver.NamedValue{{Ordinal: 1, Value: int64(-7)}}},
+		{"other placeholder in SQL", &mysqlDialect{}, []any{TextProtocolInt64(-7)}, "SELECT '?', ?", "SELECT '?', ?", []driver.NamedValue{{Ordinal: 1, Value: int64(-7)}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := sql.OpenDB(testDriverConnector(func() driver.Conn {
+				return testDriverConn{query: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+					if query != tc.wantQuery || !slices.Equal(args, tc.wantArgs) {
+						t.Errorf("driver got %q %v, want %q %v", query, args, tc.wantQuery, tc.wantArgs)
+					}
+					return failingDriverRows{}, nil
+				}}
+			}))
+			d := newCore(tc.dialect, pool, &Options{})
+			t.Cleanup(func() { _ = d.Close() })
+			if _, err := d.NewScope().StoreQuery(tc.query, tc.args...); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 func TestCoreRetriesBadConnections(t *testing.T) {
 	for _, tc := range []struct {

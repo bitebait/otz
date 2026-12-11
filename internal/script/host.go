@@ -61,6 +61,9 @@ type CreatureStorage interface {
 	Storage(key uint32) (string, bool)
 	SetStorage(key uint32, value string) bool
 	EraseStorage(key uint32)
+	StorageByKey(key persist.StorageKey) (string, bool)
+	SetStorageByKey(key persist.StorageKey, value string) bool
+	EraseStorageByKey(key persist.StorageKey)
 }
 
 // CreatureEventRegistration controls the script events registered for a creature.

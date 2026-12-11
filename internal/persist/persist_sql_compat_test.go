@@ -290,13 +290,16 @@ func trd(tmpl string, vals ...string) want {
 }
 func twr(tmpl string) want { return want{kind: "exec", tx: true, tmpl: tmpl} }
 func ctl(kind string) want { return want{kind: kind, tx: kind != "begin"} }
+func beginStorageReconcile() want {
+	return want{kind: "begin", tmpl: "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"}
+}
 
 func (w want) sql(mysql bool) string {
-	cmp, lim, lock := "LIKE ", ";", ""
+	cmp, lim, lock, binary := "LIKE ", ";", "", "BLOB"
 	if mysql {
-		cmp, lim, lock = "= ", " LIMIT 1;", " FOR UPDATE"
+		cmp, lim, lock, binary = "= ", " LIMIT 1;", " FOR UPDATE", "BINARY"
 	}
-	s := strings.NewReplacer("{cmp}", cmp, "{lim}", lim, "{lock}", lock).Replace(w.tmpl)
+	s := strings.NewReplacer("{cmp}", cmp, "{lim}", lim, "{lock}", lock, "{binary}", binary).Replace(w.tmpl)
 	for _, v := range w.vals {
 		s = strings.Replace(s, "{}", v, 1)
 	}
@@ -354,6 +357,10 @@ func expand(list []want, mysql bool) []string {
 			if w.kind == "begin" {
 				pre = ""
 			}
+			if mysql && w.tmpl != "" {
+				out = append(out, pre+w.kind+" "+w.tmpl)
+				continue
+			}
 			out = append(out, pre+w.kind)
 		default:
 			pre := ""
@@ -401,8 +408,10 @@ func (m mysqlish) NewScope() db.Scope                       { return mysqlishSco
 
 type mysqlishScope struct{ db.Scope }
 
+func (mysqlishScope) Engine() db.Engine                          { return db.EngineMySQL }
 func (mysqlishScope) UpdateLimiter() string                      { return " LIMIT 1;" }
 func (mysqlishScope) Exec(string, ...any) (db.ExecResult, error) { return fakeRes{}, nil }
+func (s mysqlishScope) BeginReadCommitted() (db.Tx, error)       { return s.Begin() }
 
 func (s mysqlishScope) Begin() (db.Tx, error) {
 	tx, err := s.Scope.Begin()
@@ -472,7 +481,7 @@ func flows() []flow {
 		args: []any{uint32(10)},
 	}
 	saveFull := func() []want {
-		l := []want{rd(qSave, "100"), ctl("begin"),
+		l := []want{rd(qSave, "100"), beginStorageReconcile(),
 			trd(rankQ, "1", "2"),
 			twr(updFull)}
 		for k := 0; k < 7; k++ {
@@ -486,6 +495,7 @@ func flows() []flow {
 		l = append(l, ins(true, "INSERT INTO `player_depotitems`"+itemsPre, ph6, 1)...)
 		l = append(l, twr("DELETE FROM `player_storage` WHERE `player_id` = ?"))
 		l = append(l, ins(true, "INSERT INTO `player_storage` (`player_id`, `key`, `value`) VALUES ", "(?, ?, ?)", 2)...)
+		l = append(l, want{kind: "store", tx: true, tmpl: playerStorageTextQuery, args: []any{int64(100)}})
 		l = append(l, twr("DELETE FROM `guild_invites` WHERE player_id = ?"))
 		l = append(l, ins(true, "INSERT INTO `guild_invites` (`player_id`, `guild_id`) VALUES ", "(?, ?)", 1)...)
 		l = append(l, twr("DELETE FROM `account_viplist` WHERE `account_id` = ? AND `world_id` = ?"))
@@ -552,7 +562,7 @@ func flows() []flow {
 				rd("SELECT `player_id`, `name` FROM `player_spells` WHERE `player_id` = {}", "100"),
 				rd("SELECT `pid`, `sid`, `itemtype`, `count`, `attributes` FROM `player_items` WHERE `player_id` = {} ORDER BY `sid` DESC", "100"),
 				rd("SELECT `pid`, `sid`, `itemtype`, `count`, `attributes` FROM `player_depotitems` WHERE `player_id` = {} ORDER BY `sid` DESC", "100"),
-				rd("SELECT `key`, `value` FROM `player_storage` WHERE `player_id` = {}", "100"),
+				rdArgs(playerStorageReadQuery, int64(100), int64(100)),
 				rd(loadAccountVIPQ, "10", "0")}},
 		{name: "LoadPlayer without a guild, with invites and per-player VIP", cfg: func(c *Config) { c.VIPListPerPlayer = true },
 			setup: func(d db.DB) { mustExec2(d, "UPDATE `players` SET `rank_id` = 0 WHERE `id` = 100") },
@@ -566,7 +576,7 @@ func flows() []flow {
 				rd("SELECT `player_id`, `name` FROM `player_spells` WHERE `player_id` = {}", "100"),
 				rd("SELECT `pid`, `sid`, `itemtype`, `count`, `attributes` FROM `player_items` WHERE `player_id` = {} ORDER BY `sid` DESC", "100"),
 				rd("SELECT `pid`, `sid`, `itemtype`, `count`, `attributes` FROM `player_depotitems` WHERE `player_id` = {} ORDER BY `sid` DESC", "100"),
-				rd("SELECT `key`, `value` FROM `player_storage` WHERE `player_id` = {}", "100"),
+				rdArgs(playerStorageReadQuery, int64(100), int64(100)),
 				rd(loadPlayerVIPQ, "100")}},
 
 		{name: "SavePlayer full save", run: func(s *store, d db.DB) {
@@ -596,7 +606,7 @@ func flows() []flow {
 				rec.VIP = []uint32{101}
 				s.SavePlayer(&rec, false, false)
 			}, want: func() []want {
-				l := []want{rd(qSave, "100"), ctl("begin"), twr(strings.Replace(updFull, ", `guildnick` = ?, `rank_id` = ?", "", 1))}
+				l := []want{rd(qSave, "100"), beginStorageReconcile(), twr(strings.Replace(updFull, ", `guildnick` = ?, `rank_id` = ?", "", 1))}
 				for k := 0; k < 7; k++ {
 					l = append(l, twr(skillUpd))
 				}
@@ -608,6 +618,7 @@ func flows() []flow {
 				l = append(l, ins(true, "INSERT INTO `player_depotitems`"+itemsPre, ph6, 1)...)
 				l = append(l, twr("DELETE FROM `player_storage` WHERE `player_id` = ?"))
 				l = append(l, ins(true, "INSERT INTO `player_storage` (`player_id`, `key`, `value`) VALUES ", "(?, ?, ?)", 2)...)
+				l = append(l, want{kind: "store", tx: true, tmpl: playerStorageTextQuery, args: []any{int64(100)}})
 				l = append(l, twr("DELETE FROM `player_viplist` WHERE `player_id` = ?"))
 				l = append(l, want{kind: "store", tx: true, tmpl: vipIDsQ, vals: []string{"?"}, args: []any{int32(0), uint32(101)}})
 				l = append(l, ins(true, "INSERT INTO `player_viplist` (`player_id`, `vip_id`) VALUES ", "(?, ?)", 1)...)
@@ -628,7 +639,7 @@ func savedRecord() PlayerRecord {
 	rec := fullRecord()
 	rec.GuildID, rec.GuildLevel, rec.GuildNick = 1, enums.GUILDLEVEL_VICE, "n"
 	rec.Spells = []string{"Light", "Heal"}
-	rec.Storage = []StorageEntry{{1, "a"}, {2, "b"}}
+	rec.Storage = []StorageEntry{{"1", "a"}, {"2", "b"}}
 	rec.GuildInvites = []uint32{2}
 	rec.VIP = []uint32{100, 101}
 	rec.Inventory = []ItemRecord{item(1, 2000, 1, nil, item(0, 2160, 5, nil))}
@@ -658,7 +669,7 @@ func TestSQLMatchesExpectedStatements(t *testing.T) {
 				if f.cfg != nil {
 					f.cfg(&cfg)
 				}
-				s := New(spy, cfg)
+				s := newStore(spy, cfg, detectSchema(real, cfg))
 				spy.Reset()
 				f.run(s, spy)
 				got := spyStrings(spy.Statements())
@@ -680,7 +691,7 @@ func TestSQLMatchesExpectedStatements(t *testing.T) {
 
 func hasBegin(w []string) bool {
 	for _, s := range w {
-		if s == "begin" {
+		if s == "begin" || strings.HasPrefix(s, "begin ") {
 			return true
 		}
 	}
@@ -741,12 +752,12 @@ func TestSQLFragmentsExistInCppSource(t *testing.T) {
 	seen := map[string]bool{}
 	for _, f := range allFlows() {
 		for _, w := range f.want {
-			if w.sqliteOnly || w.kind == "player name" {
+			if w.sqliteOnly || w.kind == "player name" || w.kind == "begin" {
 				continue
 			}
 			tmpl := w.tmpl
 			switch tmpl {
-			case expireBan, vipIDsQ, clearGuildMembersQ:
+			case expireBan, vipIDsQ, clearGuildMembersQ, playerStorageTextQuery:
 				continue
 			case acctBan, acctBanPlayer:
 				tmpl = strings.Replace(tmpl, "SELECT `id`, `expires`", "SELECT `expires`", 1)
@@ -754,6 +765,8 @@ func TestSQLFragmentsExistInCppSource(t *testing.T) {
 				tmpl = "SELECT `price` FROM `houses` WHERE `id` = {} AND `world_id` = {} LIMIT 1"
 			case warSelectQ + " AND `w`.`status` IN (1, 4){lock}":
 				tmpl = warSelectQ
+			case playerStorageReadQuery:
+				tmpl = "SELECT `key`, `value` FROM `player_storage` WHERE `player_id` = {}"
 			case loadPlayerQ:
 				tmpl = strings.Replace(tmpl, "SELECT `id`, `name`,", "SELECT `id`,", 1)
 				tmpl = strings.Replace(tmpl, "WHERE `id` = ? AND `account_id` = ? AND `world_id` = ? AND `deleted` = 0", "WHERE `name` {cmp}? AND `world_id` = {} AND `deleted` = 0 LIMIT 1", 1)
@@ -820,6 +833,9 @@ const (
 	acctBanPlayer = acctBanPrefix + " AND `param` = {} AND `active` = 1"
 	expireBan     = "UPDATE `bans` SET `active` = 0 WHERE `id` = ? AND `active` = 1 AND `expires` = ?"
 )
+
+const playerStorageTextQuery = "SELECT CAST(`key` AS {binary}) AS `key`, `value`, 3 AS kind FROM `otz_player_storage_text` WHERE `player_id` = ?"
+const playerStorageReadQuery = "SELECT `key` AS `key`, `value`, 1 AS kind FROM `player_storage` WHERE `player_id` = ? UNION ALL " + playerStorageTextQuery
 
 func allFlows() []flow {
 	return append(append(flows(), houseDeathFlows()...), worldAndAccountSQLFlows()...)

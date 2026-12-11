@@ -68,10 +68,10 @@ func (Stub) RemovePremium(persist.Account) {}
 func (Stub) UpdatePremiumDays() bool { return false }
 
 // LoadGlobalStorage models a successful read of an empty world storage table.
-func (Stub) LoadGlobalStorage() (map[uint32]string, bool) { return nil, true }
+func (Stub) LoadGlobalStorage() (map[persist.StorageKey]string, bool) { return nil, true }
 
 // SaveGlobalStorage declines to persist script values.
-func (Stub) SaveGlobalStorage(map[uint32]string) bool { return false }
+func (Stub) SaveGlobalStorage(map[persist.StorageKey]string) bool { return false }
 
 // GetPassword returns no stored credential for the account and character.
 func (Stub) GetPassword(uint32, string) (string, bool) { return "", false }

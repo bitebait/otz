@@ -66,7 +66,7 @@ func TestSQLiteStoreUsesDispatcherTransaction(t *testing.T) {
 	if !world.SaveMotd(5, "pending") {
 		t.Fatal("single statement store write did not join the Lua transaction")
 	}
-	if world.SaveGlobalStorage(map[uint32]string{5: "pending"}) {
+	if world.SaveGlobalStorage(map[StorageKey]string{"5": "pending"}) {
 		t.Fatal("nested BEGIN must fail")
 	}
 	if err := session.TransRollback(); err != nil {
@@ -93,7 +93,7 @@ func TestSQLiteStoreUsesDispatcherTransaction(t *testing.T) {
 	if name, ok := network.GetNameByGUID(100, false); !ok || name != "Updated" {
 		t.Fatalf("network retained the old name: %q, %t", name, ok)
 	}
-	if !world.SaveGlobalStorage(map[uint32]string{5: "saved"}) {
+	if !world.SaveGlobalStorage(map[StorageKey]string{"5": "saved"}) {
 		t.Fatal("standalone store transaction failed")
 	}
 }

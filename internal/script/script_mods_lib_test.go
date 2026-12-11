@@ -24,6 +24,7 @@ import (
 	"github.com/bitebait/otz/internal/items"
 	"github.com/bitebait/otz/internal/luavm"
 	"github.com/bitebait/otz/internal/otbm"
+	"github.com/bitebait/otz/internal/persist"
 	"github.com/bitebait/otz/internal/position"
 	"github.com/bitebait/otz/internal/tools"
 	"github.com/bitebait/otz/internal/world"
@@ -658,6 +659,7 @@ type fakeUnit struct {
 	monster                        bool
 	skull                          enums.Skulls
 	storage                        map[uint32]string
+	textStorage                    map[persist.StorageKey]string
 	events                         []string
 	conds                          map[[2]uint32]bool
 	condSlots                      map[[3]int64]bool
@@ -731,14 +733,47 @@ func (u *fakeUnit) SkullType(t Creature) enums.Skulls {
 	return t.Skull()
 }
 
-func (u *fakeUnit) Storage(key uint32) (string, bool) { v, ok := u.storage[key]; return v, ok }
+func (u *fakeUnit) Storage(key uint32) (string, bool) {
+	v, ok := u.storage[key]
+	return v, ok
+}
 
 func (u *fakeUnit) SetStorage(key uint32, value string) bool {
+	if u.storage == nil {
+		u.storage = make(map[uint32]string)
+	}
 	u.storage[key] = value
 	return true
 }
 
 func (u *fakeUnit) EraseStorage(key uint32) { delete(u.storage, key) }
+
+func (u *fakeUnit) StorageByKey(key persist.StorageKey) (string, bool) {
+	if number, ok := key.Uint32(); ok {
+		return u.Storage(number)
+	}
+	v, ok := u.textStorage[key]
+	return v, ok
+}
+
+func (u *fakeUnit) SetStorageByKey(key persist.StorageKey, value string) bool {
+	if number, ok := key.Uint32(); ok {
+		return u.SetStorage(number, value)
+	}
+	if u.textStorage == nil {
+		u.textStorage = make(map[persist.StorageKey]string)
+	}
+	u.textStorage[key] = value
+	return true
+}
+
+func (u *fakeUnit) EraseStorageByKey(key persist.StorageKey) {
+	if number, ok := key.Uint32(); ok {
+		u.EraseStorage(number)
+		return
+	}
+	delete(u.textStorage, key)
+}
 
 func (u *fakeUnit) Events() []string { return append([]string(nil), u.events...) }
 

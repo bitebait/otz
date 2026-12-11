@@ -354,7 +354,7 @@ func TestDoSaveServerSelectsPlayerSaveMode(t *testing.T) {
 			player.Saving = true
 			player.Balance = 50
 			player.Inventory = []persist.ItemRecord{{Slot: 1, ID: 2148, Count: 3}}
-			player.Storage = []persist.StorageEntry{{Key: 100, Value: "saved"}}
+			player.Storage = []persist.StorageEntry{{Key: persist.NumericStorageKey(100), Value: "saved"}}
 			host := playerSaveHost{savePlayer: func(shallow bool) {
 				if !store.SavePlayer(&player, false, shallow) {
 					t.Fatal("failed to save player")

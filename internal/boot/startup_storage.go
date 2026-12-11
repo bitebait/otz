@@ -161,9 +161,20 @@ func (s *Server) otbOnlyCatalog(otb string, opt items.Options) (*items.Catalog, 
 	return cat, err
 }
 
-func (s *Server) initStore(options db.Options) {
+func (s *Server) initStore(options db.Options) error {
+	layout, warnings, err := persist.PrepareStorage(s.DB)
+	if err != nil {
+		return err
+	}
+	for _, warning := range warnings {
+		s.out.line("> WARNING: " + warning.Error())
+	}
+	s.scriptDeps.PlayerTextStorageDisabled = !layout.PlayerTextEnabled()
+	s.scriptDeps.GlobalTextStorageDisabled = !layout.GlobalTextEnabled()
+
 	cfg := s.Config
 	storeConfig := persist.Config{
+		StorageLayout:         &layout,
 		Holder:                s.ConfigHolder,
 		GenerateAccountSalt:   cfg.Bool(config.GenerateAccountSalt),
 		TileBasedHouseStorage: cfg.String(config.HouseDataStorage) == "binary-tilebased",
@@ -181,4 +192,5 @@ func (s *Server) initStore(options db.Options) {
 		Logger:                s.slog,
 	}
 	s.initPersistence(storeConfig, options)
+	return nil
 }

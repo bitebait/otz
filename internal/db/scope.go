@@ -113,6 +113,25 @@ func (s *scope) Begin() (Tx, error) {
 	return s.begin(nil)
 }
 
+// BeginReadCommitted starts a write transaction with statement-level snapshots on MySQL.
+func BeginReadCommitted(s Scope) (Tx, error) {
+	if s.Engine() != EngineMySQL {
+		return s.Begin()
+	}
+	if scope, ok := s.(interface{ BeginReadCommitted() (Tx, error) }); ok {
+		return scope.BeginReadCommitted()
+	}
+	return nil, ErrTxScope
+}
+
+// BeginReadCommitted reserves the scope with transaction-local isolation.
+func (s *scope) BeginReadCommitted() (Tx, error) {
+	if err := s.claim(); err != nil {
+		return nil, err
+	}
+	return s.c.BeginContext(ReadCommittedWriteContext(context.Background()))
+}
+
 func (s *scope) begin(options *sql.TxOptions) (Tx, error) {
 	if err := s.claim(); err != nil {
 		return nil, err

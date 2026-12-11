@@ -78,7 +78,7 @@ func populatedArguments(t *testing.T) map[reflect.Type]reflect.Value {
 		},
 		persist.CharacterCreation{AccountID: 42, Name: "Test Player", Position: pos},
 		&persist.PlayerRecord{GUID: 43, AccountID: 42, Level: 10},
-		map[uint32]string{1: "test value"},
+		map[persist.StorageKey]string{"1": "test value"},
 		[]persist.DeathKiller{{PlayerGUID: 44, Last: true}},
 		&persist.GuildKill{GuildID: 1, WarID: 2},
 		[]persist.HouseSync{{ID: 1, Flags: persist.HouseSyncPrice, Price: 100}},

@@ -12,7 +12,7 @@ import (
 // Statement captures a database operation for assertions about SQL and transaction boundaries.
 type Statement struct {
 	Kind string // "query", "store", "exec", "begin", "commit", "rollback"
-	SQL  string // Empty for begin, commit, and rollback.
+	SQL  string // Begin may include a transaction setup command.
 	Args []any  // Used only for exec.
 	InTx bool
 }
@@ -109,8 +109,17 @@ func (s *spyScope) Exec(q string, args ...any) (db.ExecResult, error) {
 
 // Begin records the transaction attempt and wraps successful transactions to track their statements.
 func (s *spyScope) Begin() (db.Tx, error) {
-	s.spy.add(Statement{Kind: "begin"})
-	tx, err := s.Scope.Begin()
+	return s.begin(s.Scope.Begin, "")
+}
+
+// BeginReadCommitted records the isolation command issued by the driver.
+func (s *spyScope) BeginReadCommitted() (db.Tx, error) {
+	return s.begin(func() (db.Tx, error) { return db.BeginReadCommitted(s.Scope) }, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+}
+
+func (s *spyScope) begin(begin func() (db.Tx, error), setup string) (db.Tx, error) {
+	s.spy.add(Statement{Kind: "begin", SQL: setup})
+	tx, err := begin()
 	if err != nil {
 		return nil, err
 	}
