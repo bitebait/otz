@@ -976,3 +976,137 @@ func TestHouseDuplicateAccessExpressions(t *testing.T) {
 		t.Error("new edition should replace all old rules")
 	}
 }
+
+// longHouseLine returns a line of exactly n bytes made of fill bytes and a trailing wildcard.
+func longHouseLine(prefix, fill string, n int) string {
+	return prefix + strings.Repeat(fill, n-len(prefix)-1) + "*"
+}
+
+func TestHouseAccessExpressionLengthBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		line        string
+		wantRegexes int
+		visitor     string
+		wantVisitor bool
+	}{
+		{"99 bytes", longHouseLine("", "a", 99), 1, strings.Repeat("a", 98) + "zz", true},
+		{"100 bytes", longHouseLine("", "a", 100), 1, strings.Repeat("a", 99) + "zz", true},
+		{"101 bytes", longHouseLine("", "a", 101), 0, strings.Repeat("a", 100) + "zz", false},
+		{"100 bytes with edge spaces and tabs", " \t " + longHouseLine("", "a", 100) + " \t ", 1, strings.Repeat("a", 99), true},
+		{"101 bytes with edge spaces and tabs", "\t " + longHouseLine("", "a", 101) + " \t", 0, strings.Repeat("a", 100), false},
+		{"101 bytes that trim to 100", " " + longHouseLine("", "a", 100) + " ", 1, strings.Repeat("a", 99), true},
+		{"Latin-1 100 bytes", longHouseLine("", "\xe9", 100), 1, strings.Repeat("\xe9", 99) + "x", true},
+		{"Latin-1 101 bytes", longHouseLine("", "\xe9", 101), 0, strings.Repeat("\xe9", 100) + "x", false},
+		{"negated 100 bytes", longHouseLine("!", "b", 100), 1, strings.Repeat("b", 98) + "q", false},
+		{"negated 101 bytes", longHouseLine("!", "b", 101), 0, strings.Repeat("b", 99) + "q", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var l accessList
+			if ignored := l.parse(tc.line+"\n", nil); ignored != 0 {
+				t.Fatalf("ignored entries = %d, want 0 (over-long lines are dropped, not counted)", ignored)
+			}
+			if len(l.regexes) != tc.wantRegexes {
+				t.Fatalf("compiled expressions = %d, want %d", len(l.regexes), tc.wantRegexes)
+			}
+			if got := l.isInList(&Player{Creature: Creature{name: tc.visitor}}); got != tc.wantVisitor {
+				t.Fatalf("access for %q = %t, want %t", tc.visitor, got, tc.wantVisitor)
+			}
+		})
+	}
+}
+
+func TestHouseAccessExpressionLatin1Bytes(t *testing.T) {
+	for b := 0x80; b <= 0xFF; b++ {
+		var l accessList
+		l.parse(string([]byte{byte(b), '*'})+"\n", nil)
+		hit := &Player{Creature: Creature{name: string([]byte{byte(b), 'x'})}}
+		miss := &Player{Creature: Creature{name: "x" + string([]byte{byte(b)})}}
+		if len(l.regexes) != 1 || !l.isInList(hit) || l.isInList(miss) {
+			t.Fatalf("byte 0x%02X: expressions = %d, hit = %t, miss = %t", b, len(l.regexes), l.isInList(hit), l.isInList(miss))
+		}
+	}
+}
+
+func TestHouseAccessExpressionCapAndPrecedence(t *testing.T) {
+	distinct := func(n int) string { return numberedHouseList("e%d*\n", n) }
+	tooLong := longHouseLine("", "z", 101) + "\n"
+	for _, tc := range []struct {
+		name        string
+		raw         string
+		wantRegexes int
+		wantIgnored int
+	}{
+		{"32 distinct expressions", distinct(32), 32, 0},
+		{"33rd distinct expression is ignored", distinct(33), 32, 1},
+		{"duplicates never use a slot", distinct(32) + "e1*\nE1*\n" + distinct(1), 32, 0},
+		{"negated twin is a separate expression", "a*\n!a*\n", 2, 0},
+		{"over-long line is dropped before the cap", distinct(32) + tooLong, 32, 0},
+		{"33rd after an over-long line is still counted", distinct(32) + tooLong + "extra*\n", 32, 1},
+		{"over-long line does not use an entry slot", numberedHouseList("p%d\n", 99) + tooLong + "last\n", 0, 0},
+		{"entry cap counts a valid line after 100 entries", numberedHouseList("p%d\n", 100) + tooLong + "late*\n", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var l accessList
+			if got := l.parse(tc.raw, &houseListLookupProbe{}); got != tc.wantIgnored {
+				t.Errorf("ignored entries = %d, want %d", got, tc.wantIgnored)
+			}
+			if len(l.regexes) != tc.wantRegexes {
+				t.Errorf("compiled expressions = %d, want %d", len(l.regexes), tc.wantRegexes)
+			}
+		})
+	}
+}
+
+func TestHouseAccessGuildLineLengthBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		line      string
+		wantCalls int
+	}{
+		{"100 bytes", "r@" + strings.Repeat("g", 98), 1},
+		{"101 bytes", "r@" + strings.Repeat("g", 99), 0},
+		{"100 bytes after trimming", "\t " + "r@" + strings.Repeat("g", 98) + " \t", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var l accessList
+			q := &houseListLookupProbe{}
+			l.parse(tc.line+"\n", q)
+			if len(q.guildCalls) != tc.wantCalls {
+				t.Fatalf("guild lookups = %d, want %d", len(q.guildCalls), tc.wantCalls)
+			}
+		})
+	}
+}
+
+func TestHousePersistedAccessListKeepsExpressionBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		text        string
+		wantRegexes int
+		wantGuest   bool
+	}{
+		{"100 bytes", longHouseLine("", "a", 100) + "\n", 1, true},
+		{"101 bytes", longHouseLine("", "a", 101) + "\n", 0, false},
+		{"100 bytes with edge whitespace", "\t " + longHouseLine("", "a", 100) + " \t\n", 1, true},
+		{"33 expressions", numberedHouseList("a%dx*\n", 33) + longHouseLine("", "a", 100) + "\n", 32, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := NewGame(nil, nil)
+			h := g.Houses.Get(17, true)
+			rows := []persist.HouseState{{ID: 17, Owner: 99}}
+			lists := map[uint32][]persist.HouseAccessList{17: {{ListID: GuestList, Text: tc.text}}}
+			g.applyHouseState(0, rows, lists, true, nil)
+			if got, _ := h.AccessList(GuestList); got != tc.text {
+				t.Fatalf("stored text = %q, want %q", got, tc.text)
+			}
+			if len(h.guestList.regexes) != tc.wantRegexes {
+				t.Fatalf("compiled expressions = %d, want %d", len(h.guestList.regexes), tc.wantRegexes)
+			}
+			visitor := &Player{Creature: Creature{g: g, name: strings.Repeat("a", 99) + "q"}, guid: 5}
+			if got := h.AccessLevel(visitor) == HouseGuest; got != tc.wantGuest {
+				t.Fatalf("visitor is a guest = %t, want %t", got, tc.wantGuest)
+			}
+		})
+	}
+}
