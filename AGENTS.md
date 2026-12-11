@@ -22,6 +22,7 @@ make build
 # Format and static checks (staticcheck is optional; make lint skips it if absent)
 gofmt -s -l cmd internal scripts tools
 go vet ./...
+go run ./tools/archlint
 staticcheck ./cmd/... ./internal/...
 
 # Package tests (run changed packages and their reverse importers in both modes)
@@ -30,6 +31,10 @@ go test -tags=tfsassert -count=1 ./internal/<pkg>
 
 # Race tests require CGO and a C compiler. CI enables CGO for these tests.
 go test -race -count=20 ./internal/<pkg>
+
+# Local Compose stack and Linux Docker persistence smoke
+bash deploy/docker-local.sh
+bash deploy/docker-smoke.sh
 
 # Full Makefile check (lint, unit/package tests, and boot suite)
 make check
