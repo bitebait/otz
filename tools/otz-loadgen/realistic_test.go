@@ -1387,7 +1387,8 @@ func TestRealisticAdmissionDeadline(t *testing.T) {
 					expectEOF(peer)
 				}
 
-				r.start = time.Now()
+				// A coarse clock can report zero for work that finishes inside one tick.
+				r.start = time.Now().Add(-time.Second)
 				r.duration = time.Hour
 				if tc.ownTimeout {
 					// Long enough for the handshake the test answers immediately,

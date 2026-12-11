@@ -203,6 +203,8 @@ func startRemovalSession(t *testing.T) *removalSession {
 	}
 	p := realisticFixturePlayer(t, loginLn.Addr().String(), a, realisticCatalog(t))
 	p.profile = hunter
+	// A coarse clock can report zero for work that finishes inside one tick.
+	p.r.start = time.Now().Add(-time.Second)
 	p.r.pacer.ctx = testclient.WithConnDial(t.Context(), func(addr string, src net.IP) (net.Conn, error) {
 		c, err := netw.Dial(addr, src)
 		if err != nil || addr != gameAddr {
