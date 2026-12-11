@@ -34,6 +34,7 @@ Configure these optional controls in `config.lua` or in the production profile. 
 
 - `maxPacketsPerSecond` limits complete client frames per session. A session that goes over that limit is closed.
 - `maxConnectionsPerIP` and `maxConnections` limit concurrent connections across all ports. The server reserves a slot before the handshake and releases it on close. Allow for players sharing one public IP.
+- The connection-rate table tracks at most 65,536 client addresses at once. When it is full after a sweep, new untracked addresses are refused without evicting tracked history or active blocks, and a warning is logged at most once a minute.
 - `firstPacketTimeoutMs` covers the first complete frame, including any PROXY header. `readTimeoutMs` and `writeTimeoutMs` set subsequent I/O deadlines.
 - With `proxyProtocol` enabled, `proxyTrustedCIDRs` defines which proxies may supply the client IP used for connection limits and bans. Test login through the proxy before going live.
 - Use login throttling and the Account Manager quota when you allow in-game registration. See the settings in `deploy/config.production.lua` and the password guidance above. The quota tracks at most 65,536 addresses at once; while that table is full, new addresses cannot create accounts until older entries leave the window.

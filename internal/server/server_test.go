@@ -1343,6 +1343,245 @@ func TestPurgeDropsStaleConnectCounts(t *testing.T) {
 	}
 }
 
+// fillConnects stores n tracked addresses starting at first, all last seen at
+// the injected clock with no active block.
+func fillConnects(m *Manager, first uint32, n int, lastSeen time.Time) {
+	m.limMu.Lock()
+	defer m.limMu.Unlock()
+	for i := 0; i < n; i++ {
+		m.connects[first+uint32(i)] = &connectBlock{startTime: lastSeen.UnixMilli(), count: 1}
+	}
+}
+
+func connectCount(m *Manager) int {
+	m.limMu.Lock()
+	defer m.limMu.Unlock()
+	return len(m.connects)
+}
+
+func TestAcceptConnectionTableCapacity(t *testing.T) {
+	ck := &clock{time.Unix(1_700_000_000, 0)}
+	m := NewManager(Options{Now: ck.now})
+	if !m.acceptConnection(1) {
+		t.Fatal("first connection refused")
+	}
+	fillConnects(m, 2, maxConnectIPs-2, ck.now())
+	last := uint32(maxConnectIPs + 10)
+	if got := connectCount(m); got != maxConnectIPs-1 {
+		t.Fatalf("entries = %d, want %d", got, maxConnectIPs-1)
+	}
+	if !m.acceptConnection(last) || connectCount(m) != maxConnectIPs {
+		t.Fatalf("the address that fills the table was refused, entries = %d", connectCount(m))
+	}
+	first := m.connects[1]
+	for _, ip := range []uint32{maxConnectIPs + 11, maxConnectIPs + 12, 0xFFFFFFFE} {
+		if m.acceptConnection(ip) {
+			t.Fatalf("new address %#x accepted at capacity", ip)
+		}
+		if _, ok := m.connects[ip]; ok {
+			t.Fatalf("refused address %#x was inserted", ip)
+		}
+	}
+	if connectCount(m) != maxConnectIPs || m.connects[1] != first || m.connects[last] == nil {
+		t.Fatalf("a refusal changed the table, entries = %d", connectCount(m))
+	}
+	if !m.acceptConnection(1) || first.count != 2 {
+		t.Fatalf("tracked address refused at capacity, count = %d", first.count)
+	}
+	if m.acceptConnection(0) {
+		t.Fatal("IP 0 must stay refused")
+	}
+}
+
+func TestAcceptConnectionKnownAddressKeepsItsBlockAtCapacity(t *testing.T) {
+	ck := &clock{time.Unix(1_700_000_000, 0)}
+	m := NewManager(Options{Now: ck.now})
+	const flooder = uint32(7)
+	for i := 0; i <= connectMax; i++ {
+		m.acceptConnection(flooder)
+	}
+	fillConnects(m, 100, maxConnectIPs-1, ck.now())
+	if connectCount(m) != maxConnectIPs {
+		t.Fatalf("entries = %d", connectCount(m))
+	}
+	ck.t = ck.t.Add(connectWindow + time.Millisecond)
+	if m.acceptConnection(flooder) {
+		t.Fatal("flooding address was not blocked at capacity")
+	}
+	ck.t = ck.t.Add(connectBlockTime / 2)
+	if m.acceptConnection(flooder) {
+		t.Fatal("block ended early at capacity")
+	}
+	if connectCount(m) != maxConnectIPs {
+		t.Fatalf("a block check changed the table size to %d", connectCount(m))
+	}
+	ck.t = ck.t.Add(connectBlockTime)
+	if !m.acceptConnection(flooder) {
+		t.Fatal("block did not release at capacity")
+	}
+}
+
+func TestAcceptConnectionPurgeReopensSlots(t *testing.T) {
+	tests := []struct {
+		name       string
+		age        time.Duration // age of the filler entries at the attempt
+		sincePurge time.Duration // time since the last purge at the attempt
+		sinceSweep time.Duration // time since the last forced sweep, zero when none ran
+		active     bool          // fillers carry an unexpired block
+		accepted   bool
+		entries    int
+	}{
+		{name: "purge not due and sweep too recent keeps stale entries", age: 2 * time.Hour, sincePurge: purgeEvery - time.Second, sinceSweep: fullSweepEvery - time.Second, entries: maxConnectIPs},
+		{name: "purge not due, sweep due and entries stale", age: 2 * time.Hour, sincePurge: purgeEvery - time.Second, sinceSweep: fullSweepEvery, accepted: true, entries: 1},
+		{name: "purge not due, first sweep and entries stale", age: 2 * time.Hour, sincePurge: purgeEvery - time.Second, accepted: true, entries: 1},
+		{name: "sweep due but entries young", age: connectPurgeAge, sincePurge: purgeEvery - time.Second, sinceSweep: fullSweepEvery, entries: maxConnectIPs},
+		{name: "purge due but entries young", age: connectPurgeAge, sincePurge: purgeEvery, entries: maxConnectIPs},
+		{name: "purge due and entries stale", age: connectPurgeAge + time.Millisecond, sincePurge: purgeEvery, accepted: true, entries: 1},
+		{name: "purge due but blocks active", age: 2 * time.Hour, sincePurge: purgeEvery, active: true, entries: maxConnectIPs},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ck := &clock{time.Unix(1_700_000_000, 0)}
+			m := NewManager(Options{Now: ck.now})
+			m.limMu.Lock()
+			m.lastPurge = ck.now().Add(-tt.sincePurge)
+			if tt.sinceSweep != 0 {
+				m.lastConnectSweep = ck.now().Add(-tt.sinceSweep)
+			}
+			m.limMu.Unlock()
+			fillConnects(m, 100, maxConnectIPs, ck.now().Add(-tt.age))
+			if tt.active {
+				m.limMu.Lock()
+				for _, it := range m.connects {
+					it.blockTime = ck.now().Add(time.Second).UnixMilli()
+				}
+				m.limMu.Unlock()
+			}
+			if got := m.acceptConnection(1); got != tt.accepted {
+				t.Fatalf("accepted = %v, want %v", got, tt.accepted)
+			}
+			if got := connectCount(m); got != tt.entries {
+				t.Fatalf("entries = %d, want %d", got, tt.entries)
+			}
+			if _, ok := m.connects[1]; ok != tt.accepted {
+				t.Fatalf("new address stored = %v, want %v", ok, tt.accepted)
+			}
+		})
+	}
+}
+
+func TestAcceptConnectionFullTableSweepsOncePerMinute(t *testing.T) {
+	ck := &clock{time.Unix(1_700_000_000, 0)}
+	m := NewManager(Options{Now: ck.now})
+	m.limMu.Lock()
+	m.lastPurge = ck.now()
+	m.limMu.Unlock()
+	fillConnects(m, 100, maxConnectIPs, ck.now())
+	if m.acceptConnection(1) {
+		t.Fatal("new address accepted while every entry is young")
+	}
+	// The entries age past the purge age right after the sweep that kept them.
+	m.limMu.Lock()
+	for _, it := range m.connects {
+		it.startTime = ck.now().Add(-2 * connectPurgeAge).UnixMilli()
+	}
+	m.limMu.Unlock()
+	ck.t = ck.t.Add(fullSweepEvery - time.Second)
+	if m.acceptConnection(1) || connectCount(m) != maxConnectIPs {
+		t.Fatal("a second sweep ran inside the spacing")
+	}
+	ck.t = ck.t.Add(time.Second)
+	if !m.acceptConnection(1) || connectCount(m) != 1 {
+		t.Fatalf("the sweep after the spacing did not reopen the table, entries = %d", connectCount(m))
+	}
+}
+
+func TestAcceptConnectionFullTableWarnsOncePerMinute(t *testing.T) {
+	logs := &syncBuf{}
+	ck := &clock{time.Unix(1_700_000_000, 0)}
+	m := NewManager(Options{Now: ck.now, Log: textlog.New(textlog.Options{Console: logs})})
+	m.limMu.Lock()
+	m.lastPurge = ck.now()
+	m.limMu.Unlock()
+	fillConnects(m, 100, maxConnectIPs, ck.now())
+	const marker = "The connection table is full"
+	warnings := func() int { return strings.Count(logs.String(), marker) }
+	refuse := func(n int) {
+		for i := 0; i < n; i++ {
+			if m.acceptConnection(1) {
+				t.Fatal("new address accepted at capacity")
+			}
+		}
+	}
+	refuse(1)
+	if warnings() != 1 || !strings.Contains(logs.String(), "(0 refused since the last warning)") {
+		t.Fatalf("first refusal log: %q", logs.String())
+	}
+	refuse(4)
+	ck.t = ck.t.Add(fullSweepEvery - time.Millisecond)
+	refuse(1)
+	if warnings() != 1 {
+		t.Fatalf("a refusal inside the spacing logged again: %q", logs.String())
+	}
+	ck.t = ck.t.Add(time.Millisecond)
+	refuse(1)
+	if warnings() != 2 || !strings.Contains(logs.String(), "(5 refused since the last warning)") {
+		t.Fatalf("refusal after the spacing: %q", logs.String())
+	}
+	if m.acceptConnection(100) != true {
+		t.Fatal("a tracked address must not be refused by the full table")
+	}
+	if warnings() != 2 {
+		t.Fatal("a tracked address produced the full-table warning")
+	}
+}
+
+func TestAcceptConnectionCapacityIsHeldUnderConcurrency(t *testing.T) {
+	ck := &clock{time.Unix(1_700_000_000, 0)}
+	m := NewManager(Options{Now: ck.now})
+	m.acceptConnection(1)
+	const room, workers, perWorker = 1000, 8, 400
+	fillConnects(m, 2, maxConnectIPs-1-room, ck.now())
+	var accepted atomic.Int32
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < perWorker; i++ {
+				if m.acceptConnection(uint32(1<<20 + w*perWorker + i)) {
+					accepted.Add(1)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if accepted.Load() != room || connectCount(m) != maxConnectIPs {
+		t.Fatalf("accepted = %d, entries = %d, want %d and %d", accepted.Load(), connectCount(m), room, maxConnectIPs)
+	}
+}
+
+func TestAcceptConnectionCapacityUsesForwardedAddress(t *testing.T) {
+	svc := echo("e", nil)
+	svc.ProxyProtocol = true
+	m, addr := start(t, proxyOpts(nil), svc)
+	known := uint32(7)<<24 | 0x000200C0
+	fillConnects(m, 100, maxConnectIPs-1, m.now())
+	m.limMu.Lock()
+	m.connects[known] = &connectBlock{startTime: m.now().UnixMilli(), count: 1}
+	m.limMu.Unlock()
+	hello := frame([]byte{0x42, 'x'}, netmsg.SendFlags{})
+	c := dial(t, addr)
+	writeShield(t, c, append([]byte("PROXY TCP4 192.0.2.7 127.0.0.1 123 7171\r\n"), hello...))
+	checkEcho(t, c, "e1:x")
+	c = dial(t, addr)
+	writeShield(t, c, append([]byte("PROXY TCP4 192.0.2.99 127.0.0.1 123 7171\r\n"), hello...))
+	expectClosed(t, c)
+	if connectCount(m) != maxConnectIPs {
+		t.Fatalf("entries = %d, want %d", connectCount(m), maxConnectIPs)
+	}
+}
+
 func TestIPString(t *testing.T) {
 	if got := ipToUint32(net.IPv4(127, 0, 0, 1)); got != 0x0100007F {
 		t.Fatalf("ipToUint32 = %#x", got)
@@ -1484,5 +1723,18 @@ func TestAddLoopbackDoesNotBindWildcard(t *testing.T) {
 	}
 	if got := bound.String(); got != "127.0.0.1:7175" {
 		t.Fatalf("dedicated bind = %s", got)
+	}
+}
+
+func BenchmarkAcceptConnectionSaturated(b *testing.B) {
+	ck := &clock{time.Unix(1_700_000_000, 0)}
+	m := NewManager(Options{Now: ck.now})
+	m.acceptConnection(1)
+	fillConnects(m, 2, maxConnectIPs-1, ck.now())
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if m.acceptConnection(uint32(maxConnectIPs + 1 + i&0xFFFF)) {
+			b.Fatal("a new address was accepted at capacity")
+		}
 	}
 }

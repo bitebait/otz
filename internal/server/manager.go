@@ -139,7 +139,11 @@ type Manager struct {
 	logins    map[uint32]*loginBlock
 	connects  map[uint32]*connectBlock
 	lastPurge time.Time
-	rsaWarn   rsaWarnGate
+	// Full connect table: last forced sweep, last warning and refusals since it.
+	lastConnectSweep time.Time
+	fullNoticeAt     time.Time
+	fullRefused      uint64
+	rsaWarn          rsaWarnGate
 }
 
 // NewManager copies the trusted proxy prefixes and fills default deadlines.
