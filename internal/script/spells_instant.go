@@ -12,26 +12,32 @@ import (
 	"github.com/bitebait/otz/internal/world"
 )
 
-func instantSpellBucket(first byte) byte {
-	if 'A' <= first && first <= 'Z' {
-		return first + ('a' - 'A')
+func foldSpellByte(b byte) byte {
+	if 'A' <= b && b <= 'Z' {
+		return b + ('a' - 'A')
 	}
-	return first
+	return b
 }
 
 // Prefer the longest instant spell prefix, folding only ASCII case.
 func (s *Spells) getInstantSpell(words string) *InstantSpell {
 	s.instantWords()
-	result := s.emptyInstant
 	if words == "" {
-		return result
+		return s.emptyInstant
 	}
-	for _, is := range s.instantByFirstByte[instantSpellBucket(words[0])] {
-		n := len(is.words)
-		if len(words) >= n && equalASCIIFold(words[:n], is.words) {
-			result = is
-			break
+	bucket := &s.instantByFirstByte[foldSpellByte(words[0])]
+	result := bucket.single
+	if bucket.bySecondByte != nil && len(words) >= 2 {
+		for _, is := range bucket.bySecondByte[foldSpellByte(words[1])] {
+			n := len(is.words)
+			if len(words) >= n && equalASCIIFold(words[2:n], is.words[2:]) {
+				result = is
+				break
+			}
 		}
+	}
+	if result == nil {
+		result = s.emptyInstant
 	}
 	if result != nil && len(words) > len(result.words) {
 		param := words[len(result.words):]
