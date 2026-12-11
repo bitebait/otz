@@ -328,10 +328,22 @@ func (m *NetworkMessage) PutPadding(amount int) {
 }
 
 // PutPosition appends X and Y as uint16 and Z as a byte.
+// One check covers the common five-byte write. A short tail keeps the field order, so a later byte can still fit alone.
 func (m *NetworkMessage) PutPosition(p position.Position) {
-	m.PutU16(p.X)
-	m.PutU16(p.Y)
-	m.PutU8(uint8(p.Z))
+	if !m.hasSpace(5) {
+		m.PutU16(p.X)
+		m.PutU16(p.Y)
+		m.PutU8(uint8(p.Z))
+		return
+	}
+	b := m.buf[m.pos : int(m.pos)+5]
+	b[0] = byte(p.X)
+	b[1] = byte(p.X >> 8)
+	b[2] = byte(p.Y)
+	b[3] = byte(p.Y >> 8)
+	b[4] = byte(p.Z)
+	m.pos += 5
+	m.size += 5
 }
 
 // Payload aliases the written bytes.

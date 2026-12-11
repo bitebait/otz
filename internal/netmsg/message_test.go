@@ -4,7 +4,10 @@ package netmsg
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
+
+	"github.com/bitebait/otz/internal/position"
 )
 
 // FuzzMessageReaders drives the receive-side readers with a byte script. The script selects
@@ -101,4 +104,79 @@ func FuzzMessageReaders(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestPutPositionWritableTail(t *testing.T) {
+	points := []position.Position{
+		{X: 0, Y: 65535, Z: 255},
+		{X: 65535, Y: 0, Z: 0},
+	}
+	for _, p := range points {
+		wire := positionWire(p)
+		roomy := NewNetworkMessage()
+		roomy.PutPosition(p)
+		fields := NewNetworkMessage()
+		fields.PutU16(p.X)
+		fields.PutU16(p.Y)
+		fields.PutU8(uint8(p.Z))
+		if !bytes.Equal(roomy.Payload(), fields.Payload()) || !bytes.Equal(roomy.Payload(), wire) {
+			t.Fatalf("position %+v fast %x fields %x", p, roomy.Payload(), fields.Payload())
+		}
+		for k := 0; k <= 5; k++ {
+			m := NewNetworkMessage()
+			start := uint16(MaxSize - 17 - k)
+			m.ResetTo(start)
+			m.PutPosition(p)
+			want := legacyPositionTail(k, p)
+			n := len(want)
+			if int(m.Position()-start) != n || int(m.Size()) != n {
+				t.Fatalf("k=%d cursor=%d size=%d, want %d", k, m.Position()-start, m.Size(), n)
+			}
+			if n > 0 && !bytes.Equal(m.buf[start:start+uint16(n)], want) {
+				t.Fatalf("k=%d wrote %x, want %x", k, m.buf[start:start+uint16(n)], want)
+			}
+			if int(start)+n < MaxSize && m.buf[start+uint16(n)] != 0 {
+				t.Fatalf("k=%d wrote past the tail", k)
+			}
+		}
+	}
+}
+
+// legacyPositionTail is the field order: a uint16 that does not fit is skipped and a later byte may still fit.
+func legacyPositionTail(k int, p position.Position) []byte {
+	rem := k
+	var out []byte
+	take := func(b []byte) {
+		if len(b) > rem {
+			return
+		}
+		out = append(out, b...)
+		rem -= len(b)
+	}
+	var x, y [2]byte
+	binary.LittleEndian.PutUint16(x[:], p.X)
+	binary.LittleEndian.PutUint16(y[:], p.Y)
+	take(x[:])
+	take(y[:])
+	take([]byte{uint8(p.Z)})
+	return out
+}
+
+func positionWire(p position.Position) []byte {
+	var wire [5]byte
+	binary.LittleEndian.PutUint16(wire[0:], p.X)
+	binary.LittleEndian.PutUint16(wire[2:], p.Y)
+	wire[4] = uint8(p.Z)
+	return wire[:]
+}
+
+func BenchmarkPutPosition(b *testing.B) {
+	m := NewNetworkMessage()
+	p := position.Position{X: 32000, Y: 31000, Z: 7}
+	b.ReportAllocs()
+	for b.Loop() {
+		m.SetPosition(CryptoHeaderSize)
+		m.SetSize(0)
+		m.PutPosition(p)
+	}
 }
