@@ -119,8 +119,13 @@ func playerSaveFlag(d db.DB, guid uint32, world *int32, lock bool) (bool, error)
 	q := "SELECT `save` FROM `players` WHERE `id` = " + u(guid)
 	var args []any
 	if world != nil {
-		q = "SELECT `save` FROM `players` WHERE `id` = ? AND `world_id` = ?"
-		args = []any{guid, *world}
+		if d.Engine() == db.EngineMySQL {
+			// Typed integers in decimal keep this fixed read on the text protocol.
+			q += " AND `world_id` = " + i(*world)
+		} else {
+			q = "SELECT `save` FROM `players` WHERE `id` = ? AND `world_id` = ?"
+			args = []any{guid, *world}
+		}
 	}
 	q += " LIMIT 1"
 	if lock {
