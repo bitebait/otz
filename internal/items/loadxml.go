@@ -78,10 +78,7 @@ func readItemXMLString(node *tools.XMLNode, name string) (string, bool) {
 }
 
 func (l *loader) loadFromXml(xmlPath string) error {
-	randPath := l.opt.RandomizationPath
-	if randPath == "" {
-		randPath = defaultRandomizationPath(xmlPath)
-	}
+	randPath := l.randomizationPath(xmlPath)
 	itemDoc, err := tools.ParseXMLFile(xmlPath)
 	paletteDoc, perr := tools.ParseXMLFile(randPath)
 	if err != nil {
@@ -96,41 +93,48 @@ func (l *loader) loadFromXml(xmlPath string) error {
 	}
 
 	itemRoot, paletteRoot := itemDoc.Root, paletteDoc.Root
-	if itemRoot.Name != "items" {
+	if err := checkXMLRoot(itemDoc, "items"); err != nil {
 		l.warn("[Warning - Items::loadFromXml] Malformed items file.")
-		return fmt.Errorf("%s: %w", xmlPath, ErrMalformed)
+		return err
 	}
-	if paletteRoot.Name != "randomization" {
+	if err := checkXMLRoot(paletteDoc, "randomization"); err != nil {
 		l.warn("[Warning - Items::loadFromXml] Malformed randomization file.")
-		return fmt.Errorf("%s: %w", randPath, ErrMalformed)
+		return err
 	}
+	l.loadItemNodes(itemRoot)
+	l.loadRandomization(paletteRoot)
+	return nil
+}
 
+func (l *loader) randomizationPath(xmlPath string) string {
+	if l.opt.RandomizationPath != "" {
+		return l.opt.RandomizationPath
+	}
+	return defaultRandomizationPath(xmlPath)
+}
+
+func checkXMLRoot(doc *tools.XMLDoc, expected string) error {
+	if doc.Root.Name != expected {
+		return fmt.Errorf("%s: %w", doc.Path, ErrMalformed)
+	}
+	return nil
+}
+
+func (l *loader) loadItemNodes(itemRoot *tools.XMLNode) {
 	for _, itemNode := range itemRoot.Children {
 		if itemNode.Name != "item" {
 			continue
 		}
-		if id, ok := itemNode.ReadInteger("id"); ok {
-			l.parseItemNode(itemNode, uint32(id))
-			continue
-		}
-		strValue, ok1 := readItemXMLString(itemNode, "fromid")
-		endValue, ok2 := readItemXMLString(itemNode, "toid")
-		if ok1 && ok2 {
-			intVector := tools.VectorAtoi(tools.ExplodeString(strValue, ";"))
-			endVector := tools.VectorAtoi(tools.ExplodeString(endValue, ";"))
-			if intVector[0] != 0 && endVector[0] != 0 && len(intVector) == len(endVector) {
-				for i := range intVector {
-					l.parseItemNode(itemNode, uint32(intVector[i]))
-					for intVector[i] < endVector[i] {
-						intVector[i]++
-						l.parseItemNode(itemNode, uint32(intVector[i]))
-					}
+		warning := visitItemRanges(itemNode, func(first, last int32) {
+			for id := first; ; id++ {
+				l.parseItemNode(itemNode, uint32(id))
+				if id == last {
+					break
 				}
-			} else {
-				l.warn(fmt.Sprintf("[Warning - Items::loadFromXml] Malformed entry (from: \"%s\", to: \"%s\")", strValue, endValue))
 			}
-		} else {
-			l.warn("[Warning - Items::loadFromXml] No itemid found")
+		})
+		if warning != "" {
+			l.warn("[Warning - Items::loadFromXml] " + warning)
 		}
 	}
 
@@ -142,9 +146,51 @@ func (l *loader) loadFromXml(xmlPath string) error {
 			l.warn(fmt.Sprintf("[Warning - Items::loadFromXml] Item %d is not set as a bed-type.", it.ID))
 		}
 	}
+}
 
-	l.loadRandomization(paletteRoot)
-	return nil
+func visitItemRanges(node *tools.XMLNode, visit func(first, last int32)) string {
+	if id, ok := node.ReadInteger("id"); ok {
+		visit(id, id)
+		return ""
+	}
+	from, hasFrom := readItemXMLString(node, "fromid")
+	to, hasTo := readItemXMLString(node, "toid")
+	if !hasFrom || !hasTo {
+		return "No itemid found"
+	}
+	starts := tools.VectorAtoi(tools.ExplodeString(from, ";"))
+	ends := tools.VectorAtoi(tools.ExplodeString(to, ";"))
+	if starts[0] == 0 || ends[0] == 0 || len(starts) != len(ends) {
+		return fmt.Sprintf("Malformed entry (from: \"%s\", to: \"%s\")", from, to)
+	}
+	for i, start := range starts {
+		visit(start, max(start, ends[i]))
+	}
+	return ""
+}
+
+func randomizationTargets(node *tools.XMLNode) (first, last int32, ok bool) {
+	if id, ok := node.ReadInteger("itemid"); ok {
+		return id, id, true
+	}
+	first, hasFirst := node.ReadInteger("fromid")
+	last, hasLast := node.ReadInteger("toid")
+	return first, max(first, last), hasFirst && hasLast
+}
+
+func lowXMLItemID(id uint32) (uint32, bool) {
+	if id > 20000 && id < 20100 {
+		return id - 20000, true
+	}
+	return id, false
+}
+
+func randomizationChoices(node *tools.XMLNode) (choices []int32, ok bool) {
+	value, ok := readItemXMLString(node, "randomize")
+	if !ok {
+		return nil, false
+	}
+	return tools.VectorAtoi(tools.ExplodeString(value, ";")), true
 }
 
 func (l *loader) loadRandomization(root *tools.XMLNode) {
@@ -164,11 +210,10 @@ func (l *loader) loadRandomization(root *tools.XMLNode) {
 				l.c.randomizationChance = uint8(v)
 			}
 		case "palette":
-			strValue, ok := readItemXMLString(node, "randomize")
+			itemList, ok := randomizationChoices(node)
 			if !ok {
 				continue
 			}
-			itemList := tools.VectorAtoi(tools.ExplodeString(strValue, ";"))
 			if len(itemList) > 1 {
 				if itemList[0] < itemList[1] {
 					fromID, toID = itemList[0], itemList[1]
@@ -186,14 +231,11 @@ func (l *loader) loadRandomization(root *tools.XMLNode) {
 				chance = v
 			}
 
-			if id, ok := node.ReadInteger("itemid"); ok {
-				l.parseRandomizationBlock(id, fromID, toID, chance)
-			} else if id, ok := node.ReadInteger("fromid"); ok {
-				if endID, ok := node.ReadInteger("toid"); ok {
+			if first, last, ok := randomizationTargets(node); ok {
+				for id := first; ; id++ {
 					l.parseRandomizationBlock(id, fromID, toID, chance)
-					for id < endID {
-						id++
-						l.parseRandomizationBlock(id, fromID, toID, chance)
+					if id == last {
+						break
 					}
 				}
 			}
@@ -211,8 +253,8 @@ func (l *loader) parseRandomizationBlock(id, fromID, toID, chance int32) {
 }
 
 func (l *loader) parseItemNode(itemNode *tools.XMLNode, id uint32) {
-	if id > 20000 && id < 20100 {
-		id -= 20000
+	if lowID, remapped := lowXMLItemID(id); remapped {
+		id = lowID
 		t := newItemType()
 		t.ID = uint16(id)
 		if l.cow != nil {
