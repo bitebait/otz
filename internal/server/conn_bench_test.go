@@ -83,11 +83,11 @@ func BenchmarkWriteLoop(b *testing.B) {
 			b.SetBytes(int64(frames * (len(payload) + netmsg.HeaderSize)))
 			for b.Loop() {
 				c.out = make(chan outFrame, frames)
-				queuedAt := time.Now()
+				stamp := c.m.queueStamp(time.Now())
 				for range frames {
 					msg := netmsg.GetOutputMessage()
 					msg.PutStringRaw(payload)
-					c.out <- outFrame{msg: msg, queuedAt: queuedAt}
+					c.out <- outFrame{msg: msg, queuedAt: stamp}
 				}
 				close(c.out)
 				c.writeQueued(tryBurst)
@@ -114,6 +114,16 @@ func (s *benchReadSocket) Read(p []byte) (int, error) {
 func (s *benchReadSocket) SetReadDeadline(deadline time.Time) error {
 	s.deadlines++
 	return s.Conn.SetReadDeadline(deadline)
+}
+
+func BenchmarkConn_Closing(b *testing.B) {
+	c := newConn(NewManager(Options{}), &recordedWriteSocket{}, nil)
+	b.ReportAllocs()
+	for b.Loop() {
+		if c.Closing() {
+			b.Fatal("open connection reported closing")
+		}
+	}
 }
 
 func BenchmarkReadConn(b *testing.B) {

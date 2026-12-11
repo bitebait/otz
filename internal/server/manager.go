@@ -132,6 +132,11 @@ type Manager struct {
 
 	stopFlag atomic.Bool // Lock-free shutdown check for Conn.Send.
 
+	// queueOrigin is the fixed stamp base. Production stores a monotonic time.Now.
+	// An injected clock stores the first stamped instant and is not sampled again here.
+	queueOnce   sync.Once
+	queueOrigin time.Time
+
 	closes [closeProtoCount][closeReasonCount]atomic.Uint64 // Counted outside the game queue. Aged output can increment without a socket close.
 
 	limMu     sync.Mutex
@@ -177,6 +182,19 @@ func NewManager(opts Options) *Manager {
 		m.acceptReady = make(chan struct{})
 	}
 	return m
+}
+
+// queueStamp returns nanoseconds since this manager's fixed origin.
+// Both arguments of a later age check use the same origin, so a backwards injected clock stays negative.
+func (m *Manager) queueStamp(at time.Time) int64 {
+	m.queueOnce.Do(func() {
+		if m.opts.Now != nil {
+			m.queueOrigin = at
+		} else {
+			m.queueOrigin = time.Now()
+		}
+	})
+	return at.Sub(m.queueOrigin).Nanoseconds()
 }
 
 // Add binds the first service on a port. A single-socket service owns its port.

@@ -4,13 +4,17 @@ package server
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"net"
+	"reflect"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
+	"unsafe"
 
 	"github.com/bitebait/otz/internal/netmsg"
 )
@@ -241,14 +245,15 @@ func TestWriteBurstPublishesQueueSlotsTogether(t *testing.T) {
 			defer release()
 			go func() {
 				defer close(writerDone)
-				c.writeBurst([]byte("a1"), time.Now(), queueSize, func(buf []byte) (int, error) {
+				var backlog writeBacklog
+				c.writeBurst([]byte("a1"), c.m.queueStamp(time.Now()), queueSize, func(buf []byte) (int, error) {
 					if string(buf) != "a1b2c3d4" {
 						t.Errorf("burst = %q", buf)
 					}
 					close(attempting)
 					<-resume
 					return tc.sent, nil
-				})
+				}, &backlog)
 			}()
 			awaitTCPEvent(t, attempting)
 			if c.mu.TryLock() {
@@ -407,5 +412,366 @@ func TestWriteLoopSocketBurst(t *testing.T) {
 	buf, err := io.ReadAll(receiver)
 	if err != nil || string(buf) != "firstsecond" || c.aborted.Load() {
 		t.Fatalf("wire=%q err=%v aborted=%v", buf, err, c.aborted.Load())
+	}
+}
+
+func TestClosingDoesNotTakeQueueLock(t *testing.T) {
+	c := newConn(NewManager(Options{}), &recordedWriteSocket{}, nil)
+	c.mu.Lock()
+	var release sync.Once
+	releaseLock := func() { release.Do(c.mu.Unlock) }
+	done := make(chan bool, 1)
+	finished := make(chan struct{})
+	go func() {
+		done <- c.Closing()
+		close(finished)
+	}()
+	// Closing must not take the queue lock. If it does, this still unlocks and waits
+	// so the goroutine is not left blocked when the deadline fails the test.
+	t.Cleanup(func() {
+		releaseLock()
+		<-finished
+	})
+	select {
+	case got := <-done:
+		if got {
+			t.Fatal("a new connection reported close")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Closing waited on the queue lock")
+	}
+	releaseLock()
+	c.mu.Lock()
+	c.finishCloseLocked(false, CloseRequested)
+	c.mu.Unlock()
+	if !c.Closing() {
+		t.Fatal("close was not published")
+	}
+}
+
+func TestQueuedFrameAgeIsStrict(t *testing.T) {
+	start := time.Unix(1_700_000_000, 0)
+	cases := []struct {
+		label    string
+		at       time.Time
+		aged     bool
+		wantCall bool
+	}{
+		{label: "before", at: start.Add(maxQueuedFrameAge - time.Nanosecond), aged: false, wantCall: true},
+		{label: "exact", at: start.Add(maxQueuedFrameAge), aged: false, wantCall: true},
+		{label: "after", at: start.Add(maxQueuedFrameAge + time.Nanosecond), aged: true, wantCall: false},
+		{label: "backwards", at: start.Add(-time.Hour), aged: false, wantCall: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.label, func(t *testing.T) {
+			now := start
+			c := newAgeConn(t, func() time.Time { return now }, &recordedWriteSocket{})
+			if c.m.queueStamp(start) != 0 {
+				t.Fatal("origin moved off the first sample")
+			}
+			msg := netmsg.GetOutputMessage()
+			msg.PutU8(1)
+			if !c.Send(msg) {
+				t.Fatal("send refused")
+			}
+			frame := <-c.out
+			now = tc.at
+			if got := c.countIfAged(frame.queuedAt); got != tc.aged {
+				t.Fatalf("aged=%v want %v", got, tc.aged)
+			}
+			frame.msg.Release()
+			var wantCount uint64
+			if tc.aged {
+				wantCount = 1
+			}
+			called := false
+			boundaries := []frameBoundary{{end: 1, queuedAt: 0}, {end: 2, queuedAt: 0}}
+			_, _, ok := c.writeBurstPrefix([]byte{1, 2}, boundaries, 0, func([]byte) (int, error) {
+				called = true
+				return 2, nil
+			})
+			if !ok || called != tc.wantCall {
+				t.Fatalf("ok=%v called=%v want called=%v", ok, called, tc.wantCall)
+			}
+			if got := c.m.CloseCount("game", "write_queue_age"); got != wantCount {
+				t.Fatalf("write_queue_age=%d want %d", got, wantCount)
+			}
+		})
+	}
+}
+
+func TestWriteBacklogSuffixPrecedesLaterFrame(t *testing.T) {
+	c := newConn(NewManager(Options{}), &recordedWriteSocket{}, nil)
+	c.SetRaw(true)
+	chunk := strings.Repeat("q", netmsg.MaxStringSize)
+	for range maxWriteBurstBytes / len(chunk) {
+		reply(c, chunk)
+	}
+	reply(c, "suffix")
+
+	var backlog writeBacklog
+	first, ok := c.nextOutFrame(&backlog)
+	if !ok {
+		t.Fatal("missing first frame")
+	}
+	buf := first.msg.Finish(first.flags)
+	c.writeBurst(buf, first.queuedAt, len(c.out), func(p []byte) (int, error) {
+		return len(p), nil
+	}, &backlog)
+	first.msg.Release()
+	if backlog.size != 1 || c.outStaged != 1 {
+		t.Fatalf("suffix size=%d reserved=%d, want 1 and 1", backlog.size, c.outStaged)
+	}
+
+	later := netmsg.GetOutputMessage()
+	later.PutStringRaw("later")
+	if !c.Send(later) {
+		t.Fatal("later frame refused")
+	}
+	next, ok := c.nextOutFrame(&backlog)
+	if !ok {
+		t.Fatal("missing suffix")
+	}
+	got := string(next.msg.Finish(next.flags))
+	next.msg.Release()
+	if got != "suffix" {
+		t.Fatalf("next frame %q, want suffix ahead of the channel", got)
+	}
+	if len(c.out) != 1 || c.outStaged != 0 {
+		t.Fatalf("channel=%d reserved=%d, want the later frame and no reservation", len(c.out), c.outStaged)
+	}
+	for i := range backlog.frames {
+		if backlog.frames[i].msg != nil {
+			t.Fatalf("slot %d still holds a message", i)
+		}
+	}
+	waiting := <-c.out
+	waiting.msg.Release()
+}
+
+func TestWriteQueuedReleasesStagedSuffix(t *testing.T) {
+	chunk := strings.Repeat("q", netmsg.MaxStringSize)
+	clock := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	cases := []struct {
+		label    string
+		abort    bool
+		omit     bool
+		full     bool
+		wantDiag bool
+	}{
+		{label: "abort", abort: true, full: true},
+		{label: "close", full: true},
+		{label: "omitted", omit: true, wantDiag: true},
+		{label: "unstaged", wantDiag: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.label, func(t *testing.T) {
+			diag := diagnoseStagedSuffix(t, chunk, clock, tc.abort, tc.omit, tc.full)
+			if tc.wantDiag {
+				if diag == "" {
+					t.Fatal("missing diagnosis")
+				}
+				return
+			}
+			if diag != "" {
+				t.Fatal(diag)
+			}
+		})
+	}
+}
+
+// diagnoseStagedSuffix runs the writer on an in-memory socket and a fixed clock.
+// The callback always requests close. A missing callback is closed after Wait,
+// so the diagnosis does not wait on the real clock.
+func diagnoseStagedSuffix(t *testing.T, chunk string, clock time.Time, abort, omit, full bool) (diag string) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		socket := &recordedWriteSocket{}
+		c := newConn(NewManager(Options{Now: func() time.Time { return clock }}), socket, nil)
+		c.SetRaw(true)
+		done := make(chan struct{})
+		send := func(text string) {
+			t.Helper()
+			msg := netmsg.GetOutputMessage()
+			msg.PutStringRaw(text)
+			if !c.Send(msg) {
+				t.Fatal("send refused")
+			}
+		}
+		if omit {
+			send("only")
+		} else {
+			n := 2
+			if full {
+				n = maxWriteBurstBytes / len(chunk)
+			}
+			for range n {
+				send(chunk)
+			}
+			send("suffix")
+		}
+		var called, stagedOK, stopped bool
+		var reserved, channel, burstLen, backlogSize int
+		go func() {
+			defer close(done)
+			c.writeQueued(func(p []byte) (int, error) {
+				called = true
+				// Popped burst frames stay staged until this call returns. The
+				// active frame is not staged, so one staged slot is the suffix.
+				chunks := len(p) / len(chunk)
+				reserved = c.outStaged
+				backlogSize = reserved - (chunks - 1)
+				channel = len(c.out)
+				burstLen = len(p)
+				wantChunks := maxWriteBurstBytes / len(chunk)
+				stagedOK = chunks == wantChunks && reserved == wantChunks && backlogSize == 1 &&
+					channel == 0 && !bytes.Contains(p, []byte("suffix"))
+				// writeBurstPrefix holds c.mu. Close takes that lock, so drop it
+				// and take it again before returning.
+				c.mu.Unlock()
+				if abort {
+					c.abortWith(CloseRequested)
+					stopped = c.Closing()
+				} else {
+					stopped = c.markClosed(false)
+				}
+				c.mu.Lock()
+				return len(p), nil
+			})
+		}()
+		synctest.Wait()
+		forcedClose := !c.Closing()
+		if forcedClose {
+			c.markClosed(false)
+		}
+		<-done
+		if !called || !stagedOK || !stopped || forcedClose {
+			diag = fmt.Sprintf("called=%v staged=%v stopped=%v forced=%v reserved=%d channel=%d burst=%d backlog=%d",
+				called, stagedOK, stopped, forcedClose, reserved, channel, burstLen, backlogSize)
+			return
+		}
+		if !c.Closing() || c.outStaged != 0 || len(c.out) != 0 {
+			diag = fmt.Sprintf("closing=%v reserved=%d channel=%d, want an empty queue", c.Closing(), c.outStaged, len(c.out))
+			return
+		}
+		if abort {
+			if !c.aborted.Load() || len(socket.writes) != 0 {
+				diag = fmt.Sprintf("aborted=%v writes=%d, want the suffix discarded", c.aborted.Load(), len(socket.writes))
+			}
+			return
+		}
+		if c.aborted.Load() || len(socket.writes) != 1 || string(socket.writes[0]) != "suffix" {
+			diag = fmt.Sprintf("aborted=%v writes=%q, want the suffix written", c.aborted.Load(), socket.writes)
+		}
+	})
+	return diag
+}
+
+func TestSendRejectsWhileStagedSuffixFillsQueue(t *testing.T) {
+	stage := func(t *testing.T) (*Conn, *writeBacklog) {
+		t.Helper()
+		c := newConn(NewManager(Options{WriteQueue: 2}), &recordedWriteSocket{}, nil)
+		c.SetRaw(true)
+		held := netmsg.GetOutputMessage()
+		held.PutStringRaw("held")
+		c.out <- outFrame{msg: held, flags: c.SendFlags(), queuedAt: c.m.queueStamp(c.m.now())}
+		suffix := netmsg.GetOutputMessage()
+		suffix.PutStringRaw("suffix")
+		backlog := &writeBacklog{}
+		backlog.push(outFrame{msg: suffix, flags: c.SendFlags(), queuedAt: c.m.queueStamp(c.m.now())})
+		c.outStaged = 1
+		if backlog.size != 1 || len(c.out)+c.outStaged != cap(c.out) || len(c.out) >= cap(c.out) {
+			t.Fatalf("len=%d staged=%d cap=%d backlog=%d", len(c.out), c.outStaged, cap(c.out), backlog.size)
+		}
+		t.Cleanup(func() {
+			for {
+				select {
+				case frame, ok := <-c.out:
+					if !ok {
+						return
+					}
+					frame.msg.Release()
+				default:
+					return
+				}
+			}
+		})
+		return c, backlog
+	}
+	t.Run("full", func(t *testing.T) {
+		c, backlog := stage(t)
+		refused := netmsg.GetOutputMessage()
+		refused.PutU8(7)
+		if c.Send(refused) || !c.aborted.Load() || !c.Closing() {
+			t.Fatal("send accepted while the staged suffix filled the queue")
+		}
+		if backlog.size != 1 || c.outStaged != 1 || len(c.out) != 1 {
+			t.Fatalf("len=%d staged=%d backlog=%d, want the suffix still staged", len(c.out), c.outStaged, backlog.size)
+		}
+		held, ok := <-c.out
+		suffix, popped := backlog.pop()
+		if !ok || !popped || held.msg == refused || suffix.msg == refused {
+			t.Fatal("refused frame stayed in the queue")
+		}
+		held.msg.Release()
+		suffix.msg.Release()
+	})
+	t.Run("promoted", func(t *testing.T) {
+		c, backlog := stage(t)
+		frame, ok := c.nextOutFrame(backlog)
+		got := ""
+		if ok {
+			got = string(frame.msg.Finish(frame.flags))
+			frame.msg.Release()
+		}
+		if !ok || got != "suffix" || c.outStaged != 0 || backlog.size != 0 {
+			t.Fatalf("promoted=%q ok=%v reserved=%d backlog=%d", got, ok, c.outStaged, backlog.size)
+		}
+		next := netmsg.GetOutputMessage()
+		next.PutStringRaw("next")
+		if !c.Send(next) {
+			t.Fatal("send refused after the suffix left the backlog")
+		}
+	})
+}
+
+func TestOutFrameOmitsLocationPointer(t *testing.T) {
+	slot := reflect.TypeOf(outFrame{})
+	for i := 0; i < slot.NumField(); i++ {
+		field := slot.Field(i)
+		if field.Type == reflect.TypeOf(time.Time{}) || field.Type == reflect.TypeOf((*time.Location)(nil)) {
+			t.Fatalf("field %s stores a clock location", field.Name)
+		}
+	}
+	stamp, ok := slot.FieldByName("queuedAt")
+	if !ok || stamp.Type.Kind() != reflect.Int64 {
+		t.Fatal("queuedAt is not an integer stamp")
+	}
+	flags := reflect.TypeOf(netmsg.SendFlags{})
+	for i := 0; i < flags.NumField(); i++ {
+		field := flags.Field(i)
+		kind := field.Type.Kind()
+		if kind == reflect.Pointer || kind == reflect.UnsafePointer || kind == reflect.Slice ||
+			kind == reflect.Map || kind == reflect.Chan || kind == reflect.Func || kind == reflect.Interface ||
+			field.Type == reflect.TypeOf(time.Time{}) {
+			t.Fatalf("flags field %s stores a pointer", field.Name)
+		}
+		if kind == reflect.Array && field.Type.Elem().Kind() != reflect.Uint32 {
+			t.Fatalf("flags field %s array elem %s", field.Name, field.Type.Elem())
+		}
+	}
+	clock := struct {
+		msg      *netmsg.OutputMessage
+		flags    netmsg.SendFlags
+		queuedAt time.Time
+	}{}
+	_ = clock.msg
+	_ = clock.flags
+	_ = clock.queuedAt
+	got := unsafe.Sizeof(outFrame{})
+	want := unsafe.Sizeof(clock)
+	t.Logf("outFrame=%d clockFrame=%d", got, want)
+	if got >= want {
+		t.Fatalf("outFrame=%d clock frame=%d", got, want)
 	}
 }

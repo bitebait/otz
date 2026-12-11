@@ -150,8 +150,9 @@ func TestConnCloseReason(t *testing.T) {
 		oldest := time.Unix(1_700_000_000, 0)
 		c := newCloseConn(Options{Now: func() time.Time { return oldest }}, nil)
 		c.rememberProtocol(0x0A)
-		boundaries := []frameBoundary{{end: 1, queuedAt: oldest}, {end: 2, queuedAt: oldest}}
-		_, _, ok := c.writeBurstPrefix([]byte{1, 2}, boundaries, oldest, func([]byte) (int, error) {
+		stamp := c.m.queueStamp(oldest)
+		boundaries := []frameBoundary{{end: 1, queuedAt: stamp}, {end: 2, queuedAt: stamp}}
+		_, _, ok := c.writeBurstPrefix([]byte{1, 2}, boundaries, stamp, func([]byte) (int, error) {
 			return 0, io.ErrClosedPipe
 		})
 		if ok {
