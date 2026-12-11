@@ -200,6 +200,15 @@ For a native install, read the metrics on the host with `curl -fsS http://127.0.
 
 The rate of `tfs_go_cpu_gc_seconds_total` estimates CPU time spent on garbage collection. Divide the rate of `tfs_go_cpu_gc_mark_assist_seconds_total` by that rate to estimate the share of GC CPU time that goroutines spend assisting the mark phase.
 
+With `metricsListen` enabled, each scrape reports the Go runtime's GC scan gauges in bytes.
+
+- `tfs_go_gc_scan_bytes` is the total reported by Go for memory subject to scanning.
+- `tfs_go_gc_scan_heap_bytes` is the heap memory subject to scanning.
+- `tfs_go_gc_scan_stack_bytes` is the stack memory scanned during the previous GC cycle.
+- `tfs_go_gc_scan_globals_bytes` is the global variable memory subject to scanning.
+
+A reported zero is a valid sample. An unavailable gauge is omitted.
+
 `tfs_go_sched_latencies_seconds` measures how long runnable goroutines wait before running. Go exposes cumulative buckets and a count for estimating percentiles.
 
 `tfs_dispatch_task_duration_seconds` measures dispatcher tasks and their end-of-task callbacks, excluding time waiting in the queue. Its cumulative buckets start at 0.1 ms and can be used to estimate percentiles below 1 ms. The histogram is collected whenever `metricsListen` is set, even with `slowTickThresholdMs = 0`.

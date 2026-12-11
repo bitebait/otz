@@ -18,6 +18,10 @@ func appendRuntimeMetrics(out *strings.Builder) {
 		{"/gc/heap/live:bytes", "tfs_go_gc_heap_live_bytes", "Live Go heap bytes measured by the previous garbage collection.", "gauge"},
 		{"/gc/heap/goal:bytes", "tfs_go_gc_heap_goal_bytes", "Go heap target for the next garbage collection.", "gauge"},
 		{"/gc/gomemlimit:bytes", "tfs_go_gc_memory_limit_bytes", "Go runtime soft memory limit.", "gauge"},
+		{"/gc/scan/total:bytes", "tfs_go_gc_scan_bytes", "Total Go memory subject to garbage collection scanning in bytes.", "gauge"},
+		{"/gc/scan/heap:bytes", "tfs_go_gc_scan_heap_bytes", "Go heap memory subject to garbage collection scanning in bytes.", "gauge"},
+		{"/gc/scan/stack:bytes", "tfs_go_gc_scan_stack_bytes", "Go stack bytes scanned during the previous garbage collection cycle.", "gauge"},
+		{"/gc/scan/globals:bytes", "tfs_go_gc_scan_globals_bytes", "Go global variable memory subject to garbage collection scanning in bytes.", "gauge"},
 	}
 	cpuFields := [...]struct {
 		source, name, help string
@@ -41,9 +45,7 @@ func appendRuntimeMetrics(out *strings.Builder) {
 	samples[latencies].Name = "/sched/latencies:seconds"
 	metrics.Read(samples[:])
 	for i, field := range fields {
-		if value := samples[i].Value; value.Kind() == metrics.KindUint64 {
-			appendRuntimeScalar(out, field.name, field.help, field.kind, value.Uint64())
-		}
+		appendRuntimeUint64(out, field.name, field.help, field.kind, samples[i].Value)
 	}
 	if whole, free := samples[total].Value, samples[released].Value; whole.Kind() == metrics.KindUint64 &&
 		free.Kind() == metrics.KindUint64 && whole.Uint64() >= free.Uint64() {
@@ -57,6 +59,15 @@ func appendRuntimeMetrics(out *strings.Builder) {
 	}
 	if value := samples[latencies].Value; value.Kind() == metrics.KindFloat64Histogram {
 		appendRuntimeHistogram(out, "tfs_go_sched_latencies_seconds", "Time runnable goroutines waited to run (buckets and count only).", value.Float64Histogram())
+	}
+}
+
+func appendRuntimeUint64(out *strings.Builder, name, help, kind string, value interface {
+	Kind() metrics.ValueKind
+	Uint64() uint64
+}) {
+	if value.Kind() == metrics.KindUint64 {
+		appendRuntimeScalar(out, name, help, kind, value.Uint64())
 	}
 }
 

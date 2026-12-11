@@ -5,6 +5,7 @@ package boot
 import (
 	"math"
 	"runtime/metrics"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -28,6 +29,73 @@ func TestRuntimeMetricsExposition(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "\ntfs_go_sched_latencies_seconds_sum ") {
 		t.Error("unexpected scheduler latency sum")
+	}
+}
+
+func TestRuntimeMetricsScanGauges(t *testing.T) {
+	var out strings.Builder
+	appendRuntimeMetrics(&out)
+	body := out.String()
+	for _, tc := range []struct{ source, name string }{
+		{"/gc/scan/total:bytes", "tfs_go_gc_scan_bytes"},
+		{"/gc/scan/heap:bytes", "tfs_go_gc_scan_heap_bytes"},
+		{"/gc/scan/stack:bytes", "tfs_go_gc_scan_stack_bytes"},
+		{"/gc/scan/globals:bytes", "tfs_go_gc_scan_globals_bytes"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sample := []metrics.Sample{{Name: tc.source}}
+			metrics.Read(sample)
+			if got := sample[0].Value.Kind(); got != metrics.KindUint64 {
+				t.Errorf("source %s kind = %v, want KindUint64", tc.source, got)
+			}
+			help := "\n# HELP " + tc.name + " "
+			kind := "\n# TYPE " + tc.name + " "
+			if strings.Count(body, help) != 1 || strings.Count(body, kind) != 1 ||
+				!strings.Contains(body, kind+"gauge\n") {
+				t.Errorf("expected one HELP and one gauge TYPE for %s", tc.name)
+			}
+			prefix := "\n" + tc.name
+			if strings.Count(body, prefix+" ") != 1 || strings.Contains(body, prefix+"{") {
+				t.Fatalf("expected one unlabeled sample for %s", tc.name)
+			}
+			_, rest, _ := strings.Cut(body, prefix+" ")
+			value, _, _ := strings.Cut(rest, "\n")
+			if n, err := strconv.ParseUint(value, 10, 64); err != nil || strconv.FormatUint(n, 10) != value {
+				t.Errorf("%s value = %q, want decimal uint64 bytes", tc.name, value)
+			}
+		})
+	}
+}
+
+type runtimeUint64Sample struct {
+	kind  metrics.ValueKind
+	value uint64
+}
+
+func (s runtimeUint64Sample) Kind() metrics.ValueKind { return s.kind }
+func (s runtimeUint64Sample) Uint64() uint64          { return s.value }
+
+func TestRuntimeMetricsUint64Values(t *testing.T) {
+	const name = "tfs_go_gc_scan_bytes"
+	const help = "Total Go memory subject to garbage collection scanning in bytes."
+	const header = "# HELP " + name + " " + help + "\n# TYPE " + name + " gauge\n"
+	for _, tc := range []struct {
+		name   string
+		sample runtimeUint64Sample
+		want   string
+	}{
+		{name: "value", sample: runtimeUint64Sample{metrics.KindUint64, 9007199254740993}, want: header + name + " 9007199254740993\n"},
+		{name: "zero", sample: runtimeUint64Sample{metrics.KindUint64, 0}, want: header + name + " 0\n"},
+		{name: "unavailable", sample: runtimeUint64Sample{metrics.KindBad, 42}},
+		{name: "wrong kind", sample: runtimeUint64Sample{metrics.KindFloat64, 42}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out strings.Builder
+			appendRuntimeUint64(&out, name, help, "gauge", tc.sample)
+			if got := out.String(); got != tc.want {
+				t.Errorf("gauge exposition = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
