@@ -770,41 +770,60 @@ func TestMapErrors(t *testing.T) {
 		return func(w *tb) { area(w, 10, 10, 7, tile) }
 	}
 	cases := []struct {
-		name string
-		m    *tb
-		want string
+		name            string
+		m               *tb
+		want            string
+		catalogRequired bool
 	}{
-		{"version 0", miniMap(0, 3, 15, nil, func(w *tb) {}), "This map needs to be upgraded"},
-		{"version 4", miniMap(4, 3, 15, nil, func(w *tb) {}), "Unknown OTBM version detected."},
-		{"items major 2", miniMap(2, 2, 15, nil, func(w *tb) {}), "This map needs to be upgraded"},
-		{"items major 4", miniMap(2, 4, 15, nil, func(w *tb) {}), "an upgraded items.otb is required."},
-		{"items minor 7", miniMap(2, 3, 7, nil, func(w *tb) {}), "This map needs an updated items.otb."},
-		{"unknown header", miniMap(2, 3, 15, []byte{99}, func(w *tb) {}), "Unknown header node."},
-		{"truncated description", miniMap(2, 3, 15, []byte{AttrDescription, 9, 0, 'a'}, func(w *tb) {}), "Invalid description tag."},
-		{"unknown map node", miniMap(2, 3, 15, nil, func(w *tb) { w.open(NodeMonster).end() }), "Unknown map node."},
-		{"waypoints in v1", miniMap(1, 3, 15, nil, func(w *tb) { w.open(NodeWaypoints).end() }), "Unknown map node."},
-		{"unknown tile", miniMap(2, 3, 15, nil, okArea(func(w *tb) { w.open(NodeItem).end() })), "Unknown tile node."},
-		{"unknown tile attribute", miniMap(2, 3, 15, nil, okArea(func(w *tb) { tileNode(w, NodeTile, 0, 0, []byte{77}, nil) })), "[x:10, y:10, z:7] Unknown tile attribute."},
-		{"truncated flags", miniMap(2, 3, 15, nil, okArea(func(w *tb) { tileNode(w, NodeTile, 1, 2, []byte{AttrTileFlags, 1}, nil) })), "[x:11, y:12, z:7] Failed to read tile flags."},
+		{"version 0", miniMap(0, 3, 15, nil, func(w *tb) {}), "This map needs to be upgraded", false},
+		{"version 4", miniMap(4, 3, 15, nil, func(w *tb) {}), "Unknown OTBM version detected.", false},
+		{"items major 2", miniMap(2, 2, 15, nil, func(w *tb) {}), "This map needs to be upgraded", false},
+		{"items major 4", miniMap(2, 4, 15, nil, func(w *tb) {}), "an upgraded items.otb is required.", true},
+		{"items minor 7", miniMap(2, 3, 7, nil, func(w *tb) {}), "This map needs an updated items.otb.", false},
+		{"unknown header", miniMap(2, 3, 15, []byte{99}, func(w *tb) {}), "Unknown header node.", false},
+		{"truncated description", miniMap(2, 3, 15, []byte{AttrDescription, 9, 0, 'a'}, func(w *tb) {}), "Invalid description tag.", false},
+		{"unknown map node", miniMap(2, 3, 15, nil, func(w *tb) { w.open(NodeMonster).end() }), "Unknown map node.", false},
+		{"waypoints in v1", miniMap(1, 3, 15, nil, func(w *tb) { w.open(NodeWaypoints).end() }), "Unknown map node.", false},
+		{"truncated tile area", miniMap(2, 3, 15, nil, func(w *tb) { w.open(NodeTileArea).end() }), "Invalid map node.", false},
+		{"truncated tile position", miniMap(2, 3, 15, nil, okArea(func(w *tb) { w.open(NodeTile, 0).end() })), "Could not read tile position.", false},
+		{"truncated inline item", miniMap(2, 3, 15, nil, okArea(func(w *tb) {
+			tileNode(w, NodeTile, 0, 0, []byte{AttrItem, 1}, nil)
+		})), "[x:10, y:10, z:7] Failed to create item.", false},
+		{"truncated item node", miniMap(2, 3, 15, nil, okArea(func(w *tb) {
+			tileNode(w, NodeTile, 0, 0, nil, func(w *tb) { w.open(NodeItem, 1).end() })
+		})), "[x:10, y:10, z:7] Failed to create item.", false},
+		{"unknown tile", miniMap(2, 3, 15, nil, okArea(func(w *tb) { w.open(NodeItem).end() })), "Unknown tile node.", false},
+		{"unknown tile attribute", miniMap(2, 3, 15, nil, okArea(func(w *tb) { tileNode(w, NodeTile, 0, 0, []byte{77}, nil) })), "[x:10, y:10, z:7] Unknown tile attribute.", false},
+		{"truncated flags", miniMap(2, 3, 15, nil, okArea(func(w *tb) { tileNode(w, NodeTile, 1, 2, []byte{AttrTileFlags, 1}, nil) })), "[x:11, y:12, z:7] Failed to read tile flags.", false},
 		{"obsolete inline item", miniMap(2, 3, 15, nil, okArea(func(w *tb) {
 			tileNode(w, NodeTile, 0, 0, cat([]byte{AttrItem}, u16(105)), nil)
-		})), "[x:10, y:10, z:7] Failed to create item."},
+		})), "[x:10, y:10, z:7] Failed to create item.", true},
 		{"unknown item", miniMap(2, 3, 15, nil, okArea(func(w *tb) {
 			tileNode(w, NodeTile, 0, 0, nil, func(w *tb) { itemN(w, 9999, nil, nil) })
-		})), "[x:10, y:10, z:7] Failed to create item."},
+		})), "[x:10, y:10, z:7] Failed to create item.", true},
 		{"invalid container child", miniMap(2, 3, 15, nil, okArea(func(w *tb) {
 			tileNode(w, NodeTile, 0, 0, nil, func(w *tb) { itemN(w, 103, nil, func(w *tb) { w.open(NodeTile).end() }) })
-		})), "[x:10, y:10, z:7] Failed to load item 103."},
-		{"house without ID", miniMap(2, 3, 15, nil, okArea(func(w *tb) { tileNode(w, NodeHouseTile, 0, 0, []byte{1}, nil) })), "[x:10, y:10, z:7] Could not read house id."},
-		{"truncated town", miniMap(2, 3, 15, nil, func(w *tb) { w.open(NodeTowns).open(NodeTown, u32(1)...).end().end() }), "Could not read town name."},
-		{"truncated waypoint", miniMap(2, 3, 15, nil, func(w *tb) { w.open(NodeWaypoints).open(NodeWaypoint, str("x")...).end().end() }), "Could not read waypoint coordinates."},
+		})), "[x:10, y:10, z:7] Failed to load item 103.", true},
+		{"house without ID", miniMap(2, 3, 15, nil, okArea(func(w *tb) { tileNode(w, NodeHouseTile, 0, 0, []byte{1}, nil) })), "[x:10, y:10, z:7] Could not read house id.", false},
+		{"truncated town", miniMap(2, 3, 15, nil, func(w *tb) { w.open(NodeTowns).open(NodeTown, u32(1)...).end().end() }), "Could not read town name.", false},
+		{"truncated waypoint", miniMap(2, 3, 15, nil, func(w *tb) { w.open(NodeWaypoints).open(NodeWaypoint, str("x")...).end().end() }), "Could not read waypoint coordinates.", false},
 	}
 	for _, cs := range cases {
-		_, err := Load(writeMap(t, cs.m), c, &rec{})
-		var me *MapError
-		if err == nil || !errors.As(err, &me) || !strings.Contains(me.Msg, cs.want) {
-			t.Errorf("%s: %v (expected %q)", cs.name, err, cs.want)
-		}
+		t.Run(cs.name, func(t *testing.T) {
+			path := writeMap(t, cs.m)
+			_, err := Load(path, c, &rec{})
+			var me *MapError
+			if err == nil || !errors.As(err, &me) || !strings.Contains(me.Msg, cs.want) {
+				t.Errorf("%s: %v (expected %q)", cs.name, err, cs.want)
+			}
+			var wantInspectErr error
+			if !cs.catalogRequired {
+				wantInspectErr = err
+			}
+			if _, err := Inspect(path, nil); !reflect.DeepEqual(err, wantInspectErr) {
+				t.Errorf("Inspect without catalog: %v (expected %v)", err, wantInspectErr)
+			}
+		})
 	}
 
 	m := miniMap(2, 3, 15, nil, okArea(func(w *tb) { tileNode(w, NodeTile, 0, 0, nil, func(w *tb) { itemN(w, 102, nil, nil) }) }))

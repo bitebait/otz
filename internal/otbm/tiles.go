@@ -106,6 +106,9 @@ func (l *loader) tile(t otb.Node, baseX, baseY, baseZ uint16) error {
 			if !ok {
 				return l.fail(t.Offset(), l.posText(pos)+" Failed to create item.")
 			}
+			if l.structureOnly {
+				continue
+			}
 			item, created := l.resolveItem(id)
 			if !created {
 				return l.fail(t.Offset(), l.posText(pos)+" Failed to create item.")
@@ -139,6 +142,9 @@ func (l *loader) tile(t otb.Node, baseX, baseY, baseZ uint16) error {
 				return l.fail(n.Offset(), l.posText(pos)+" Failed to create item.")
 			}
 			return l.failf(n.Offset(), "%s Failed to load item %d.", l.posText(pos), topID)
+		}
+		if l.structureOnly {
+			continue
 		}
 
 		if len(item.Props) != 0 || len(item.Children) != 0 {
@@ -209,6 +215,9 @@ func (l *loader) itemNode(n otb.Node, depth int) (ItemData, uint16, error) {
 	id, ok := ps.Short()
 	if !ok {
 		return ItemData{}, 0, errors.New("no item id")
+	}
+	if l.structureOnly {
+		return ItemData{}, id, nil
 	}
 	item, created := l.resolveItem(id)
 	if !created {
