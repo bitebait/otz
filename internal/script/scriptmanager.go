@@ -189,7 +189,7 @@ func (m *ScriptManager) LoadMods() bool {
 	}
 
 	m.resetStats()
-	i, j := 0, 0
+	disabled := 0
 	for _, s := range files {
 		log("> Loading " + s + "...")
 		enabled := false
@@ -197,7 +197,7 @@ func (m *ScriptManager) LoadMods() bool {
 			log(" done")
 			m.stats.Loaded++
 			if !enabled {
-				j++
+				disabled++
 				log(", but disabled")
 			}
 			log(".")
@@ -206,13 +206,15 @@ func (m *ScriptManager) LoadMods() bool {
 			log(" failed!")
 		}
 		log("\n")
-		i++
 	}
-	m.stats.Files, m.stats.Disabled = i, j
+	m.stats.Files, m.stats.Disabled = len(files), disabled
 
-	msg := "> " + strconv.Itoa(i) + " mods were loaded"
-	if j != 0 {
-		msg += " (" + strconv.Itoa(j) + " disabled)"
+	msg := "> " + strconv.Itoa(m.stats.Loaded) + " mods were loaded"
+	if disabled != 0 {
+		msg += " (" + strconv.Itoa(disabled) + " disabled)"
+	}
+	if m.stats.Failed != 0 {
+		msg += " (" + strconv.Itoa(m.stats.Failed) + " failed)"
 	}
 	log(msg + ".\n")
 	m.modsLoaded = true

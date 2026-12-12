@@ -27,7 +27,7 @@ func (e *scriptEnv) removeThing(uid uint32, item *world.Item) {
 
 func (e *scriptEnv) insertThing(uid uint32, t thing) {
 	if e.local[uid].valid() {
-		e.d.log("[Error - ScriptEnviroment::insertThing] Thing uid already taken\n")
+		e.d.log("[Error - ScriptEnvironment::insertThing] Thing uid already taken\n")
 		return
 	}
 	e.local[uid] = t

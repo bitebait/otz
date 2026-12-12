@@ -130,7 +130,7 @@ func TestScriptEnvInsertRemoveThing(t *testing.T) {
 	env.insertThing(70001, itemThing(sword))
 	w.log.Reset()
 	env.insertThing(70001, itemThing(field))
-	if !strings.Contains(w.log.String(), "Thing uid already taken") || env.local[70001].item != sword {
+	if !strings.Contains(w.log.String(), "[Error - ScriptEnvironment::insertThing] Thing uid already taken") || env.local[70001].item != sword {
 		t.Errorf("insertThing with an occupied UID: %q", w.log.String())
 	}
 	w.d.runtime().globalMap[5000] = sword

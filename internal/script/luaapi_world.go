@@ -739,7 +739,7 @@ func (a *luaAPI) doExecuteRaid(L *lua.LState) int {
 	name := newPopper(L).str()
 	started, missing := a.d.WorldAdmin.ExecuteRaid(name)
 	if missing {
-		a.errorEx("luaDoExecuteRaid", "Raid with name "+name+" does not exists.")
+		a.errorEx("luaDoExecuteRaid", "Raid with name "+name+" does not exist.")
 	}
 	return pushBool(L, started)
 }

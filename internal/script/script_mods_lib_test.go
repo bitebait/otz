@@ -556,7 +556,7 @@ func TestMods(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"> 8 mods were loaded (2 disabled).",
+		"> 3 mods were loaded (2 disabled) (5 failed).",
 		"[Warning - ScriptManager::loadFromXml] Empty name in mod ",
 		"[Error - ScriptManager::loadFromXml] Malformed mod ",
 		"[Warning - ScriptManager::loadFromXml] Duplicated lib in mod cfg, previously declared in a.xml",

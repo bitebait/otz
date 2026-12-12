@@ -50,7 +50,8 @@ func TestMonsterRaidBindings(t *testing.T) {
 	run("assert(getHighscoreString(9) == false and getHighscoreString(-1) == false)")
 	run("local function onlyNil(...) return select('#', ...) == 1 and ... == nil end; assert(onlyNil(doRefreshMap()))")
 	if !slices.Equal(w.host.raidNames, []string{"busy", "start", "missing"}) ||
-		!strings.Contains(w.log.String(), "Raid with name missing does not exists.") ||
+		!strings.Contains(w.log.String(), "luaDoExecuteRaid") ||
+		!strings.Contains(w.log.String(), "Raid with name missing does not exist.") ||
 		!slices.Equal(w.host.rankingSkills, []uint16{8, 0}) || w.host.refreshCount != 1 {
 		t.Fatalf("raid %v, skills %v, refresh %d, log %s", w.host.raidNames, w.host.rankingSkills, w.host.refreshCount, w.log)
 	}

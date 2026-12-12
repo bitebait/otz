@@ -326,6 +326,38 @@ func TestStackCountFloat32(t *testing.T) {
 	}
 }
 
+func TestLoadModsSummary(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mods []string
+		want string
+	}{
+		{name: "empty", want: "> 0 mods were loaded.\n"},
+		{name: "one loaded", mods: []string{`<mod name="First" enabled="yes"/>`}, want: "> 1 mods were loaded.\n"},
+		{
+			name: "several loaded",
+			mods: []string{`<mod name="First" enabled="yes"/>`, `<mod name="Second" enabled="no"/>`},
+			want: "> 2 mods were loaded (1 disabled).\n",
+		},
+		{name: "all failed", mods: []string{`<mod/>`, `<notmod/>`}, want: "> 0 mods were loaded (2 failed).\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			for i, mod := range tc.mods {
+				f.write(fmt.Sprintf("mods/%d.xml", i), mod)
+			}
+			m := NewScriptManager(f.d)
+			t.Cleanup(func() { closeModVMs(m) })
+			if !m.LoadMods() || !m.modsLoaded {
+				t.Fatal("LoadMods did not complete")
+			}
+			if log := f.takeLog(); !strings.HasSuffix(log, tc.want) {
+				t.Errorf("log = %q, want suffix %q", log, tc.want)
+			}
+		})
+	}
+}
+
 func TestLoadModsAcceptsBundledDirectory(t *testing.T) {
 	f := newFixture(t)
 	f.d.ModsDir = filepath.Join("..", "..", "mods") + "/"
