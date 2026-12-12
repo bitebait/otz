@@ -18,7 +18,7 @@ const helpText = `Usage:
   otz [options]
 
 Configuration:
-  --config FILE            Load a different configuration file (default: config.lua).
+  --config FILE            Load a configuration file (default: config.lua).
   --data-directory=DIR     Load game data from a different directory.
   --closed                 Start with player logins disabled.
   --no-script              Skip loading the main script systems.
@@ -39,13 +39,13 @@ Network:
 Diagnostics and operation:
   -h, --help               Show this help.
   -v, --version            Show version, build, platform, and compatibility.
-  --check                  Check config, paths, database, and Lua without writing or starting.
-  --check --fix-case       Preview and confirm datapack filename changes (Linux terminal only).
-  --init-sqlite [FILE]     Create a new SQLite database from schemas/sqlite.sql.
-                           Defaults to sqlFile from config or theforgottenserver.s3db.
+  --check                  Read-only: config, paths, DB, Lua, and datapack.
+  --check --fix-case       Preview and confirm datapack case (Linux TTY).
+  --init-sqlite [FILE]      Create a SQLite database from schemas/sqlite.sql.
+                           Defaults to sqlFile or theforgottenserver.s3db.
                            Bundled Account Manager: account 1, password 1.
   --no-color               Disable ANSI colors (also respects NO_COLOR).
-  --runfile=FILE           Write the server process ID to a file while running.
+  --runfile=FILE           Write the server PID to a file while running.
   --log=FILE               Write server output to a file.
 
 Examples:

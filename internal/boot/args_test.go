@@ -49,11 +49,16 @@ func TestParseArgsHandlesOverridesAndHelp(t *testing.T) {
 	if _, ok := ParseArgs([]string{"--help"}, &out); ok || !strings.HasPrefix(out.String(), "Usage:\n  otz [options]\n") {
 		t.Errorf("--help: ok=%v out=%q", ok, out.String())
 	}
-	const checkHelp = "  --check                  Check config, paths, database, and Lua without writing or starting.\n" +
-		"  --check --fix-case       Preview and confirm datapack filename changes (Linux terminal only).\n" +
-		"  --init-sqlite [FILE]     Create a new SQLite database from schemas/sqlite.sql.\n"
+	const checkHelp = "  --check                  Read-only: config, paths, DB, Lua, and datapack.\n" +
+		"  --check --fix-case       Preview and confirm datapack case (Linux TTY).\n" +
+		"  --init-sqlite [FILE]      Create a SQLite database from schemas/sqlite.sql.\n"
 	if strings.ContainsRune(out.String(), '\t') || !strings.Contains(out.String(), checkHelp) {
 		t.Errorf("--help has misaligned --check guidance:\n%s", &out)
+	}
+	for line := range strings.SplitSeq(out.String(), "\n") {
+		if len(line) > 78 || strings.ContainsFunc(line, func(r rune) bool { return r < ' ' || r > '~' }) {
+			t.Errorf("--help line is not printable ASCII within 78 columns: %q", line)
+		}
 	}
 }
 

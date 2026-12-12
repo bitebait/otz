@@ -28,15 +28,27 @@ func preflightFixture(t *testing.T, configText string) {
 		}
 	}
 	for path, contents := range map[string]string{
-		"data/items/items.otb":  "items",
-		"data/items/items.xml":  "<items/>",
-		"data/world/start.otbm": "map",
-		"entry.lua":             configText + "\nmapName = 'start.otbm'\n",
+		"data/items/items.otb":         string(preflightEmptyOTB()),
+		"data/items/items.xml":         "<items/>",
+		"data/items/randomization.xml": "<randomization/>",
+		"data/world/start.otbm":        string(preflightEmptyMap()),
+		"start.otbm-spawn.xml":         "<spawns/>",
+		"start.otbm-house.xml":         "<houses/>",
+		"entry.lua":                    configText + "\nmapName = 'start.otbm'\n",
 	} {
 		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
+}
+
+func preflightEmptyOTB() []byte {
+	otb := []byte{0, 0, 0, 0, 0xfe, 0, 0, 0, 0, 0, 1, 140, 0, 3, 0, 0, 0, 20, 0, 0, 0, 1, 0, 0, 0}
+	return append(append(otb, make([]byte, 128)...), 0xff)
+}
+
+func preflightEmptyMap() []byte {
+	return []byte{0, 0, 0, 0, 0xfe, 1, 3, 0, 0, 0, 1, 0, 1, 0, 3, 0, 0, 0, 20, 0, 0, 0, 0xfe, 2, 0xff, 0xff}
 }
 
 func preflightSeedSQLite(t *testing.T, statements string) *sql.DB {
@@ -189,11 +201,8 @@ INSERT INTO server_config VALUES ('encryption', '0');
 `)
 
 			// An empty 8.60 OTB makes the mod the sole source of item 42 (XML ID 20042).
-			otb := []byte{0, 0, 0, 0, 0xfe, 0, 0, 0, 0, 0, 1, 140, 0, 3, 0, 0, 0, 20, 0, 0, 0, 1, 0, 0, 0}
-			otb = append(otb, make([]byte, 128)...)
-			otb = append(otb, 0xff)
 			for path, contents := range map[string][]byte{
-				"data/items/items.otb":         otb,
+				"data/items/items.otb":         preflightEmptyOTB(),
 				"data/items/randomization.xml": []byte(`<randomization/>`),
 				"mods/currency.xml": []byte(`<mod name="Currency" enabled="true">
 	<item id="20042" name="test coin"><attribute key="worth" value="100"/></item>
@@ -308,6 +317,79 @@ func TestPreflightChecksLuaSyntaxWithoutRunningScripts(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertLuaError(preflightRun(t, 1, "ERROR paths mods/: cannot read mods directory", "SUMMARY errors=2 warnings=0"))
+}
+
+func TestPreflightDatapackIndependentErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name, newline, locale, hint string
+	}{
+		{"LF", "\n", "es_ES.UTF-8", "Revisa el archivo items.otb"},
+		{"CRLF", "\r\n", "pt-BR", "Confira o arquivo items.otb"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			preflightFixture(t, "sqlType = 'sqlite'\nsqlFile = 'database/example.sqlite'")
+			preflightSeedSQLite(t, "CREATE TABLE accounts (id integer); CREATE TABLE players (id integer);")
+			t.Setenv("LC_ALL", tc.locale)
+			t.Setenv("LC_MESSAGES", "en_US")
+			if err := os.Mkdir("data/lib", 0o700); err != nil {
+				t.Fatal(err)
+			}
+			files := map[string]string{
+				"data/lib/broken.lua":   "local value = 1," + tc.newline + "local other = 2" + tc.newline,
+				"data/items/items.otb":  "bad!",
+				"data/items/items.xml":  "<items>" + tc.newline + "<item></items>",
+				"data/world/start.otbm": "bad!",
+			}
+			for path, data := range files {
+				if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			result := preflightRun(t, 1)
+			last := -1
+			for _, want := range []string{"ERROR lua " + filepath.FromSlash("data/lib/broken.lua") + ":2:",
+				"ERROR datapack data/items/items.otb", "ERROR datapack data/items/items.xml:2:",
+				"ERROR datapack data/world/start.otbm offset 0x0:"} {
+				index := strings.Index(result, want)
+				if index <= last || strings.Count(result, want) != 1 {
+					t.Fatalf("missing, duplicate or out-of-order %q:\n%s", want, result)
+				}
+				last = index
+			}
+			if !strings.Contains(result, tc.hint) {
+				t.Fatalf("missing localized hint %q:\n%s", tc.hint, result)
+			}
+			for path, want := range files {
+				data, err := os.ReadFile(path)
+				if err != nil || string(data) != want {
+					t.Fatalf("preflight changed %s: %v", path, err)
+				}
+			}
+		})
+	}
+}
+
+func TestPreflightDatapackWithoutCatalog(t *testing.T) {
+	preflightFixture(t, "sqlType = 'sqlite'\nsqlFile = 'database/example.sqlite'")
+	preflightSeedSQLite(t, "CREATE TABLE accounts (id integer); CREATE TABLE players (id integer);")
+	if err := os.Remove("data/items/items.otb"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove("start.otbm-spawn.xml"); err != nil {
+		t.Fatal(err)
+	}
+	const mapPath = "data/world/start.otbm"
+	const skip = "SKIP datapack " + mapPath + ": map item checks need an item catalog"
+	result := preflightRun(t, 1, skip)
+	if strings.Contains(result, "ERROR datapack "+mapPath) || !strings.Contains(result, "WARN datapack start.otbm-spawn.xml:") {
+		t.Fatalf("unexpected map or spawn result:\n%s", result)
+	}
+	if err := os.WriteFile(mapPath, []byte("bad!"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if result := preflightRun(t, 1, skip); !strings.Contains(result, "ERROR datapack "+mapPath+" offset 0x0:") {
+		t.Fatalf("missing map structural error:\n%s", result)
+	}
 }
 
 func TestPreflightCheckEncodingWarnings(t *testing.T) {
@@ -510,7 +592,7 @@ func TestPreflightConfigFailureAndShortWrite(t *testing.T) {
 		"SKIP paths configuration unavailable", "SKIP db configuration unavailable",
 		"SKIP encryption configuration unavailable", "SKIP sql_mode configuration unavailable",
 		"SKIP max_allowed_packet configuration unavailable", "SKIP tables configuration unavailable", "SKIP encoding configuration unavailable",
-		"SKIP lua configuration unavailable",
+		"SKIP lua configuration unavailable", "SKIP datapack configuration unavailable",
 		"SUMMARY errors=1 warnings=0",
 	}
 	if !slices.Equal(lines, want) {

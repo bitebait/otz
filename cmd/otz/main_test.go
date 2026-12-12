@@ -85,9 +85,27 @@ func TestRunCheckSQLite(t *testing.T) {
 		}
 	}
 	writeCLIFile(t, "server.lua", "sqlType='sqlite'\nsqlFile='server.sqlite'\nmapName='test.otbm'\n")
-	writeCLIFile(t, "data/items/items.otb", "items")
+	itemsOTB := []byte{
+		0, 0, 0, 0, // File identifier.
+		0xfe, 0, 0, 0, 0, 0, // Root node with no flags.
+		1, 140, 0, // Version attribute and length.
+		3, 0, 0, 0, 20, 0, 0, 0, 1, 0, 0, 0, // Major, minor and build.
+	}
+	itemsOTB = append(itemsOTB, make([]byte, 128)...) // Fixed-width version text.
+	itemsOTB = append(itemsOTB, 0xff)
+	writeCLIFile(t, "data/items/items.otb", string(itemsOTB))
 	writeCLIFile(t, "data/items/items.xml", "<items/>")
-	writeCLIFile(t, "data/world/test.otbm", "map")
+	writeCLIFile(t, "data/items/randomization.xml", "<randomization/>")
+	worldOTBM := []byte{
+		0, 0, 0, 0, // File identifier.
+		0xfe, 1, 3, 0, 0, 0, // Root node and map format version.
+		1, 0, 1, 0, // Width and height.
+		3, 0, 0, 0, 20, 0, 0, 0, // Item versions matching the OTB.
+		0xfe, 2, 0xff, 0xff, // Empty map data node and end of root.
+	}
+	writeCLIFile(t, "data/world/test.otbm", string(worldOTBM))
+	writeCLIFile(t, "test.otbm-spawn.xml", "<spawns/>")
+	writeCLIFile(t, "test.otbm-house.xml", "<houses/>")
 
 	db, err := sql.Open("sqlite", "server.sqlite")
 	if err != nil {

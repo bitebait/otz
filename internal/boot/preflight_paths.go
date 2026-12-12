@@ -40,18 +40,10 @@ func (r *preflightReport) paths(cfg *config.Config, engine string) (map[string]e
 	dataErr := checkRead(data, true, "data directory")
 	if dataErr != nil {
 		badRoots[filepath.Clean(data)] = dataErr
-	} else {
-		checkRead(data+"items/items.otb", false, "items OTB")
-		checkRead(data+"items/items.xml", false, "items XML")
 	}
 	if err := checkRead(preflightModsDir, true, "mods directory"); err != nil {
 		badRoots[filepath.Clean(preflightModsDir)] = err
 	}
-	mapPath, fromData := preflightMapPath(cfg)
-	if !fromData || dataErr == nil {
-		checkRead(mapPath, false, "map")
-	}
-
 	logs := cfg.String(config.LogsDirectory)
 	logDirErr := preflightWritableDir(logs, true)
 	if logDirErr != nil {
