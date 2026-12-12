@@ -49,6 +49,11 @@ step() {
   printf 'sha=%s source=archive stage=%s\n' "$revision" "$stage"
 }
 
+bind_mount() {
+  local source=$1
+  printf 'type=bind,"src=%s",dst=%s,readonly' "${source//\"/\"\"}" "$2"
+}
+
 step archive
 mkdir -- "$dir/source"
 # Keep committed files readable to the container users.
@@ -89,8 +94,8 @@ db=$(docker create --name "$project-db" --network "$network" --network-alias mar
   --env-file "$dir/db.env" --health-cmd 'healthcheck.sh --connect --innodb_initialized' \
   --health-interval 2s --health-timeout 3s --health-retries 40 --health-start-period 10s \
   --mount "type=volume,src=$db_volume,dst=/var/lib/mysql" \
-  --mount "type=bind,src=$PWD/schemas/mysql.sql,dst=/docker-entrypoint-initdb.d/01-schema.sql,readonly" \
-  --mount "type=bind,src=$dir/seed.sql,dst=/docker-entrypoint-initdb.d/02-seed.sql,readonly" "$mariadb")
+  --mount "$(bind_mount "$PWD/schemas/mysql.sql" "/docker-entrypoint-initdb.d/01-schema.sql")" \
+  --mount "$(bind_mount "$dir/seed.sql" "/docker-entrypoint-initdb.d/02-seed.sql")" "$mariadb")
 containers+=("$db")
 docker start "$db" >/dev/null
 deadline=$((SECONDS + 90))
@@ -105,10 +110,10 @@ done
 step start
 otz=$(docker create --name "$project-otz" --network "$network" --env-file "$dir/otz.env" \
   --mount "type=volume,src=$otz_volume,dst=/data" \
-  --mount "type=bind,src=$PWD/data,dst=/data/data,readonly" \
-  --mount "type=bind,src=$PWD/mods,dst=/data/mods,readonly" \
-  --mount "type=bind,src=$PWD/config.lua.dist,dst=/etc/otz/defaults.lua,readonly" \
-  --mount "type=bind,src=$PWD/deploy/docker-local-config.lua,dst=/etc/otz/config.lua,readonly" \
+  --mount "$(bind_mount "$PWD/data" "/data/data")" \
+  --mount "$(bind_mount "$PWD/mods" "/data/mods")" \
+  --mount "$(bind_mount "$PWD/config.lua.dist" "/etc/otz/defaults.lua")" \
+  --mount "$(bind_mount "$PWD/deploy/docker-local-config.lua" "/etc/otz/config.lua")" \
   "$image" --config=/etc/otz/config.lua)
 containers+=("$otz")
 docker start "$otz" >/dev/null
@@ -117,8 +122,8 @@ start_probe() {
   local action=$1
   probe=$(docker create --name "$project-$action" --network "container:$otz" \
     --env-file "$dir/probe.env" --entrypoint /docker-smoke \
-    --mount "type=bind,src=$dir/probe,dst=/docker-smoke,readonly" \
-    --mount "type=bind,src=$PWD/data,dst=/data/data,readonly" "$image" "$action")
+    --mount "$(bind_mount "$dir/probe" "/docker-smoke")" \
+    --mount "$(bind_mount "$PWD/data" "/data/data")" "$image" "$action")
   containers+=("$probe")
   docker start "$probe" >/dev/null
 }
