@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<items>
+	<item id="1987" name="bag">
+		<attribute key="weight" value="800"/>
+		<attribute key="containerSize" value="8"/>
+		<attribute key="slotType" value="backpack"/>
+	</item>
+	<item id="1988" name="backpack">
+		<attribute key="weight" value="1800"/>
+		<attribute key="containerSize" value="2"/>
+		<attribute key="slotType" value="backpack"/>
+	</item>
+	<item id="2148" name="gold coin">
+		<attribute key="weight" value="10"/>
+		<attribute key="worth" value="1"/>
+	</item>
+	<item id="2589" name="locker">
+		<attribute key="type" value="depot"/>
+		<attribute key="containerSize" value="3"/>
+	</item>
+	<item id="2594" name="depot chest">
+		<attribute key="containerSize" value="30"/>
+	</item>
+</items>
