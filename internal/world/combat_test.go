@@ -269,3 +269,180 @@ func TestCombatValueMultipliers(t *testing.T) {
 		}
 	})
 }
+
+func TestCombatDeathRelogReleasesPreviousPlayer(t *testing.T) {
+	s, clients := combatScenario(t, "",
+		cfx{"Bob", pos(109, 105, 7), 4}, cfx{"Alice", pos(110, 105, 7), 4})
+	g, original := s.g, clients["Alice"]
+	var old *Player
+	s.must(func() {
+		old = s.pl("Alice")
+		bob := s.pl("Bob")
+		scheduler := combatTestScheduler(g)
+		killer := placeMonsterForCombatTest(g, "Hunter", pos(111, 105, 7))
+		if killer == nil {
+			t.Error("could not place the attacker")
+			return
+		}
+		tile := old.tile
+		old.SetStorage(9102, "death")
+		old.addCondition(ConditionSpec{Type: conditionHaste, ID: enums.CONDITIONID_COMBAT, Ticks: 5_000, SpeedDelta: 30})
+		old.lastAttack = uint64(g.now())
+		g.PlayerSetFightModes(old.id, FIGHTMODE_ATTACK, CHASEMODE_FOLLOW, SECUREMODE_OFF)
+		g.PlayerSetAttackedCreature(old.id, killer.id)
+		g.PlayerFollow(bob.id, old.id)
+		if old.attacked != killer || old.followed != killer || bob.followed != &old.Creature ||
+			!old.HasCondition(conditionHaste, 0) || !killer.monster.chooseTarget(&old.Creature) ||
+			!killer.setAttackedCreature(&old.Creature) {
+			t.Error("fixture has no reciprocal combat or observer references")
+			return
+		}
+		if !g.combatChangeHealth(enums.COMBAT_PHYSICALDAMAGE, killer, &old.Creature, -old.health, 0, 0, false) ||
+			old.health != 0 || !old.HasCondition(conditionInFight, 0) {
+			t.Error("fixture failed to apply lethal combat damage")
+			return
+		}
+		g.checkCreatures()
+		scheduler.advance(1_000)
+		if !old.IsRemoved() || !old.HasClient() || g.playerByGUID(old.guid) != nil || s.store.online[old.guid] ||
+			s.store.saves != 1 || len(s.store.deaths) != 1 || s.store.deaths[0].guid != old.guid || original.count("relogin") != 1 {
+			t.Error("death must save and remove the player once, retaining only the session for relogin")
+		}
+		if bob.followed != nil || killer.monster.followed == &old.Creature ||
+			killer.attackedTarget() == &old.Creature || slices.Contains(killer.monster.targets, &old.Creature) {
+			t.Error("a surviving player or monster retained the dead player as a target")
+		}
+		if _, held := g.usedAutoIDs[old.autoID]; !held {
+			t.Error("old session released its ID before the client closed")
+		}
+		g.ClientDetached(old.id, original)
+		old.ReleaseClient(original)
+		assertCreatureReleased(t, g, &old.Creature, tile)
+	})
+	if t.Failed() {
+		return
+	}
+	relogged := s.login("Alice", 20)
+	s.must(func() {
+		player := s.pl("Alice")
+		if player == nil || player == old || relogged.accepted != player.id {
+			t.Error("relogging after death did not load a new player")
+			return
+		}
+		old.ReleaseClient(original)
+		g.ClientDetached(old.id, original)
+		value, _ := player.Storage(9102)
+		if !g.IsCurrentPlayerClient(player.id, relogged) || player.Position() != player.masterPos ||
+			player.health != player.healthMax || player.mana != player.manaMax || value != "death" ||
+			player.HasCondition(conditionHaste, 0) || player.HasCondition(conditionInFight, 0) ||
+			player.attacked != nil || player.followed != nil || s.store.saves != 1 || len(s.store.deaths) != 1 ||
+			!s.store.online[player.guid] {
+			t.Error("death relog loaded stale combat state or lost persisted player state")
+		}
+	})
+	mustEq(t, "recovered panics", s.q.TickMetrics().RecoveredPanics, uint64(0))
+}
+
+func TestCombatLevelMagicKeepsFractionalLevel(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		level, magic   uint32
+		minimum        int32
+		wantLo, wantHi int32
+	}{
+		{"truncated bounds", 53, 6, 0, -17, -22},
+		{"minimum magnitude", 53, 6, -18, -18, -22},
+		{"fractional level crosses the integer boundary", 54, 7, 0, -19, -24},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := formulaScenario(t, "", cfx{"Alice", pos(110, 105, 7), 4})
+			s.must(func() {
+				g, p := s.g, s.pl("Alice")
+				clockAt(g, 10_000)
+				p.level, p.magLevel = tc.level, tc.magic
+				c := &Combat{Formula: CombatFormula{
+					Type: FORMULA_LEVELMAGIC, MinL: 5, MaxL: 5, MinM: 1.2, MaxM: 2, MinA: -1, MaxA: -1, MinC: tc.minimum,
+				}}
+				lo, hi, ok := g.getMinMaxValues(c, &p.Creature, nil)
+				mustEq(t, "computed a player formula", ok, true)
+				mustEq(t, "minimum damage", lo, tc.wantLo)
+				mustEq(t, "maximum damage", hi, tc.wantHi)
+			})
+		})
+	}
+}
+
+func TestCombatSkillBoundsAndCallback(t *testing.T) {
+	s, _ := formulaScenario(t, "criticalHitChance = 0\nfistBaseAttack = 7", cfx{"Alice", pos(110, 105, 7), 4})
+	s.must(func() {
+		g, p := s.g, s.pl("Alice")
+		clockAt(g, 10_000)
+		p.level, p.fight = 20, FIGHTMODE_ATTACK
+		setSkill(p, enums.SKILL_SWORD, 10)
+		setSkill(p, enums.SKILL_FIST, 12)
+		p.vocation.FormulaMultipliers[datapack.MultiplierMelee] = 0.95
+
+		c := &Combat{Params: NewCombatParams(), Formula: CombatFormula{Type: FORMULA_SKILL, MinB: -2.5, MaxB: -4.75}}
+		checkBounds := func(wantLo, wantHi int32) {
+			t.Helper()
+			lo, hi, ok := g.getMinMaxValues(c, &p.Creature, nil)
+			mustEq(t, "computed a skill formula", ok, true)
+			mustEq(t, "minimum damage", lo, wantLo)
+			mustEq(t, "maximum damage", hi, wantHi)
+		}
+		checkBounds(-2, -4)
+		c.Formula.MaxC = -6
+		checkBounds(-2, -6)
+
+		cb := &fakeValueCB{formula: FORMULA_SKILL, r1: -7.75, r2: -12.25, ok: true}
+		c.Params.Value = cb
+		checkBounds(-12, -7)
+
+		s.scripts.weapons = map[uint16]*WeaponSpec{2376: meleeSpec(2376, enums.COMBAT_NONE, 0)}
+		equip(t, g, p, SLOT_RIGHT, 2376, 0)
+		checkBounds(-12, -7)
+		if len(cb.args) != 2 || !slices.Equal(cb.args[0], []float64{20, 12, 7, 1}) ||
+			!slices.Equal(cb.args[1], []float64{20, 10, 14, 1}) {
+			t.Errorf("skill callback arguments = %v, want [[20 12 7 1] [20 10 14 1]]", cb.args)
+		}
+	})
+}
+
+func TestCombatSkillWeaponCharges(t *testing.T) {
+	const swordID = 2376
+	charges := formulaCatalog(t).Get(swordID).Charges
+	for _, tc := range []struct {
+		name                            string
+		useCharges, removeWeaponCharges bool
+		want                            uint16
+	}{
+		{"combat does not use charges", false, true, 3},
+		{"configuration preserves charges", true, false, 3},
+		{"combat and configuration consume a charge", true, true, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := fmt.Sprintf("removeWeaponCharges = %t", tc.removeWeaponCharges)
+			s, _ := formulaScenario(t, cfg, cfx{"Alice", pos(110, 105, 7), 4})
+			s.must(func() {
+				g, p := s.g, s.pl("Alice")
+				p.fight = FIGHTMODE_ATTACK
+				setSkill(p, enums.SKILL_SWORD, 10)
+				p.vocation.FormulaMultipliers[datapack.MultiplierMelee] = 0.95
+				g.Items = g.Items.Clone()
+				g.Items.Get(swordID).Charges = charges
+				s.scripts.weapons = map[uint16]*WeaponSpec{swordID: meleeSpec(swordID, enums.COMBAT_NONE, 0)}
+				sword := equip(t, g, p, SLOT_RIGHT, swordID, 0)
+
+				c := &Combat{Params: NewCombatParams(), Formula: CombatFormula{Type: FORMULA_SKILL, MinB: -2.5, MaxA: 0.75, MaxB: 0.6}}
+				c.Params.UseCharges = tc.useCharges
+				check := expectRolls(t, g, rs(1, 100, tools.DistroUniform, 100))
+				lo, hi, ok := g.getMinMaxValues(c, &p.Creature, nil)
+				mustEq(t, "computed a skill formula", ok, true)
+				mustEq(t, "minimum damage", lo, -2)
+				mustEq(t, "maximum damage", hi, -14)
+				check()
+				mustEq(t, "remaining weapon charges", sword.Charges(), tc.want)
+			})
+		})
+	}
+}

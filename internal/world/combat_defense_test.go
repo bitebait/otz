@@ -417,3 +417,37 @@ func TestBlockHitAbsorbAndMagicDefense(t *testing.T) {
 		_ = cl
 	})
 }
+
+func TestBlockHitDefenseUsesChargeBeforeArmor(t *testing.T) {
+	g := NewGame(nil, nil)
+	clockAt(g, 10_000)
+	defense := rs(5, 10, tools.DistroUniform, 5)
+	armor := rs(5, 9, tools.DistroUniform, 5)
+	for _, tc := range []struct {
+		name        string
+		immunities  int32
+		charges     uint8
+		damage      int32
+		rolls       []rollStep
+		wantDamage  int32
+		wantCharges uint8
+		wantBlock   enums.BlockType
+	}{
+		{"immunity keeps the charge", int32(enums.COMBAT_PHYSICALDAMAGE), 1, 8, nil, 0, 1, enums.BLOCK_IMMUNITY},
+		{"full defense skips armor", 0, 1, 5, []rollStep{defense}, 0, 0, enums.BLOCK_DEFENSE},
+		{"armor finishes a partial block", 0, 1, 9, []rollStep{defense, armor}, 0, 0, enums.BLOCK_ARMOR},
+		{"armor still rolls without a charge", 0, 0, 9, []rollStep{armor}, 4, 0, enums.BLOCK_NONE},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := g.newMonster(&datapack.MonsterType{Defense: 10, Armor: 10, DamageImmunities: tc.immunities})
+			target.blockCount = tc.charges
+			damage := tc.damage
+			check := expectRolls(t, g, tc.rolls...)
+			block := target.blockHit(nil, enums.COMBAT_PHYSICALDAMAGE, &damage, true, true, false)
+			check()
+			mustEq(t, "block", block, tc.wantBlock)
+			mustEq(t, "remaining damage", damage, tc.wantDamage)
+			mustEq(t, "defense charges", target.blockCount, tc.wantCharges)
+		})
+	}
+}

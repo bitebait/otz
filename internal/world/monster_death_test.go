@@ -569,3 +569,84 @@ func TestCreatureExperienceTextAtZeroRate(t *testing.T) {
 		}
 	})
 }
+
+func TestMonsterLootRoundsRatedRollUpBeforeChanceCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		raw       int32
+		rate      int
+		chance    uint32
+		count     uint16
+		wantCount uint16
+	}{
+		{"effective roll 49", 98, 2, 50, 10, 10},
+		{"effective roll 50 after rounding", 99, 2, 50, 10, 0},
+		{"effective roll 50 exactly", 100, 2, 50, 10, 0},
+		{"wide roll fits below chance", 65_535, 1, 65_536, 100, 36},
+		{"wide roll equals chance", 65_536, 1, 65_536, 100, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := formulaGame(t, fmt.Sprintf("rateLoot = %d", tc.rate))
+			type draw struct{ lo, hi int32 }
+			var draws []draw
+			g.MonsterRandom = func(lo, hi int32) int32 {
+				draws = append(draws, draw{lo, hi})
+				if hi == 100_000 {
+					return tc.raw
+				}
+				return 1
+			}
+			bag := mustItem(t, g, bagID, 1)
+			g.fillMonsterLoot(bag, []datapack.MonsterLoot{{
+				IDs: []uint16{2376, goldCoin}, Chance: tc.chance, Count: tc.count, SubType: -1, ActionID: -1, UniqueID: -1,
+			}})
+			if want := []draw{{0, 100_000}, {0, 1}}; !slices.Equal(draws, want) {
+				t.Errorf("loot draws = %v, want %v", draws, want)
+			}
+			got := bag.Contents()
+			if tc.wantCount == 0 {
+				mustEq(t, "loot count", len(got), 0)
+				return
+			}
+			if len(got) != 1 {
+				t.Fatalf("loot count = %d, want 1", len(got))
+			}
+			mustEq(t, "selected item", got[0].ID, goldCoin)
+			mustEq(t, "stack size", got[0].ItemCount(), tc.wantCount)
+		})
+	}
+}
+
+func TestMonsterLootSkipsContainerWhenEveryChildMisses(t *testing.T) {
+	g := formulaGame(t, "rateLoot = 1")
+	rolls := []int32{0, 0, 50, 50, 0}
+	calls := 0
+	g.MonsterRandom = func(lo, hi int32) int32 {
+		if lo != 0 || hi != 100_000 || calls >= len(rolls) {
+			t.Fatalf("unexpected loot draw %d in [%d, %d]", calls+1, lo, hi)
+		}
+		raw := rolls[calls]
+		calls++
+		return raw
+	}
+	coin := datapack.MonsterLoot{IDs: []uint16{goldCoin}, Chance: 50, Count: 10, SubType: -1, ActionID: -1, UniqueID: -1}
+	sword := datapack.MonsterLoot{IDs: []uint16{2376}, Chance: 50, SubType: -1, ActionID: -1, UniqueID: -1}
+	nested := datapack.MonsterLoot{
+		IDs: []uint16{bagID}, Chance: 50, SubType: -1, ActionID: -1, UniqueID: -1,
+		Children: []datapack.MonsterLoot{coin, sword},
+	}
+	bag := mustItem(t, g, bagID, 1)
+	g.fillMonsterLoot(bag, []datapack.MonsterLoot{coin, nested, sword})
+	mustEq(t, "loot draw count", calls, len(rolls))
+	contents := bag.Contents()
+	if len(contents) != 2 {
+		t.Fatalf("kept loot count = %d, want 2", len(contents))
+	}
+	mustEq(t, "newest kept item", contents[0].ID, 2376)
+	mustEq(t, "oldest kept item", contents[1].ID, goldCoin)
+
+	rolls = append(rolls, 0, 0, 0, 0, 0, 0)
+	g.fillMonsterLoot(bag, slices.Repeat([]datapack.MonsterLoot{coin}, 7))
+	mustEq(t, "loot count at capacity", len(bag.Contents()), 8)
+	mustEq(t, "draws stop at capacity", calls, len(rolls))
+}
