@@ -28,7 +28,7 @@ To use another SQLite file name, copy `config.lua.dist` to `config.lua`, update 
 2. Point the copied `config.lua` at your copied database and run `./otz --check` (`.\otz.exe --check`). It checks config keys, paths, SQL tables used by scripts, Lua syntax, and text encoding, querying the database in read-only mode without opening server ports or modifying data.
 3. Fix any reported errors and start the copy with `./otz` (`.\otz.exe`) to verify login, saving, and restart before switching a live server.
 
-For Docker Compose (`otz` + `mariadb`) from a repository clone, follow the [Docker Compose guide](docs/en/OPERATIONS.md#docker-compose-vps) for a local test before exposing public ports. For external account websites on MySQL or MariaDB, the [install guide](docs/en/INSTALL.md#use-with-an-external-account-website-aac) walks through the MyAAC setup tested end to end with Gesior Shop System. Selected account flows and schemas were checked for Gesior2012 and Znote AAC.
+For a local Docker Compose test, run `bash deploy/docker-local.sh` from the repository root. See [local setup](docs/en/OPERATIONS.md#try-docker-compose-locally) or the [VPS deployment guide](docs/en/OPERATIONS.md#docker-compose-vps). For external account websites on MySQL or MariaDB, the [install guide](docs/en/INSTALL.md#use-with-an-external-account-website-aac) walks through the MyAAC setup tested end to end with Gesior Shop System. Selected account flows and schemas were checked for Gesior2012 and Znote AAC.
 
 ## Datapack compatibility
 
@@ -56,10 +56,10 @@ See the full summary table of inherited fixes in [Compatibility — Inherited TF
 - **Memory safety and predictable concurrency:** an ordered single-writer game queue with panic recovery isolates gameplay and Lua state from network I/O, avoiding classic memory-corruption crashes and keeping packages modular to read and extend.
 - **Runtime efficiency:** OTZ uses the stable Go runtime, with streamlined tile movement, chunked viewport reads, indexed instant spells, right-sized Lua tables, and fewer deadline updates during network bursts.
 - **Built to test and fuzz locally:** verify changes from a clean clone with `go test ./...`, `-race` concurrency checks, `-tags=tfsassert`, and `78` native Go fuzz targets covering protocol parsers, map/item loaders, Lua, and persistence.
-- **Startup checks and full diagnostics:** on startup, OTZ checks the configuration and paths, opens the database, and can initialize the default SQLite database. Run `--check` for the full read-only diagnostics, including Lua syntax, SQL tables used by scripts, and 8.60 text encoding.
+- **Startup checks and full diagnostics:** on startup, OTZ checks the configuration and paths, opens the database, and can initialize the default SQLite database. Run `--check` for the full read-only diagnostics, including Lua syntax, SQL tables used by scripts, and 8.60 text encoding. It reports independent datapack errors with file names and line numbers or byte offsets when available.
   On an interactive Linux terminal, `--check --fix-case` previews datapack filename case changes and asks before applying each one.
 - **Security and admission controls:** local-only Admin and Manager protocols, plus optional `bcrypt` passwords with automatic login upgrade, trusted PROXY protocol v1/v2, and per-IP/session connection and packet limits. A failed RSA handshake closes the connection, and repeat warnings for the same address are logged at most once a minute (see [Operate](docs/en/OPERATIONS.md)).
-- **Day-to-day operation:** clean shutdown with full world save, `/healthz` and Prometheus `/metrics` (opt-in, on loopback by default in the production profile), slow-script and slow-tick logs, plus ready-to-use Docker Compose, hardened `systemd`, and an online backup script.
+- **Day-to-day operation:** clean shutdown with full world save, `/healthz` and Prometheus `/metrics` (opt-in, on loopback by default in the production profile), slow-script and slow-tick logs, plus ready-to-use Docker Compose, hardened `systemd`, and an online backup script. World save counts and duration by save type and outcome are available in `/metrics`.
 
 <img src="docs/assets/otz-cli.png" alt="OTZ startup preview with SQLite" width="520">
 

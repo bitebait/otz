@@ -26,7 +26,9 @@ Before enabling `bcrypt` on an existing database, confirm that your account webs
 
 The server reads the previous hash mode from `server_config.encryption`. If it is absent, set `bcryptLegacyType` to the previous mode before enabling `bcryptUpgradeOnLogin`.
 
-OTZ runs its essential configuration, path, and database checks on startup. To review edits before restarting, run the optional `./otz --check --config config.lua` from the server directory. It runs the full check without listening on server ports or changing the database.
+OTZ runs its essential configuration, path, and database checks on startup. To review edits before restarting, run the optional `./otz --check --config config.lua` from the server directory. It runs the full check without listening on server ports or changing the database. It reports independent datapack errors with file names and line numbers or byte offsets when available. The map structure is still checked when the item catalog is unavailable.
+
+Missing Lua API logs show the API, script location, and callback when available. Each Lua VM reports suppressed repeats on its next diagnostic after the 60-second window expires or at shutdown.
 
 ## Connection limits and admission
 
@@ -42,9 +44,13 @@ Configure these optional controls in `config.lua` or in the production profile. 
 
 These limits apply once traffic reaches the server. Use your provider’s filtering to protect the network link.
 
+## Try Docker Compose locally
+
+From the repository root, run `bash deploy/docker-local.sh` with Bash, OpenSSL, and Docker Compose 2.24.1 or later. On Windows, enable the WSL 2 backend in Docker Desktop, clone the repository in your WSL home directory, and run the command there. Connect your 8.60 client to `127.0.0.1:7171`. Run `bash deploy/docker-local.sh stop` to stop the stack and keep the database. Keep the generated `.env.otz-local` with the local volumes.
+
 ## Docker Compose (VPS)
 
-Use Docker Compose 2.24.1 or later. For the first test, use a copy of the Compose file that publishes the login and game ports on loopback.
+Use Docker Compose 2.24.1 or later. To check the VPS configuration before making it public, use a copy of the Compose file that binds the login and game ports to loopback.
 
 ### Step by step
 
@@ -196,6 +202,12 @@ Set `metricsListen = "127.0.0.1:9090"` to turn on the internal HTTP server:
 - `GET /healthz`: a simple health response, useful for local monitors.
 - `GET /metrics`: metrics in Prometheus format.
 - `pprof` (CPU and memory diagnostics) exists only with `enablePprof = true`, on a loopback address. Leave it off except for specific investigations.
+
+World save counters in `/metrics` use `type` (`full`, `shallow`) and `outcome` (`committed`, `rolled_back`, `indeterminate`). The phase counters also use `phase`.
+
+- `tfs_world_save_total` Completed world saves.
+- `tfs_world_save_phase_runs_total` Runs of each save phase.
+- `tfs_world_save_phase_seconds_total` Total seconds spent in each save phase.
 
 For a native install, read the metrics on the host with `curl -fsS http://127.0.0.1:9090/metrics`. Compare `tfs_go_memory_managed_bytes` and `tfs_go_gc_heap_live_bytes` with the effective `tfs_go_gc_memory_limit_bytes`. Use the rate of `tfs_go_gc_cycles_total` to compare GC frequency. `tfs_go_gc_pause_seconds` exposes cumulative buckets and a count for estimating percentiles. The Go runtime supplies no pause sum for this histogram. With Compose, use a scraper that shares the OTZ container’s network namespace to reach the loopback listener.
 
