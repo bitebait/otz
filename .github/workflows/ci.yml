@@ -212,7 +212,11 @@ jobs:
           go-version-file: go.mod
           check-latest: true
       - name: Check Docker login, play, and persistence
-        run: bash deploy/docker-smoke.sh
+        shell: bash
+        run: |
+          smoke_tmp=$(mktemp -d "$RUNNER_TEMP/otz,\"smoke\".XXXXXXXX")
+          trap 'rmdir -- "$smoke_tmp"' EXIT
+          TMPDIR="$smoke_tmp" bash deploy/docker-smoke.sh
 
   builds:
     runs-on: ubuntu-latest
