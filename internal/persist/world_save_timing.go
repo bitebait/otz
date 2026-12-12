@@ -75,10 +75,18 @@ func (t *WorldSaveTimings) start(phase WorldSavePhase) func() {
 
 // WorldSaveWorkload describes the captured batch without exposing its contents.
 type WorldSaveWorkload struct {
-	Players    int
-	Houses     int
-	HouseBlobs int
-	BlobBytes  int64
+	Players          int
+	Houses           int
+	HouseItemUpdates int
+	HouseBlobs       int
+	BlobBytes        int64
+}
+
+func (w *WorldSaveWorkload) addHouseBlobs(blobs []HouseBlob) {
+	w.HouseBlobs += len(blobs)
+	for _, blob := range blobs {
+		w.BlobBytes += int64(len(blob.Data))
+	}
 }
 
 func (w *worldSaveWriter) beginMeasured(ctx context.Context, timing *WorldSaveTimings) (db.Tx, error) {

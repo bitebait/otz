@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Selective world saves group relational house-item updates into SQL batches. Houses outside the batch keep their stored rows and tile IDs.
 - Player login and logout lines are written to the server console when displayPlayersLogging is enabled.
 - OTClientv8 8.60 can read Cast join, leave, and viewer rename notices and guild war score notices in red, with no sender prefix.
 - `--check` reports independent item and map problems with source locations and keeps checking other datapack resources after a load failure. Diagnostics from item and map inspection now use the `datapack` group instead of `paths`. When `items.xml` is missing or unreadable and `items.otb` is valid, the check reports `WARN datapack` and continues with the OTB catalog.

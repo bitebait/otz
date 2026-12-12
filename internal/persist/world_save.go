@@ -62,19 +62,20 @@ type PreservedHouse struct {
 // WorldSaveBatch owns its snapshots and their nested data until SaveWorld returns.
 // A player-only operation can use the same marker with no houses or globals.
 type WorldSaveBatch struct {
-	ID             uint64
-	WorldID        int32
-	Shallow        bool
-	Options        WorldSaveOptions
-	Players        []PlayerRecord
-	Houses         []HouseRecord
-	PreserveHouses []PreservedHouse
-	HouseItems     HouseItemsFormat
-	Tiles          []TileRow
-	TileItems      []TileItemRow
-	HouseBlobs     []HouseBlob
-	GlobalsSaved   bool
-	GlobalStorage  map[StorageKey]string
+	ID               uint64
+	WorldID          int32
+	Shallow          bool
+	Options          WorldSaveOptions
+	Players          []PlayerRecord
+	Houses           []HouseRecord
+	PreserveHouses   []PreservedHouse
+	HouseItems       HouseItemsFormat
+	Tiles            []TileRow
+	TileItems        []TileItemRow
+	HouseBlobs       []HouseBlob
+	HouseItemUpdates *HouseItemUpdates
+	GlobalsSaved     bool
+	GlobalStorage    map[StorageKey]string
 }
 
 // WorldSaveOutcome distinguishes a confirmed commit, a rollback, and an unconfirmed result.
@@ -141,8 +142,9 @@ func (w *worldSaveWriter) SaveWorld(ctx context.Context, batch WorldSaveBatch) W
 	globals := worldStoragePlan{save: batch.GlobalsSaved, entries: storageEntries(batch.GlobalStorage)}
 	storage := worldSaveStorage{players: batch.Players, shallow: batch.Shallow, globals: globals}
 	result := w.commitBatch(ctx, worldSaveOperation{
-		id: batch.ID, world: batch.WorldID, validate: batch.validate, tables: w.writeTables(batch),
-		legacyTileStore: w.writesLegacyTileStore(batch.HouseItems),
+		id: batch.ID, world: batch.WorldID, tables: w.writeTables(batch),
+		validate:        func() error { return batch.validate(w.schema.tileStore) },
+		legacyTileStore: w.writesLegacyTileStore(batch.writtenHouseItems()),
 		storage:         &storage,
 		write: func(tx db.Tx, timing *WorldSaveTimings) (WorldSaveStage, error) {
 			return w.writeBatch(tx, batch, &storage, timing)
@@ -154,9 +156,14 @@ func (w *worldSaveWriter) SaveWorld(ctx context.Context, batch WorldSaveBatch) W
 
 // Workload counts a snapshot's input, including on failure before acquisition.
 func (batch WorldSaveBatch) Workload() WorldSaveWorkload {
-	workload := WorldSaveWorkload{Players: len(batch.Players), Houses: len(batch.Houses), HouseBlobs: len(batch.HouseBlobs)}
-	for _, blob := range batch.HouseBlobs {
-		workload.BlobBytes += int64(len(blob.Data))
+	workload := WorldSaveWorkload{Players: len(batch.Players), Houses: len(batch.Houses)}
+	if batch.HouseItemUpdates == nil {
+		workload.addHouseBlobs(batch.HouseBlobs)
+	} else {
+		workload.HouseItemUpdates = len(batch.HouseItemUpdates.Houses)
+		for _, house := range batch.HouseItemUpdates.Houses {
+			workload.addHouseBlobs(house.Items.HouseBlobs)
+		}
 	}
 	return workload
 }
@@ -300,7 +307,7 @@ func (w *worldSaveWriter) commitBatch(ctx context.Context, op worldSaveOperation
 	}
 }
 
-func (b WorldSaveBatch) validate() error {
+func (b WorldSaveBatch) validate(tileStore bool) error {
 	guids := make(map[uint32]struct{}, len(b.Players))
 	for i := range b.Players {
 		p := &b.Players[i]
@@ -314,6 +321,9 @@ func (b WorldSaveBatch) validate() error {
 	}
 	if err := b.validatePreserved(); err != nil {
 		return err
+	}
+	if b.HouseItemUpdates != nil {
+		return b.validateHouseItemUpdates(tileStore)
 	}
 	return validateHouseItems(b.HouseItems, b.Tiles, b.TileItems, b.HouseBlobs)
 }
@@ -522,7 +532,10 @@ func (w *worldSaveWriter) writeBatch(tx db.Tx, batch WorldSaveBatch, storage *wo
 		return stage, err
 	}
 	world := int64(batch.WorldID)
-	preserved := newPreservedRows(batch.PreserveHouses)
+	var preserved preservedRows
+	if batch.HouseItemUpdates == nil && len(batch.PreserveHouses) != 0 {
+		preserved = newPreservedRows(batch.PreserveHouses)
+	}
 	if len(batch.Houses) != 0 {
 		saved := timing.start(SavePhaseHouses)
 		err := saveHouses(tx, world, batch.Houses, preserved.houses)
@@ -531,7 +544,7 @@ func (w *worldSaveWriter) writeBatch(tx db.Tx, batch WorldSaveBatch, storage *wo
 			return WorldSaveHouses, err
 		}
 	}
-	if batch.HouseItems != HouseItemsDisabled {
+	if batch.writtenHouseItems() != HouseItemsDisabled {
 		saved := timing.start(SavePhaseItems)
 		err := w.writeHouseItems(tx, world, batch, preserved)
 		saved()
@@ -547,6 +560,9 @@ func (w *worldSaveWriter) writeBatch(tx db.Tx, batch WorldSaveBatch, storage *wo
 }
 
 func (w *worldSaveWriter) writeHouseItems(tx db.Tx, world int64, batch WorldSaveBatch, preserved preservedRows) error {
+	if batch.HouseItemUpdates != nil {
+		return w.writeHouseItemUpdates(tx, world, batch.HouseItems, batch.HouseItemUpdates.Houses)
+	}
 	switch batch.HouseItems {
 	case HouseItemsRelational:
 		return saveTiles(tx, world, batch.Tiles, batch.TileItems, preserved)
@@ -704,7 +720,7 @@ func (w *worldSaveWriter) writeTables(batch WorldSaveBatch) []string {
 	if len(batch.Houses) != 0 {
 		tables = append(tables, "houses", "house_lists")
 	}
-	tables = append(tables, w.houseItemTables(batch.HouseItems)...)
+	tables = append(tables, w.houseItemTables(batch.writtenHouseItems())...)
 	if batch.GlobalsSaved {
 		tables = append(tables, w.schema.globalKey.base.name)
 		if w.schema.globalKey.text.name != "" {
