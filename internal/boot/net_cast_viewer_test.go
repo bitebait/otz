@@ -158,7 +158,7 @@ func TestCastViewerJoinsViewersChannel860(t *testing.T) {
 	rejectMatchingGameEvents(t, "departed viewer", first.Hist[firstBeforeLogout:], func(e testclient.Event) bool {
 		return e.Op == 0xAA && e.Text == departed
 	})
-	w.settle()
+	w.syncClient(w.clients["Bob"])
 	rejectMatchingGameEvents(t, "outside the channel", w.clients["Bob"].Hist[outside:], func(e testclient.Event) bool {
 		return e.Op == 0xAA && (e.Text == "Viewer 2 has joined the cast." || e.Text == "cast channel 300" || e.Text == renamed || e.Text == departed)
 	})
