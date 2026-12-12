@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -52,6 +53,21 @@ func takeRentResult[T any](t *testing.T, ch <-chan T) T {
 		t.Fatal("rent did not reach the expected step")
 		var zero T
 		return zero
+	}
+}
+
+func TestHouseRentCompletionLog(t *testing.T) {
+	var logs logBuf
+	g := NewGame(nil, slog.New(slog.NewTextHandler(&logs, nil)))
+	g.Config = testConfig(t, `houseRentPeriod = "daily"`)
+	g.Now = func() int64 { return 1700000000000 }
+
+	g.payHouses()
+	g.startRent(nil)
+
+	want := []string{"> Paying houses...", "> Houses paid in 0 seconds.", "> Paying houses...", "> Houses paid in 0 seconds."}
+	if got := logs.lines(); !slices.Equal(got, want) {
+		t.Errorf("rent logs = %q, want %q", got, want)
 	}
 }
 
