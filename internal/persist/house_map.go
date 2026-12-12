@@ -483,7 +483,7 @@ func checkLegacyTiles(tx db.Tx, world int64, houseID uint32, legacy map[uint32]p
 	type spot struct{ x, y, z uint16 }
 	type stored struct{ id, house int64 }
 	var alive []uint32
-	for chunk := range slices.Chunk(slices.Sorted(maps.Keys(legacy)), rentIDBatch) {
+	for chunk := range slices.Chunk(slices.Sorted(maps.Keys(legacy)), houseIDBatchSize) {
 		rows := make(map[spot][]stored, len(chunk))
 		args := []any{world}
 		var spots []string
@@ -509,7 +509,7 @@ func checkLegacyTiles(tx db.Tx, world int64, houseID uint32, legacy map[uint32]p
 		var consumed []uint32
 		for _, id := range chunk {
 			at := legacy[id]
-			key := rentTileID(tx, id)
+			key := storedTileID(tx, id)
 			var found, others int
 			for _, row := range rows[spot{at.X, at.Y, at.Z}] {
 				switch {
@@ -535,7 +535,7 @@ func checkLegacyTiles(tx db.Tx, world int64, houseID uint32, legacy map[uint32]p
 		keys := make([]any, 0, len(consumed)+1)
 		keys = append(keys, world)
 		for _, id := range consumed {
-			keys = append(keys, rentTileID(tx, id))
+			keys = append(keys, storedTileID(tx, id))
 		}
 		r, err = tx.StoreQuery("SELECT `id` FROM `tiles` WHERE `world_id` = ? AND `house_id` = 0 AND `id` IN "+sqlIDList(len(consumed))+" ORDER BY `id`"+lock, keys...)
 		if err != nil {
@@ -576,9 +576,9 @@ func saveHouseTiles(tx db.Tx, world int64, houseID uint32, tiles []TileRow, item
 	if len(legacyIDs) != 0 {
 		keys := make([]int64, len(legacyIDs))
 		for i, id := range legacyIDs {
-			keys[i] = rentTileID(tx, id)
+			keys[i] = storedTileID(tx, id)
 		}
-		err := forRentIDBatches(int32(world), keys, func(list string, args []any) error {
+		err := forHouseIDBatches(int32(world), keys, func(list string, args []any) error {
 			if _, err := tx.Exec("DELETE FROM `tile_items` WHERE `world_id` = ? AND `tile_id` IN ("+list+")", args...); err != nil {
 				return err
 			}

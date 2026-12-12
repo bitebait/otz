@@ -108,8 +108,8 @@ func readRentHouseTiles(tx db.Tx, worldID int32, houseID uint32, house *HouseRen
 	return nil
 }
 
-// rentIDBatch bounds the IDs of one IN list, far below every engine's parameter limit.
-const rentIDBatch = 250
+// houseIDBatchSize bounds the IDs of one IN list, far below every engine's parameter limit.
+const houseIDBatchSize = 250
 
 // rentTileIDs maps positional tile IDs to their stored keys, dropping repeats
 // and keeping first-occurrence order.
@@ -117,7 +117,7 @@ func rentTileIDs(d db.DB, ids []uint32) []int64 {
 	seen := make(map[int64]struct{}, len(ids))
 	keys := make([]int64, 0, len(ids))
 	for _, id := range ids {
-		key := rentTileID(d, id)
+		key := storedTileID(d, id)
 		if _, dup := seen[key]; !dup {
 			seen[key] = struct{}{}
 			keys = append(keys, key)
@@ -126,11 +126,11 @@ func rentTileIDs(d db.DB, ids []uint32) []int64 {
 	return keys
 }
 
-// forRentIDBatches calls fn with the IN list placeholders and the world plus
+// forHouseIDBatches calls fn with the IN list placeholders and the world plus
 // ID arguments of each chunk of keys.
-func forRentIDBatches(world int32, keys []int64, fn func(list string, args []any) error) error {
+func forHouseIDBatches(world int32, keys []int64, fn func(list string, args []any) error) error {
 	for len(keys) != 0 {
-		n := min(len(keys), rentIDBatch)
+		n := min(len(keys), houseIDBatchSize)
 		args := make([]any, 0, n+1)
 		args = append(args, world)
 		for _, key := range keys[:n] {
@@ -150,7 +150,7 @@ func readRentFallbackTiles(tx db.Tx, worldID int32, house *HouseRentHouse, tile,
 	keys := rentTileIDs(tx, house.FallbackTiles)
 	tiles := make(map[int64]TileRow, len(keys))
 	items := make(map[int64][]TileItemRow, len(keys))
-	err := forRentIDBatches(worldID, keys, func(list string, args []any) error {
+	err := forHouseIDBatches(worldID, keys, func(list string, args []any) error {
 		r, err := tx.StoreQuery(tile+"`id` IN ("+list+")"+suffix, args...)
 		if err != nil {
 			return err
@@ -174,7 +174,7 @@ func readRentFallbackTiles(tx db.Tx, worldID int32, house *HouseRentHouse, tile,
 		return err
 	}
 	for _, id := range house.FallbackTiles {
-		key := rentTileID(tx, id)
+		key := storedTileID(tx, id)
 		pos, ok := tiles[key]
 		if !ok {
 			return fmt.Errorf("%w: positional tile %d is missing", ErrHouseRentChanged, id)
@@ -185,7 +185,7 @@ func readRentFallbackTiles(tx db.Tx, worldID int32, house *HouseRentHouse, tile,
 	return nil
 }
 
-func rentTileID(d db.DB, id uint32) int64 {
+func storedTileID(d db.DB, id uint32) int64 {
 	if d.Engine() == db.EngineSQLite {
 		return int64(int32(id))
 	}
@@ -223,7 +223,7 @@ func sameRentHouseItems(a, b TransferHouseItems) bool {
 }
 
 func (w *worldSaveWriter) writeRentEviction(tx db.Tx, plan HouseRentBatch) (WorldSaveStage, error) {
-	err := forRentIDBatches(plan.WorldID, rentTileIDs(tx, plan.Before.FallbackTiles), func(list string, args []any) error {
+	err := forHouseIDBatches(plan.WorldID, rentTileIDs(tx, plan.Before.FallbackTiles), func(list string, args []any) error {
 		_, err := tx.Exec("DELETE FROM `tile_items` WHERE `world_id` = ? AND `tile_id` IN ("+list+")", args...)
 		return err
 	})

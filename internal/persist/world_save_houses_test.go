@@ -39,7 +39,11 @@ func openHouseSaveSQLite(t testing.TB) db.Handle {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Errorf("close house save database: %v", err)
+		}
+	})
 	return d
 }
 
@@ -415,27 +419,29 @@ func TestWorldSaveSelectedHouseAtomic(t *testing.T) {
 	}}}}
 	batch.Tiles, batch.TileItems = nil, nil
 	fault := errors.New("injected write failure")
-	source := &worldSaveSource{ContextSource: d, exec: func(_ int, q string, _ db.Tx) error {
-		if strings.HasPrefix(q, "UPDATE `world_save_commits`") {
-			return fault
-		}
-		return nil
-	}}
+	source := &worldSaveSource{ContextSource: d}
 	w = NewWorldSaveWriter(source, Config{})
-	if got := w.SaveWorld(t.Context(), batch); got.Outcome != WorldSaveRolledBack || got.Stage != WorldSaveMarker || !errors.Is(got.Err, fault) {
-		t.Fatalf("save before marker = %+v", got)
+	for _, tc := range []struct {
+		name      string
+		statement string
+		wantStage WorldSaveStage
+	}{
+		{"before marker", "UPDATE `world_save_commits`", WorldSaveMarker},
+		{"between tile and item inserts", "INSERT INTO `tile_items`", WorldSaveItems},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source.exec = func(_ int, q string, _ db.Tx) error {
+				if strings.HasPrefix(q, tc.statement) {
+					return fault
+				}
+				return nil
+			}
+			if got := w.SaveWorld(t.Context(), batch); got.Outcome != WorldSaveRolledBack || got.Stage != tc.wantStage || !errors.Is(got.Err, fault) {
+				t.Fatalf("save = %+v, want rollback at %s with %v", got, tc.wantStage, fault)
+			}
+			checkWorldSaveState(t, d, before, baseline.OperationID)
+		})
 	}
-	checkWorldSaveState(t, d, before, baseline.OperationID)
-	source.exec = func(_ int, q string, _ db.Tx) error {
-		if strings.HasPrefix(q, "INSERT INTO `tile_items`") {
-			return fault
-		}
-		return nil
-	}
-	if got := w.SaveWorld(t.Context(), batch); got.Outcome != WorldSaveRolledBack || got.Stage != WorldSaveItems || !errors.Is(got.Err, fault) {
-		t.Fatalf("save between tile and item inserts = %+v", got)
-	}
-	checkWorldSaveState(t, d, before, baseline.OperationID)
 	lost := errors.New("commit response lost")
 	source.exec = nil
 	source.end = func(tx db.Tx) error {

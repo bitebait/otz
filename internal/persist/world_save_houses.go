@@ -143,8 +143,8 @@ func saveHouseTilesBatch(tx db.Tx, world int64, houses []TransferHouse) error {
 		}
 		ids[i].legacy = legacy
 	}
-	for start := 0; start < len(houses); start += rentIDBatch {
-		end := min(start+rentIDBatch, len(houses))
+	for start := 0; start < len(houses); start += houseIDBatchSize {
+		end := min(start+houseIDBatchSize, len(houses))
 		if err := removeHouseTileGroup(tx, world, houses[start:end], ids[start:end]); err != nil {
 			return err
 		}
@@ -211,13 +211,13 @@ func removeHouseTileGroup(tx db.Tx, world int64, houses []TransferHouse, ids []h
 			continue
 		}
 		for _, id := range ids[i].legacy {
-			key := rentTileID(tx, id)
+			key := storedTileID(tx, id)
 			legacyKeys = append(legacyKeys, key)
 			ids[i].reused = append(ids[i].reused, key)
 		}
 		slices.Sort(ids[i].reused)
 	}
-	return forRentIDBatches(int32(world), legacyKeys, func(list string, args []any) error {
+	return forHouseIDBatches(int32(world), legacyKeys, func(list string, args []any) error {
 		if _, err := tx.Exec("DELETE FROM `tile_items` WHERE `world_id` = ? AND `tile_id` IN ("+list+")", args...); err != nil {
 			return err
 		}

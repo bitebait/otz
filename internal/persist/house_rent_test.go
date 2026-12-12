@@ -145,7 +145,7 @@ func TestHouseRentPositionalBatches(t *testing.T) {
 					return house
 				}
 				house := read()
-				batches := (tiles + rentIDBatch - 1) / rentIDBatch
+				batches := (tiles + houseIDBatchSize - 1) / houseIDBatchSize
 				// One associated-tiles query plus a tile and an item query per batch.
 				perRead := 1 + 2*batches
 				if counter.selects != perRead || len(house.Items.Tiles) != tiles || len(house.Items.TileItems) != 2*tiles {
@@ -425,7 +425,7 @@ func checkFuzzRentEviction(t *testing.T, d db.DB, w HouseRentStore, plan HouseRe
 		}
 		const ownerless = "SELECT `id` FROM `tiles` WHERE `world_id` = ? AND `house_id` = 0 AND (`id` = ? OR (`x` = ? AND `y` = ? AND `z` = ?))"
 		for id, pos := range evict.LegacyTileIDs {
-			r, err := d.StoreQuery(ownerless, plan.WorldID, rentTileID(d, id), pos.X, pos.Y, pos.Z)
+			r, err := d.StoreQuery(ownerless, plan.WorldID, storedTileID(d, id), pos.X, pos.Y, pos.Z)
 			if err != nil {
 				t.Fatalf("step %d: check consumed legacy tile %d: %v", plan.ID, id, err)
 			}
