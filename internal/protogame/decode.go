@@ -477,16 +477,6 @@ func (s *Session) parseBugReport(c *server.Conn, msg *netmsg.NetworkMessage, pid
 	s.post(func() { s.d.Cmds.PlayerReportBug(pid, comment) })
 }
 
-func (s *Session) parseExtendedOpcode(c *server.Conn, msg *netmsg.NetworkMessage, pid uint32) {
-	op := msg.GetU8()
-	buf := msg.GetString()
-	if msg.Overrun() {
-		closeInvalid(c)
-		return
-	}
-	s.post(func() { s.d.Cmds.PlayerExtendedOpcode(pid, op, buf) })
-}
-
 // The 8.60 client limit is 255 text bytes.
 func (s *Session) parseSay(c *server.Conn, msg *netmsg.NetworkMessage, pid uint32) {
 	var receiver string
