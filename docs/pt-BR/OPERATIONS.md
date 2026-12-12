@@ -26,7 +26,9 @@ Antes de ativar `bcrypt` numa base existente, confirme que o seu AAC aceita o fo
 
 O servidor lê o modo de hash anterior em `server_config.encryption`. Se ele estiver ausente, informe o modo anterior em `bcryptLegacyType` antes de ativar `bcryptUpgradeOnLogin`.
 
-Ao iniciar, o OTZ confere a configuração, os caminhos e o banco. Para revisar mudanças antes de reiniciar, rode `./otz --check --config config.lua` na pasta do servidor. A checagem completa é opcional e roda sem abrir portas nem alterar o banco.
+Ao iniciar, o OTZ confere a configuração, os caminhos e o banco. Para revisar mudanças antes de reiniciar, rode `./otz --check --config config.lua` na pasta do servidor. A checagem completa é opcional e roda sem abrir portas nem alterar o banco. Mostra os problemas do datapack com o arquivo e, quando disponível, a linha ou a posição em bytes. Se o catálogo de itens estiver indisponível, a checagem ainda valida a estrutura do mapa.
+
+Os avisos de API Lua indisponível mostram a API, a posição no script e o callback quando identificável. Cada VM Lua resume os avisos repetidos no diagnóstico seguinte ao fim da janela de 60 segundos ou no encerramento.
 
 ## Limites de conexão e admissão
 
@@ -42,9 +44,13 @@ Configure estes controles opcionais no `config.lua` ou no perfil de produção. 
 
 Esses limites valem depois que o tráfego chega ao servidor. Se precisar proteger a rede do servidor, use a filtragem do provedor.
 
+## Teste local com Docker Compose
+
+Na raiz do repositório, rode `bash deploy/docker-local.sh` com Bash, OpenSSL e Docker Compose 2.24.1 ou mais recente. No Windows, ative o WSL 2 no Docker Desktop, clone o repositório no seu diretório pessoal do WSL e rode o comando por lá. Conecte o cliente 8.60 a `127.0.0.1:7171`. Para parar os contêineres e manter o banco, rode `bash deploy/docker-local.sh stop`. Guarde o arquivo gerado `.env.otz-local` com os volumes locais.
+
 ## Docker Compose (VPS)
 
-Use Docker Compose 2.24.1 ou mais recente. No primeiro teste, use uma cópia do arquivo do Compose que publique as portas de login e jogo só na própria VPS (loopback).
+Use Docker Compose 2.24.1 ou mais recente. Para conferir a configuração da VPS antes de abri-la ao público, use uma cópia do arquivo do Compose que publique as portas de login e jogo só na própria VPS (loopback).
 
 ### Passo a passo
 
@@ -196,6 +202,12 @@ Defina `metricsListen = "127.0.0.1:9090"` para ligar o servidor HTTP interno:
 - `GET /healthz` informa se o servidor está respondendo. Use para monitorar na própria máquina.
 - `GET /metrics`: métricas no formato Prometheus.
 - `pprof` (diagnóstico de CPU e memória) só existe com `enablePprof = true`, em endereço de loopback. Deixe desligado, salvo em investigações pontuais.
+
+Os contadores de salvamento do mundo usam `type` (`full`, `shallow`) e `outcome` (`committed`, `rolled_back`, `indeterminate`). Os contadores por fase também usam `phase`.
+
+- `tfs_world_save_total` Salvamentos de mundo concluídos.
+- `tfs_world_save_phase_runs_total` Execuções de cada fase do salvamento.
+- `tfs_world_save_phase_seconds_total` Segundos acumulados em cada fase do salvamento.
 
 Numa instalação nativa, consulte as métricas na própria máquina com `curl -fsS http://127.0.0.1:9090/metrics`. Compare `tfs_go_memory_managed_bytes` e `tfs_go_gc_heap_live_bytes` com o limite efetivo `tfs_go_gc_memory_limit_bytes`. Use a taxa de `tfs_go_gc_cycles_total` para comparar a frequência de coleta. `tfs_go_gc_pause_seconds` publica contagens acumuladas por faixa e o total para estimar percentis. O Go não fornece a soma das pausas desse histograma. No Compose, o coletor de métricas precisa compartilhar o espaço de rede do contêiner do OTZ para acessar a porta em loopback.
 

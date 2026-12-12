@@ -3,6 +3,8 @@
 ## Unreleased
 
 - `--check` reports independent item and map problems with source locations and keeps checking other datapack resources after a load failure. Diagnostics from item and map inspection now use the `datapack` group instead of `paths`. When `items.xml` is missing or unreadable and `items.otb` is valid, the check reports `WARN datapack` and continues with the OTB catalog.
+- Run `bash deploy/docker-local.sh` to start OTZ and MariaDB for a local test. Login and game ports are published on loopback, and the database is kept between runs.
+- Prometheus metrics track world save counts, phase runs, and phase duration by save type and outcome.
 - Lua creature and global storage accept text keys alongside numeric keys. Player and global text keys survive world saves and reloads. Existing integer schemas keep numeric keys in their original tables and use auxiliary tables for text. See [Migration](docs/en/MIGRATION.md#database-settings).
 - An older player snapshot retained to finish saving items no longer overwrites the current account VIP list when both snapshots are saved together.
 - On MySQL and MariaDB, a Lua `db.query` or `db.storeQuery` statement that is not a plain `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `WITH`, `SHOW`, `DESCRIBE` or `EXPLAIN` statement (for example `SET`, `USE`, `PREPARE`/`EXECUTE`, `CALL`, `BEGIN ... END` or `START TRANSACTION`, after optional comments) no longer returns its connection to the pool, so `SET sql_mode` or `SET NAMES` cannot change how later `db.escapeString` text is escaped. The statement runs and returns as before.
@@ -31,7 +33,7 @@
 - `make bench` includes the Lua packages and accepts `BENCH_COUNT` to set the number of runs per benchmark (five by default).
 - With `accountManagerMaxAccountsPerIP` enabled, the Account Manager tracks at most 65,536 addresses inside the `accountManagerWindowSeconds` window. When that many addresses are active, an account creation from an untracked address is refused and a warning is logged at most once a minute. Tracked history is never evicted, and a reload that shortens the window frees expired entries on the next creation attempt.
 - **Extended opcodes:** a client extended opcode (`0x32`) longer than 8192 bytes, or beyond 32 admissions per second with a burst of 64, is discarded before the game queue and the connection stays open. A short header or a length past the frame still closes the session. Fight modes (`0xA0`) are unchanged.
-- **Lua diagnostics:** missing Lua API logs now identify the source file, line, API name, and callback when known, with each Lua VM summarizing repeats and errors beyond 256 distinct keys that it suppresses in a 60-second window.
+- **Lua diagnostics:** missing Lua API logs now identify the source file, line, API name, and callback when known, with each Lua VM summarizing repeats and errors beyond 256 distinct keys that it suppresses in a 60-second window. The VM logs the summary on its next diagnostic after the window expires or at shutdown.
 
 ## v0.1.0 — 2026-12-08
 
