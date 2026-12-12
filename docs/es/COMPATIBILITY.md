@@ -55,6 +55,8 @@ Conservando las reglas de juego esperadas de TFS 0.4, OTZ corrige fallos heredad
 - **TFS 0.3.7:** las pruebas automatizadas cubren las [funciones opcionales](MIGRATION.md#funciones-nativas-y-opcionales) (como Cast y opciones de fields para monstruos); queda pendiente probar un datapack completo de 0.3.7.
 - **OTX2 2.16:** hay claves opcionales disponibles, pero la compatibilidad completa con datapacks OTX2 aún no forma parte de los objetivos validados.
 
+Los avisos del canal de Cast sobre entradas, salidas y cambios de nombre de espectadores usan el modo rojo (`0x0D`), compatible con clientes 8.60 como OTClientv8.
+
 ## Sitios web de cuentas
 
 Consulta [Sitios web (AAC)](MIGRATION.md#sitios-web-aac) en la guía de migración para ver los flujos comprobados y notas de ajuste con MyAAC + Gesior Shop System, Gesior2012 y Znote AAC (`TFS_03`).
