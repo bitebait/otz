@@ -175,9 +175,7 @@ func (q *admissionQueue) resolveAdmission(req LoginRequest) (persist.AdmissionRe
 		accountID = persist.AnyAccount
 	}
 	if req.NameSource != nil {
-		resolver, ok := q.cfg.Resolve.(interface {
-			ResolveAdmissionName(context.Context, uint32, string, tools.NameSource) (persist.AdmissionRequest, tools.NameStatus, error)
-		})
+		resolver, ok := q.cfg.Resolve.(persist.AdmissionNameResolver)
 		if !ok {
 			return persist.AdmissionRequest{}, false, errors.New("admission name resolver is unavailable")
 		}

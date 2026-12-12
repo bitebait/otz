@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/bitebait/otz/internal/db"
+	"github.com/bitebait/otz/internal/tools"
 )
 
 // AdmissionRequest names the character a login read may return. The identity
@@ -46,6 +47,11 @@ type AdmissionIdentityResolver interface {
 	ResolveAdmission(ctx context.Context, accountID uint32, name string) (req AdmissionRequest, found bool, err error)
 }
 
+// AdmissionNameResolver resolves a name selector in the active account and world.
+type AdmissionNameResolver interface {
+	ResolveAdmissionName(ctx context.Context, accountID uint32, name string, source tools.NameSource) (AdmissionRequest, tools.NameStatus, error)
+}
+
 // AdmissionPolicyQuery names what a policy read revalidates. Character carries
 // the loaded row (the template's own account for the account manager), while
 // AuthAccountID is the account that authenticated the session.
@@ -80,6 +86,7 @@ type AdmissionPolicyReader interface {
 var (
 	_ PlayerAdmissionReader     = (*store)(nil)
 	_ AdmissionIdentityResolver = (*store)(nil)
+	_ AdmissionNameResolver     = (*store)(nil)
 	_ AdmissionPolicyReader     = (*store)(nil)
 )
 

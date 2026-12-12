@@ -52,6 +52,7 @@ type admissionStore interface {
 	persist.PlayerAdmissionReader
 	persist.AdmissionPolicyReader
 	persist.AdmissionIdentityResolver
+	persist.AdmissionNameResolver
 }
 
 type luaPersistenceDB struct {

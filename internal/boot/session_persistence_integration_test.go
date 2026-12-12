@@ -82,7 +82,7 @@ func TestLoginResolvesColdVIPNamesWithoutBlockingWorld(t *testing.T) {
 		},
 	}
 	w.onQueue(func(g *world.Game) {
-		g.SetAdmission(world.AdmissionConfig{Reader: reader, Policy: base, Resolve: base, Workers: 1})
+		g.SetAdmission(world.AdmissionConfig{Reader: reader, Policy: base, Resolve: reader, Workers: 1})
 	})
 	var account string
 	if err := w.db.QueryRow(`SELECT name FROM accounts WHERE id=10`).Scan(&account); err != nil {

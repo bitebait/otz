@@ -157,10 +157,15 @@ func checkAdmissionRetries(r *sessionRun, ids []persist.AdmissionRequest, want [
 		}
 	}
 	// Acceptance is published before the queue releases the account references.
-	removedOnQueue(r.t, r.s, func() struct{} { return struct{}{} })
+	queueBarrier(r.t, r.s)
 	gate.accounts.mu.Lock()
 	defer gate.accounts.mu.Unlock()
 	if len(gate.accounts.ref) != 0 || len(gate.accounts.ver) != 0 {
 		r.t.Errorf("completed admissions retained references %v and epochs %v", gate.accounts.ref, gate.accounts.ver)
 	}
+}
+
+func queueBarrier(t *testing.T, s *Server) {
+	t.Helper()
+	removedOnQueue(t, s, func() struct{} { return struct{}{} })
 }
