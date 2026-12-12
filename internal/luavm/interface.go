@@ -67,7 +67,8 @@ type Interface struct {
 	Timers    map[uint32]*TimerEvent
 	LastTimer uint32
 
-	ownerCheck func() bool
+	ownerCheck  func() bool
+	diagnostics missingAPIDiagnostics
 }
 
 // New creates a Lua interface with the supplied options and shared environment stack.
@@ -163,6 +164,7 @@ func (in *Interface) CloseState() bool {
 	in.callbacks = nil
 	in.callHandler = nil
 	in.clearBoundBuffers()
+	in.diagnostics.flush(in)
 	in.L.Close()
 	in.L = nil
 	return true
@@ -239,6 +241,7 @@ func (in *Interface) LoadChunkWith(file string, data []byte, setup func(*Env)) b
 }
 
 func (in *Interface) fileLoadError(err error) bool {
+	in.diagnostics.emit(in, diagnosticKey{})
 	in.lastError = err.Error()
 	in.stack.Logf("[Error - LuaInterface::loadFile] " + in.lastError + "\n")
 	return false
@@ -343,7 +346,7 @@ func (in *Interface) runChunk(fn *lua.LFunction, who string, setup func(*Env)) b
 
 	in.L.Push(fn)
 	if err := in.L.PCall(0, 0, nil); err != nil {
-		in.Error("", errText(err))
+		in.reportCallError(err)
 		in.stack.Release()
 		return false
 	}
@@ -419,7 +422,7 @@ func (in *Interface) CallFunction(params int) bool {
 	}
 	result := false
 	if err := L.PCall(params, 1, handler); err != nil {
-		in.Error("", errText(err))
+		in.reportCallError(err)
 	} else {
 		// A failing call can expose its handler through debug.getinfo in traceback.
 		if in.L == L {
@@ -441,7 +444,7 @@ func (in *Interface) CallRaw(params, results int) (values []lua.LValue, ok bool)
 	size := L.GetTop()
 	ok = true
 	if err := L.PCall(params, results, nil); err != nil {
-		in.Error("", errText(err))
+		in.reportCallError(err)
 		ok = false
 	} else {
 		for i := results; i >= 1; i-- {

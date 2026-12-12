@@ -48,12 +48,15 @@ func (e *Event) execWithBufferEnv(who string, pos position.Position, locals func
 	e.resources.retain()
 	defer e.resources.release()
 	env.resources = e.resources
+	eventName := e.audit.Selector.Name
+	in.Env().SetDiagnosticContext(e.audit.ScriptFile, e.audit.Callback, eventName)
 	if e.scripted == eventScriptBuffer {
 		env.realPos = pos
 		result := true
 		prefix := &eventLocals{L: in.State()}
 		locals(env, prefix)
 		if e.runEventBuffer(prefix, func(inner *luavm.Env) {
+			inner.SetDiagnosticContext(e.audit.ScriptFile, e.audit.Callback, eventName)
 			if inheritBufferEnv {
 				buffer := e.deps.envOf(inner)
 				buffer.bufferParent = env
