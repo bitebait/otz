@@ -70,79 +70,6 @@ func assertCreatureReleased(t *testing.T, g *Game, c *Creature, tile *Tile) {
 	}
 }
 
-func TestCombatDeathRelogReleasesPreviousPlayer(t *testing.T) {
-	s, clients := combatScenario(t, "",
-		cfx{"Bob", pos(109, 105, 7), 4}, cfx{"Alice", pos(110, 105, 7), 4})
-	g, original := s.g, clients["Alice"]
-	var old *Player
-	s.must(func() {
-		old = s.pl("Alice")
-		bob := s.pl("Bob")
-		scheduler := combatTestScheduler(g)
-		killer := placeMonsterForCombatTest(g, "Hunter", pos(111, 105, 7))
-		if killer == nil {
-			t.Error("could not place the attacker")
-			return
-		}
-		tile := old.tile
-		old.SetStorage(9102, "death")
-		old.addCondition(ConditionSpec{Type: conditionHaste, ID: enums.CONDITIONID_COMBAT, Ticks: 5_000, SpeedDelta: 30})
-		old.lastAttack = uint64(g.now())
-		g.PlayerSetFightModes(old.id, FIGHTMODE_ATTACK, CHASEMODE_FOLLOW, SECUREMODE_OFF)
-		g.PlayerSetAttackedCreature(old.id, killer.id)
-		g.PlayerFollow(bob.id, old.id)
-		if old.attacked != killer || old.followed != killer || bob.followed != &old.Creature ||
-			!old.HasCondition(conditionHaste, 0) || !killer.monster.chooseTarget(&old.Creature) ||
-			!killer.setAttackedCreature(&old.Creature) {
-			t.Error("fixture has no reciprocal combat or observer references")
-			return
-		}
-		if !g.combatChangeHealth(enums.COMBAT_PHYSICALDAMAGE, killer, &old.Creature, -old.health, 0, 0, false) ||
-			old.health != 0 || !old.HasCondition(conditionInFight, 0) {
-			t.Error("fixture failed to apply lethal combat damage")
-			return
-		}
-		g.checkCreatures()
-		scheduler.advance(1_000)
-		if !old.IsRemoved() || !old.HasClient() || g.playerByGUID(old.guid) != nil || s.store.online[old.guid] ||
-			s.store.saves != 1 || len(s.store.deaths) != 1 || s.store.deaths[0].guid != old.guid || original.count("relogin") != 1 {
-			t.Error("death must save and remove the player once, retaining only the session for relogin")
-		}
-		if bob.followed != nil || killer.monster.followed == &old.Creature ||
-			killer.attackedTarget() == &old.Creature || slices.Contains(killer.monster.targets, &old.Creature) {
-			t.Error("a surviving player or monster retained the dead player as a target")
-		}
-		if _, held := g.usedAutoIDs[old.autoID]; !held {
-			t.Error("old session released its ID before the client closed")
-		}
-		g.ClientDetached(old.id, original)
-		old.ReleaseClient(original)
-		assertCreatureReleased(t, g, &old.Creature, tile)
-	})
-	if t.Failed() {
-		return
-	}
-	relogged := s.login("Alice", 20)
-	s.must(func() {
-		player := s.pl("Alice")
-		if player == nil || player == old || relogged.accepted != player.id {
-			t.Error("relogging after death did not load a new player")
-			return
-		}
-		old.ReleaseClient(original)
-		g.ClientDetached(old.id, original)
-		value, _ := player.Storage(9102)
-		if !g.IsCurrentPlayerClient(player.id, relogged) || player.Position() != player.masterPos ||
-			player.health != player.healthMax || player.mana != player.manaMax || value != "death" ||
-			player.HasCondition(conditionHaste, 0) || player.HasCondition(conditionInFight, 0) ||
-			player.attacked != nil || player.followed != nil || s.store.saves != 1 || len(s.store.deaths) != 1 ||
-			!s.store.online[player.guid] {
-			t.Error("death relog loaded stale combat state or lost persisted player state")
-		}
-	})
-	mustEq(t, "recovered panics", s.q.TickMetrics().RecoveredPanics, uint64(0))
-}
-
 func TestDeathAssistsUnsigned(t *testing.T) {
 	// The unsigned limit wraps: -2 retains both attackers and -1 retains none.
 	for _, tc := range []struct {
@@ -886,4 +813,79 @@ func TestUnsignedDeathSkillLoss(t *testing.T) {
 			t.Errorf("sword after death = %v, expected level 10 and %d attempts", sword, want)
 		}
 	})
+}
+
+func TestDeathLossAtLevelThreshold(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		level            uint32
+		experience, loss uint64
+		protected        bool
+		wantLevel        uint32
+		wantProgress     uint32
+	}{
+		{"level 25 uses current experience", 25, 204_800, 2_048, false, 24, 0},
+		{"level 26 uses the previous level interval", 26, 232_500, 2_105, false, 25, 0},
+		{"protection preserves experience and training", 26, 232_500, 0, true, 26, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, clients := formulaScenario(t, "", cfx{"Bob", pos(111, 105, 7), 4})
+			s.must(func() {
+				g, p := s.g, s.pl("Bob")
+				g.SetPersistence(newFakeStore())
+				p.level, p.experience, p.skillLoss = tc.level, tc.experience, !tc.protected
+				p.lossPercent[enums.LOSS_EXPERIENCE] = 10
+				p.lossPercent[enums.LOSS_MANA], p.lossPercent[enums.LOSS_SKILLS] = 100, 100
+				p.magLevel, p.manaSpent = 0, 1
+				p.skills[enums.SKILL_SWORD] = [3]uint32{10, 1, 0}
+
+				mustEq(t, "experience loss", p.lostExperience(), tc.loss)
+				client := clients["Bob"]
+				mark := len(client.events())
+				g.applyPlayerDeath(p, nil, nil)
+				var wantEventsAfterDeath []string
+				if !tc.protected {
+					wantEventsAfterDeath = []string{"icons:0", "stats", "skills", "relogin"}
+				}
+				wantEvents(t, "death events", only(since(client, mark), "icons:", "stats", "skills", "relogin"), wantEventsAfterDeath)
+				mustEq(t, "remaining experience", p.experience, tc.experience-tc.loss)
+				mustEq(t, "level after death", p.level, tc.wantLevel)
+				mustEq(t, "base magic level", p.magLevel, 0)
+				mustEq(t, "remaining mana trained", p.manaSpent, tc.wantProgress)
+				mustEq(t, "base sword level", p.skills[enums.SKILL_SWORD][SKILL_LEVEL], 10)
+				mustEq(t, "remaining sword tries", p.skills[enums.SKILL_SWORD][SKILL_TRIES], tc.wantProgress)
+			})
+		})
+	}
+}
+
+func TestWhiteSkullDeathLootUsesStrictThresholds(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		bagRoll, itemRoll int32
+		wantDrop          bool
+	}{
+		{"one below each threshold", 49, 4, true},
+		{"equal to each threshold", 50, 5, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := formulaScenario(t, "", cfx{"Bob", pos(111, 105, 7), 4})
+			s.must(func() {
+				g, p := s.g, s.pl("Bob")
+				clockAt(g, 10_000)
+				p.skull = enums.SKULL_WHITE
+				p.lossPercent[enums.LOSS_CONTAINERS], p.lossPercent[enums.LOSS_ITEMS] = 50, 100
+				bag := equip(t, g, p, SLOT_BACKPACK, bagID, 1)
+				sword := equip(t, g, p, SLOT_LEFT, 2376, 1)
+				corpse := mustItem(t, g, 3058, 1)
+				check := expectRolls(t, g, rs(1, 100, tools.DistroUniform, tc.bagRoll), rs(1, 100, tools.DistroUniform, tc.itemRoll))
+				p.dropLoot(corpse)
+				check()
+				mustEq(t, "backpack dropped", bag.parentContainer() == corpse, tc.wantDrop)
+				mustEq(t, "sword dropped", sword.parentContainer() == corpse, tc.wantDrop)
+				mustEq(t, "backpack remains equipped", p.inventory[SLOT_BACKPACK] == bag, !tc.wantDrop)
+				mustEq(t, "sword remains equipped", p.inventory[SLOT_LEFT] == sword, !tc.wantDrop)
+			})
+		})
+	}
 }

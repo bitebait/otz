@@ -751,3 +751,21 @@ func TestWeaponItemAttributesOverrideType(t *testing.T) {
 		}
 	})
 }
+
+func TestMeleeDamageTruncatesScaledCeiling(t *testing.T) {
+	s, _ := formulaScenario(t, "criticalHitChance = 0", cfx{"Alice", pos(110, 105, 7), 4})
+	s.must(func() {
+		g, p := s.g, s.pl("Alice")
+		clockAt(g, 10_000)
+		p.level, p.fight = 20, FIGHTMODE_ATTACK
+		setSkill(p, enums.SKILL_SWORD, 10)
+		p.vocation.FormulaMultipliers[datapack.MultiplierMelee] = 0.95
+		sword := equip(t, g, p, SLOT_RIGHT, 2376, 0)
+		sword.attrs.SetInt("attack", 20)
+		spec := meleeSpec(sword.ID, enums.COMBAT_NONE, 0)
+		check := expectRolls(t, g, rs(1, 100, tools.DistroUniform, 100), rs(0, 28, tools.DistroNormal, 28))
+		damage := g.weaponDamage(p, spec, nil, sword, false)
+		check()
+		mustEq(t, "damage at the upper roll bound", damage, -28)
+	})
+}

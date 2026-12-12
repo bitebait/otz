@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<items>
+	<item id="1988">
+		<attribute key="containerSize" value="8"/>
+		<attribute key="slotType" value="backpack"/>
+	</item>
+	<item id="2268">
+		<attribute key="type" value="rune"/>
+	</item>
+	<item id="2376">
+		<attribute key="weaponType" value="sword"/>
+		<attribute key="attack" value="14"/>
+		<attribute key="charges" value="3"/>
+	</item>
+	<item id="3058">
+		<attribute key="containerSize" value="8"/>
+	</item>
+</items>

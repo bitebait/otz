@@ -5,6 +5,7 @@ package world
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -483,4 +484,90 @@ func TestManaDrainByNonPlayerIsCredited(t *testing.T) {
 		}
 		wantEvents(t, "message to the owner", only(since(cl["Alice"], mark), "text:"), []string{"text:0x17:Your Pet deals 30 damage to Bob."})
 	})
+}
+
+type shieldStatsChange struct {
+	kind   uint32
+	amount int32
+}
+
+type shieldStatsHooks struct {
+	*recScripts
+	changes []shieldStatsChange
+	veto    uint32
+}
+
+func (h *shieldStatsHooks) OnStatsChange(_, _ *Creature, kind uint32, _ enums.CombatType, amount int32) bool {
+	h.changes = append(h.changes, shieldStatsChange{kind, amount})
+	return kind != h.veto
+}
+
+func TestCombatManaShieldSplitsDamageBeforeHealth(t *testing.T) {
+	mana3 := shieldStatsChange{statsChangeManaLoss, 3}
+	health2 := shieldStatsChange{statsChangeHealthLoss, 2}
+	for _, tc := range []struct {
+		name                 string
+		combat               enums.CombatType
+		mana                 int32
+		veto                 uint32
+		wantApplied          bool
+		wantMana, wantHealth int32
+		wantChanges          []shieldStatsChange
+	}{
+		{"partial absorption", enums.COMBAT_FIREDAMAGE, 3, statsChangeHealthGain, true, 0, 298, []shieldStatsChange{mana3, health2}},
+		{"full absorption", enums.COMBAT_FIREDAMAGE, 5, statsChangeHealthGain, true, 0, 300, []shieldStatsChange{{statsChangeManaLoss, 5}}},
+		{"undefined damage bypasses shield", enums.COMBAT_UNDEFINEDDAMAGE, 3, statsChangeHealthGain, true, 3, 295, []shieldStatsChange{{statsChangeHealthLoss, 5}}},
+		{"mana veto keeps both balances", enums.COMBAT_FIREDAMAGE, 3, statsChangeManaLoss, false, 3, 300, []shieldStatsChange{mana3}},
+		{"health veto keeps the mana debit", enums.COMBAT_FIREDAMAGE, 3, statsChangeHealthLoss, false, 0, 300, []shieldStatsChange{mana3, health2}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := formulaScenario(t, "", cfx{"Alice", pos(110, 105, 7), 4}, cfx{"Bob", pos(112, 105, 7), 4})
+			s.must(func() {
+				g, alice, bob := s.g, s.pl("Alice"), s.pl("Bob")
+				clockAt(g, 10_000)
+				hooks := &shieldStatsHooks{recScripts: s.scripts, veto: tc.veto}
+				g.Scripts = hooks
+				bob.health, bob.mana = 300, tc.mana
+				bob.addCondition(ConditionSpec{Type: conditionManaShield, Ticks: 1_000})
+				got := g.combatChangeHealth(tc.combat, &alice.Creature, &bob.Creature, -5, enums.MAGIC_EFFECT_NONE, enums.COLOR_NONE, false)
+				mustEq(t, "applied", got, tc.wantApplied)
+				mustEq(t, "mana", bob.mana, tc.wantMana)
+				mustEq(t, "health", bob.health, tc.wantHealth)
+				if !slices.Equal(hooks.changes, tc.wantChanges) {
+					t.Errorf("stats changes = %v, want %v", hooks.changes, tc.wantChanges)
+				}
+			})
+		})
+	}
+}
+
+func TestCombatPvPDamageTruncatesTowardZero(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		skull        enums.Skulls
+		change       int32
+		magicDefense float32
+		wantHealth   int32
+	}{
+		{"ordinary target", enums.SKULL_NONE, -11, 1, 295},
+		{"black skull", enums.SKULL_BLACK, -11, 1, 289},
+		{"magic defense rounds before PvP division", enums.SKULL_NONE, -20, 1.5, 291},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := formulaScenario(t, "", cfx{"Alice", pos(110, 105, 7), 4}, cfx{"Bob", pos(112, 105, 7), 4})
+			s.must(func() {
+				g, alice, bob := s.g, s.pl("Alice"), s.pl("Bob")
+				clockAt(g, 10_000)
+				bob.skull = tc.skull
+				bob.vocation.FormulaMultipliers[datapack.MultiplierMagicDefense] = tc.magicDefense
+				params := NewCombatParams()
+				params.Type = enums.COMBAT_FIREDAMAGE
+				check := expectRolls(t, g, rsAny(0, 100, tools.DistroUniform))
+				applied := g.CombatHealth(alice.id, bob.id, tc.change, tc.change, params)
+				check()
+				mustEq(t, "attack accepted", applied, true)
+				mustEq(t, "health", bob.health, tc.wantHealth)
+			})
+		})
+	}
 }

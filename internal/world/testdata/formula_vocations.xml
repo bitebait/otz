@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<vocations>
+	<vocation id="4" name="Knight" gaincap="25" gainhp="15" gainmana="5" manamultiplier="3.0" fromvoc="4" lessloss="0">
+		<skill fist="1.1" club="1.1" sword="1.1" axe="1.1" distance="1.4" shielding="1.1" fishing="1.1" experience="1.0"/>
+	</vocation>
+</vocations>

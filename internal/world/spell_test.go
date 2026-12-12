@@ -189,59 +189,97 @@ func TestConjureHands(t *testing.T) {
 }
 
 func TestInstantSpellExhaustion(t *testing.T) {
-	s, clients := runeFixture(t, "", cfx{"Alice", pos(110, 105, 7), 4}, cfx{"Bob", pos(112, 105, 7), 4})
-	s.must(func() {
-		g, alice, bob := s.g, s.pl("Alice"), s.pl("Bob")
-		const start, exhaustion = 10000, 1000
-		now := clockAt(g, start)
-		alice.attacked = &bob.Creature
+	const start, exhaustion = 10_000, 1_000
+	for _, tc := range []struct {
+		name                   string
+		elapsed                int64
+		wantCast               bool
+		wantTarget, wantCaster int32
+		wantMana               int32
+		wantCancels            int
+	}{
+		{"before expiration blocks both casts", exhaustion - 1, false, 280, 320, 80, 2},
+		{"at expiration blocks both casts", exhaustion, false, 280, 320, 80, 2},
+		{"after expiration allows both casts", exhaustion + 1, true, 260, 340, 60, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, clients := runeFixture(t, "", cfx{"Alice", pos(110, 105, 7), 4}, cfx{"Bob", pos(112, 105, 7), 4})
+			g, client := s.g, clients["Alice"]
+			attack := SpellRules{Enabled: true, Aggressive: true, NeedTarget: true, Mana: 10, Exhaustion: exhaustion, Range: -1}
+			attackParams := NewCombatParams()
+			attackParams.Type = enums.COMBAT_DEATHDAMAGE
+			damage := &Combat{Params: attackParams, Formula: CombatFormula{Type: FORMULA_VALUE, MinB: -40, MaxB: -40}}
+			heal := SpellRules{Enabled: true, Mana: 10, Exhaustion: exhaustion}
+			healParams := NewCombatParams()
+			healParams.Type, healParams.Aggressive = enums.COMBAT_HEALING, false
+			restore := &Combat{Params: healParams, Formula: CombatFormula{Type: FORMULA_VALUE, MinB: 20, MaxB: 20}}
 
-		attack := SpellRules{Enabled: true, Aggressive: true, NeedTarget: true, Mana: 10, Exhaustion: exhaustion, Range: -1}
-		attackParams := NewCombatParams()
-		attackParams.Type = enums.COMBAT_DEATHDAMAGE
-		damage := &Combat{Params: attackParams, Formula: CombatFormula{Type: FORMULA_VALUE, MinB: -40, MaxB: -40}}
-		heal := SpellRules{Enabled: true, Mana: 10, Exhaustion: exhaustion}
-		healParams := NewCombatParams()
-		healParams.Type, healParams.Aggressive = enums.COMBAT_HEALING, false
-		restore := &Combat{Params: healParams, Formula: CombatFormula{Type: FORMULA_VALUE, MinB: 20, MaxB: 20}}
+			s.must(func() {
+				alice, bob := s.pl("Alice"), s.pl("Bob")
+				alice.attacked = &bob.Creature
+				now := clockAt(g, start)
+				castHeal := func() bool {
+					if !g.CheckSelfSpell(alice.id, heal) || !castOn(g, alice.id, alice.id, restore) {
+						return false
+					}
+					g.PostSpell(alice.id, heal)
+					return true
+				}
 
-		client := clients["Alice"]
-		cancel, _ := CancelMessage(enums.RET_YOUAREEXHAUSTED)
-		for _, elapsed := range []int64{0, exhaustion - 1, exhaustion, exhaustion + 1} {
-			*now = start + elapsed
-			mark := len(client.events())
-			attacked := castTarget(g, alice, attack, damage, "exori")
-			healed := g.CheckSelfSpell(alice.id, heal) && castOn(g, alice.id, alice.id, restore)
-			if healed {
-				g.PostSpell(alice.id, heal)
-			}
-			label := fmt.Sprintf("at %d ms", elapsed)
-			// The r3777 condition remains active at its recorded end time.
-			wantCast := elapsed == 0 || elapsed > exhaustion
-			mustEq(t, "attack "+label, attacked, wantCast)
-			mustEq(t, "healing "+label, healed, wantCast)
-			casts := int32(1 + elapsed/(exhaustion+1))
-			mustEq(t, "target health "+label, bob.health, 300-20*casts)
-			mustEq(t, "caster health "+label, alice.health, 300+20*casts)
-			mustEq(t, "mana "+label, alice.mana, 100-20*casts)
-			var wantCancels []string
-			if !wantCast {
-				wantCancels = []string{"cancel:" + cancel, "cancel:" + cancel}
-			}
-			wantEvents(t, label, only(since(client, mark), "cancel:"), wantCancels)
-		}
-	})
+				mark := len(client.events())
+				firstAttack := castTarget(g, alice, attack, damage, "exori")
+				mustEq(t, "attack group active", alice.HasCondition(conditionExhaust, attack.exhaustType()), true)
+				mustEq(t, "healing group still available", alice.HasCondition(conditionExhaust, heal.exhaustType()), false)
+				firstHeal := castHeal()
+				mustEq(t, "first attack", firstAttack, true)
+				mustEq(t, "first healing", firstHeal, true)
+				mustEq(t, "target health after first casts", bob.health, 280)
+				mustEq(t, "caster health after first casts", alice.health, 320)
+				mustEq(t, "mana after first casts", alice.mana, 80)
+				wantEvents(t, "first cast feedback", only(since(client, mark), "cancel:"), nil)
+
+				*now = start + tc.elapsed
+				mark = len(client.events())
+				attacked := castTarget(g, alice, attack, damage, "exori")
+				healed := castHeal()
+				mustEq(t, "attack", attacked, tc.wantCast)
+				mustEq(t, "healing", healed, tc.wantCast)
+				mustEq(t, "target health", bob.health, tc.wantTarget)
+				mustEq(t, "caster health", alice.health, tc.wantCaster)
+				mustEq(t, "mana", alice.mana, tc.wantMana)
+				cancel, _ := CancelMessage(enums.RET_YOUAREEXHAUSTED)
+				var cancels []string
+				for range tc.wantCancels {
+					cancels = append(cancels, "cancel:"+cancel)
+				}
+				wantEvents(t, "spell feedback", only(since(client, mark), "cancel:"), cancels)
+			})
+		})
+	}
 }
 
 func TestRuneExhaustion(t *testing.T) {
-	const start, exhaustion = 10000, 2000
-	for _, elapsed := range []int64{exhaustion - 1, exhaustion, exhaustion + 1} {
-		t.Run(fmt.Sprintf("%dms", elapsed), func(t *testing.T) {
+	const start, exhaustion = 10_000, 1_000
+	cancel, _ := CancelMessage(enums.RET_YOUAREEXHAUSTED)
+	cancels := []string{"cancel:" + cancel}
+	for _, tc := range []struct {
+		name                 string
+		elapsed              int64
+		wantHealth, wantMana int32
+		wantCharges          uint16
+		wantCancels          []string
+	}{
+		{"before expiration preserves mana and charges", exhaustion - 1, 280, 90, 2, cancels},
+		{"at expiration preserves mana and charges", exhaustion, 280, 90, 2, cancels},
+		{"after expiration allows a second use", exhaustion + 1, 260, 80, 1, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			s, clients := runeFixture(t, "", cfx{"Alice", pos(110, 105, 7), 1}, cfx{"Bob", pos(112, 105, 7), 4})
 			def := suddenDeath()
+			def.rules.Exhaustion, def.rules.Mana = exhaustion, 10
 			def.combat.Formula = CombatFormula{Type: FORMULA_VALUE, MinB: -40, MaxB: -40}
-			wireRunes(s, map[uint16]*runeDef{2268: def})
 			s.must(func() {
+				wireRunes(s, map[uint16]*runeDef{2268: def})
 				g, alice, bob := s.g, s.pl("Alice"), s.pl("Bob")
 				now := clockAt(g, start)
 				rune := giveRune(t, s, alice, 2268, 3)
@@ -251,23 +289,17 @@ func TestRuneExhaustion(t *testing.T) {
 				use()
 				mustEq(t, "health after the first rune", bob.health, 280)
 				mustEq(t, "charges after the first rune", rune.ItemCount(), 2)
+				mustEq(t, "mana after the first rune", alice.mana, 90)
 
 				// A refused item use also sets the action cooldown, so each offset starts from its own successful cast.
-				*now = start + elapsed
+				*now = start + tc.elapsed
 				client := clients["Alice"]
 				mark := len(client.events())
 				use()
-				wantHealth, wantCharges := 280, 2
-				var wantCancels []string
-				if elapsed > exhaustion {
-					wantHealth, wantCharges = 260, 1
-				} else {
-					cancel, _ := CancelMessage(enums.RET_YOUAREEXHAUSTED)
-					wantCancels = []string{"cancel:" + cancel}
-				}
-				mustEq(t, "health after the second attempt", bob.health, wantHealth)
-				mustEq(t, "charges after the second attempt", rune.ItemCount(), wantCharges)
-				wantEvents(t, "second attempt", only(since(client, mark), "cancel:"), wantCancels)
+				mustEq(t, "health after the second attempt", bob.health, tc.wantHealth)
+				mustEq(t, "charges after the second attempt", rune.ItemCount(), tc.wantCharges)
+				mustEq(t, "mana after the second attempt", alice.mana, tc.wantMana)
+				wantEvents(t, "second attempt", only(since(client, mark), "cancel:"), tc.wantCancels)
 			})
 		})
 	}
