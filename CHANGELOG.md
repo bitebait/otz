@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `--check` reports independent item and map problems with source locations and keeps checking other datapack resources after a load failure. Diagnostics from item and map inspection now use the `datapack` group instead of `paths`. When `items.xml` is missing or unreadable and `items.otb` is valid, the check reports `WARN datapack` and continues with the OTB catalog.
 - Lua creature and global storage accept text keys alongside numeric keys. Player and global text keys survive world saves and reloads. Existing integer schemas keep numeric keys in their original tables and use auxiliary tables for text. See [Migration](docs/en/MIGRATION.md#database-settings).
 - An older player snapshot retained to finish saving items no longer overwrites the current account VIP list when both snapshots are saved together.
 - On MySQL and MariaDB, a Lua `db.query` or `db.storeQuery` statement that is not a plain `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `WITH`, `SHOW`, `DESCRIBE` or `EXPLAIN` statement (for example `SET`, `USE`, `PREPARE`/`EXECUTE`, `CALL`, `BEGIN ... END` or `START TRANSACTION`, after optional comments) no longer returns its connection to the pool, so `SET sql_mode` or `SET NAMES` cannot change how later `db.escapeString` text is escaped. The statement runs and returns as before.

@@ -10,14 +10,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bitebait/otz/internal/config"
 	"github.com/bitebait/otz/internal/datapack"
-	"github.com/bitebait/otz/internal/items"
 	"github.com/bitebait/otz/internal/script"
 	"github.com/bitebait/otz/internal/tools"
-	"github.com/bitebait/otz/internal/world"
 )
 
 const preflightModsDir = "mods/"
@@ -32,13 +31,17 @@ const (
 	checkTables
 	checkEncoding
 	checkLua
+	checkDatapack
 )
 
-var preflightGroups = [...]string{"config", "paths", "db", "encryption", "sql_mode", "max_allowed_packet", "tables", "encoding", "lua"}
+var preflightGroups = [...]string{"config", "paths", "db", "encryption", "sql_mode", "max_allowed_packet", "tables", "encoding", "lua", "datapack"}
 var preflightNewlines = strings.NewReplacer("\r", `\r`, "\n", `\n`)
 
 type preflightFinding struct {
 	level, detail string
+	code, path    string
+	line          int
+	offset        int64
 }
 
 type preflightReport struct {
@@ -47,15 +50,21 @@ type preflightReport struct {
 }
 
 func (r *preflightReport) add(group int, level, detail string) {
-	r.groups[group] = append(r.groups[group], preflightFinding{level, detail})
+	r.groups[group] = append(r.groups[group], preflightFinding{level: level, detail: detail, offset: -1})
 }
 
 func (r *preflightReport) write(out io.Writer) int {
 	failures, warnings := 0, 0
+	locale := preflightLocale()
 	var output strings.Builder
 	for i, group := range r.groups {
 		if len(group) == 0 {
-			group = []preflightFinding{{"OK", "passed"}}
+			group = []preflightFinding{{level: "OK", detail: "passed", offset: -1}}
+		} else if i == checkDatapack {
+			slices.SortStableFunc(group, comparePreflightFindings)
+			group = slices.CompactFunc(group, func(a, b preflightFinding) bool {
+				return comparePreflightFindings(a, b) == 0
+			})
 		}
 		for _, f := range group {
 			switch f.level {
@@ -64,7 +73,7 @@ func (r *preflightReport) write(out io.Writer) int {
 			case "WARN":
 				warnings++
 			}
-			fmt.Fprintf(&output, "%s %s %s\n", f.level, preflightGroups[i], preflightNewlines.Replace(f.detail))
+			fmt.Fprintf(&output, "%s %s %s\n", f.level, preflightGroups[i], preflightNewlines.Replace(f.message(locale)))
 		}
 	}
 	fmt.Fprintf(&output, "SUMMARY errors=%d warnings=%d\n", failures, warnings)
@@ -96,11 +105,7 @@ func inspectPreflight(ctx context.Context, ov config.Overrides) preflightReport 
 	report.configDiagnostics(config.Validate(cfg), engine)
 	report.add(checkEncoding, "OK", fmt.Sprintf("clientEncoding = %q", cfg.ClientEncoding().String()))
 	catalogSources, sqliteReadable := report.paths(cfg, engine)
-	if cfg.AutoLootEnabled() {
-		if err := checkAutoLoot(cfg); err != nil {
-			report.add(checkConfig, "ERROR", err.Error())
-		}
-	}
+	report.datapack(cfg, catalogSources)
 	catalog := report.database(ctx, cfg, engine, sqliteReadable)
 	dataDir := cfg.String(config.DataDirectory)
 	report.tables(dataDir, catalogSources, catalog)
@@ -129,23 +134,6 @@ func configKeyWarning(d config.KeyDiagnostic) string {
 		detail += "; use " + d.Suggestion
 	}
 	return detail
-}
-
-func checkAutoLoot(cfg *config.Config) error {
-	data := cfg.String(config.DataDirectory)
-	catalog, _, err := items.Load(data+"items/items.otb", data+"items/items.xml", items.Options{
-		SkipItemsVersion: cfg.Bool(config.SkipItemsVersion),
-		RandomizeTiles:   cfg.Bool(config.RandomizeTiles),
-	})
-	if err != nil {
-		return err
-	}
-	if err := script.ApplyModItems(preflightModsDir, catalog); err != nil {
-		return err
-	}
-	game := world.NewGame(catalog, nil)
-	game.Config = cfg
-	return game.ValidateAutoLootConfig()
 }
 
 func (r *preflightReport) checkEngine(engine string) {
