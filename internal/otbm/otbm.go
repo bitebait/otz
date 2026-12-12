@@ -118,8 +118,8 @@ type loader struct {
 	sink TileSink
 	hdr  Header
 
-	prepared   bool
-	headerOnly bool
+	prepared      bool
+	structureOnly bool
 
 	scratch      []ItemData
 	areaChildren otb.Children
@@ -144,9 +144,9 @@ func Load(path string, cat *items.Catalog, sink TileSink) (Header, error) {
 	return l.loadFile()
 }
 
-// Inspect checks a map without building a world. A nil catalog limits the check to the tree and header.
+// Inspect checks a map without building a world. A nil catalog skips item checks that require a catalog.
 func Inspect(path string, cat *items.Catalog) (Header, error) {
-	l := &loader{path: path, cat: cat, sink: inspectionSink{}, headerOnly: cat == nil}
+	l := &loader{path: path, cat: cat, sink: inspectionSink{}, structureOnly: cat == nil}
 	return l.loadFile()
 }
 
@@ -215,7 +215,7 @@ func (l *loader) loadTree(root otb.Node) error {
 	if h.ItemsMajor < 3 {
 		return l.fail(-1, "This map needs to be upgraded by using the latest map editor version to be able to load correctly.")
 	}
-	if !l.headerOnly && h.ItemsMajor > l.cat.Version().Major {
+	if !l.structureOnly && h.ItemsMajor > l.cat.Version().Major {
 		return l.fail(-1, "The map was saved with a different items.otb version, an upgraded items.otb is required.")
 	}
 	if h.ItemsMinor < clientVersion810 {
@@ -261,10 +261,6 @@ func (l *loader) loadTree(root otb.Node) error {
 			return l.fail(nodeMap.Offset(), "Unknown header node.")
 		}
 	}
-	if l.headerOnly {
-		return nil
-	}
-
 	it := nodeMap.Children()
 	for {
 		n, ok, err := it.Next()
