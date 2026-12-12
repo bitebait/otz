@@ -101,6 +101,7 @@ type Server struct {
 	// Metrics handlers consume only the published sources.
 	metricsQueue   atomic.Pointer[dispatch.Queue]
 	metricsScripts atomic.Pointer[script.ScriptManager]
+	metricsGame    atomic.Pointer[world.Game]
 
 	endGameFrame func()
 
@@ -165,7 +166,7 @@ func (s *Server) boot(stdout io.Writer) error {
 		return err
 	}
 	stage = s.bootStage("Items", stage)
-	s.Game = world.NewGame(s.Items, s.slog)
+	s.Game.Items = s.Items
 
 	xml := cfg.String(config.DataDirectory) + "XML/"
 	if err := s.loadGroups(xml); err != nil {

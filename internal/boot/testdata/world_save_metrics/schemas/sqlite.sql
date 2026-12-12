@@ -1,0 +1,11 @@
+CREATE TABLE server_config (config TEXT PRIMARY KEY, value TEXT);
+INSERT INTO server_config VALUES ('db_version', '26'), ('encryption', '0');
+CREATE TABLE players (id INTEGER PRIMARY KEY, world_id INTEGER, online INTEGER);
+CREATE TABLE player_storage (player_id INTEGER, key TEXT, value TEXT, PRIMARY KEY (player_id, key));
+CREATE TABLE global_storage (world_id INTEGER, key TEXT, value TEXT, PRIMARY KEY (world_id, key));
+CREATE TABLE server_motd (id INTEGER, world_id INTEGER, text TEXT);
+CREATE TABLE server_record (record INTEGER, world_id INTEGER, timestamp INTEGER);
+CREATE TABLE houses (id INTEGER, world_id INTEGER);
+CREATE TABLE house_lists (house_id INTEGER, world_id INTEGER, listid INTEGER, list TEXT);
+CREATE TABLE house_data (house_id INTEGER, world_id INTEGER, data BLOB);
+CREATE TABLE house_auctions (house_id INTEGER, world_id INTEGER, player_id INTEGER, bid INTEGER, endtime INTEGER);
