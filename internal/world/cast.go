@@ -229,7 +229,7 @@ func (g *Game) loginViewer(req LoginRequest, client GameClient) {
 	client.SendAddCreature(&p.Creature, p.Position(), uint32(p.tile.clientIndexOfCreature(p, &p.Creature)))
 	if c := g.chatGetPrivateChannel(p); c != nil {
 		client.SendCreatePrivateChannel(c.id, c.name)
-		c.talkNick("", enums.SPEAK_CHANNEL_RA, v.name+" has joined the cast.")
+		c.talkNick("", enums.SPEAK_CHANNEL_RN, v.name+" has joined the cast.")
 		client.SendCreatureSay(&p.Creature, enums.SPEAK_PRIVATE, "Cast communication is turned on.", nil)
 	} else {
 		client.SendCreatureSay(&p.Creature, enums.SPEAK_PRIVATE, "Cast communication is turned off.", nil)
@@ -239,7 +239,7 @@ func (g *Game) loginViewer(req LoginRequest, client GameClient) {
 func (g *Game) detachViewer(v *castViewer, announce bool) {
 	if announce {
 		if c := g.chatGetPrivateChannel(v.owner); c != nil {
-			c.talkNick("", enums.SPEAK_CHANNEL_RA, v.name+" has left the cast.")
+			c.talkNick("", enums.SPEAK_CHANNEL_RN, v.name+" has left the cast.")
 		}
 	}
 	delete(g.statements, v.client)
@@ -333,7 +333,7 @@ func (g *Game) ViewerSay(client SessionClient, channelID uint16, class enums.Spe
 				v.private("This name is already in use.")
 			default:
 				if c != nil {
-					c.talkNick("", enums.SPEAK_CHANNEL_RA, v.name+"'s new name is: "+name)
+					c.talkNick("", enums.SPEAK_CHANNEL_RN, v.name+"'s new name is: "+name)
 				}
 				v.name = name
 				v.private("Your name was set to: " + name)

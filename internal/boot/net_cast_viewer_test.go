@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitebait/otz/internal/enums"
 	"github.com/bitebait/otz/internal/testclient"
 	"github.com/bitebait/otz/internal/world"
 )
 
 func TestCastViewerJoinsViewersChannel860(t *testing.T) {
-	w := startObservedGame(t, observedGameConfig{config: "enableCast=true\nfreePremium=true\n", noAmbientSpawns: true, login: []string{"Alice", "Bob"}, place: func(s *Server) []gameTestCharacter {
+	w := startObservedGame(t, observedGameConfig{config: "enableCast=true\nfreePremium=true\ncastChatIntervalMs=1\n", noAmbientSpawns: true, login: []string{"Alice", "Bob"}, place: func(s *Server) []gameTestCharacter {
 		p := placeObservedGameCharacters(levelEightKnight, levelEightKnight, nil, nil)(s)
 		if len(p) != 2 {
 			return nil
@@ -80,7 +81,7 @@ func TestCastViewerJoinsViewersChannel860(t *testing.T) {
 	}
 	// Cast speech carries a 16-bit channel ID, so a channel above 255 must survive serialization unchanged.
 	requireGameEventSequence(t, "entered channel 300", viewer.Hist, func(e testclient.Event) bool { return e.Op == 0x64 }, func(e testclient.Event) bool { return e.Op == 0xB2 && e.Channel == 300 && e.Name == "Alice's Channel" }, func(e testclient.Event) bool {
-		return e.Op == 0xAA && e.Channel == 300 && e.Class == 0x11 && e.Name == "" && e.ID == 0 && e.Text == "Viewer 2 has joined the cast."
+		return e.Op == 0xAA && e.Channel == 300 && e.Class == 0x0D && e.Name == "" && e.ID == 0 && e.Level == 0 && e.Text == "Viewer 2 has joined the cast."
 	}, func(e testclient.Event) bool {
 		return e.Op == 0xAA && e.Class == 0x06 && e.Text == "Cast communication is turned on."
 	})
@@ -103,9 +104,63 @@ func TestCastViewerJoinsViewersChannel860(t *testing.T) {
 			t.Fatalf("%s without speech: %v; %s", label, err, formatGameEventHistory(c.Hist))
 		}
 	}
+
+	for _, tc := range []struct {
+		name   string
+		group  uint32
+		text   string
+		class  byte
+		author string
+	}{
+		{name: "without permission", group: 1, text: "red without permission", class: 0x07, author: "Alice"},
+		{name: "with permission", group: 6, text: "red with permission", class: 0x11, author: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w.onQueue(func(g *world.Game) { g.PlayerByName("Alice").SetGroup(tc.group) })
+			if err := owner.SayAs(enums.SPEAK_CHANNEL_RA, "", 300, tc.text); err != nil {
+				t.Fatal(err)
+			}
+			for label, c := range map[string]*testclient.Game{"owner": owner, "previous viewer": first, "viewer": viewer} {
+				event, err := c.Wait(func(e testclient.Event) bool { return e.Op == 0xAA && e.Text == tc.text }, 3*time.Second)
+				if err != nil || event.Channel != 300 || event.Class != tc.class || event.Name != tc.author {
+					t.Fatalf("%s speech: %+v %v", label, event, err)
+				}
+			}
+		})
+	}
+	w.onQueue(func(g *world.Game) { g.PlayerByName("Alice").SetGroup(1) })
+
+	waitNotice := func(c *testclient.Game, text string) {
+		t.Helper()
+		event, err := c.Wait(func(e testclient.Event) bool { return e.Op == 0xAA && e.Text == text }, 3*time.Second)
+		if err != nil || event.Channel != 300 || event.Class != 0x0D || event.Name != "" || event.ID != 0 || event.Level != 0 {
+			t.Fatalf("notice %q: %+v %v; %s", text, event, err, formatGameEventHistory(c.Hist))
+		}
+	}
+	const renamed = "Viewer 1's new name is: Watcher"
+	const departed = "Watcher has left the cast."
+	if err := first.SayChannel(300, "/nick Watcher"); err != nil {
+		t.Fatal(err)
+	}
+	waitNotice(owner, renamed)
+	waitNotice(first, renamed)
+	waitNotice(viewer, renamed)
+
+	firstBeforeLogout := len(first.Hist)
+	if err := first.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.ExpectClosed(3 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	waitNotice(owner, departed)
+	waitNotice(viewer, departed)
+	rejectMatchingGameEvents(t, "departed viewer", first.Hist[firstBeforeLogout:], func(e testclient.Event) bool {
+		return e.Op == 0xAA && e.Text == departed
+	})
 	w.settle()
 	rejectMatchingGameEvents(t, "outside the channel", w.clients["Bob"].Hist[outside:], func(e testclient.Event) bool {
-		return e.Op == 0xAA && (e.Text == "Viewer 2 has joined the cast." || e.Text == "cast channel 300")
+		return e.Op == 0xAA && (e.Text == "Viewer 2 has joined the cast." || e.Text == "cast channel 300" || e.Text == renamed || e.Text == departed)
 	})
 }
 
@@ -168,7 +223,7 @@ func TestCastViewerEntryHonorsChannelAvailability860(t *testing.T) {
 					}
 				case e.Op == 0xAA && e.Text == "Viewer 2 has joined the cast.":
 					joinAt = i
-					if e.Channel != channelID || e.Class != 0x11 || e.Name != "" || e.ID != 0 {
+					if e.Channel != channelID || e.Class != 0x0D || e.Name != "" || e.ID != 0 || e.Level != 0 {
 						t.Errorf("announcement: %+v", e)
 					}
 				case e.Op == 0xAA && e.Text == want:

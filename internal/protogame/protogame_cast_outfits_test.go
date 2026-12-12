@@ -246,7 +246,7 @@ func TestCastViewerEntry(t *testing.T) {
 			if tc.wantChannel {
 				joined := speeches[0]
 				if g.V.Channels[100] != "Hero's Channel" || joined.Text != "Viewer 1 has joined the cast." ||
-					joined.Class != 0x11 || joined.Channel != 100 || joined.Name != "" || joined.ID != 0 || joined.Level != 0 {
+					joined.Class != 0x0D || joined.Channel != 100 || joined.Name != "" || joined.ID != 0 || joined.Level != 0 {
 					t.Fatalf("window %v, announcement %+v", g.V.Channels, joined)
 				}
 			}
