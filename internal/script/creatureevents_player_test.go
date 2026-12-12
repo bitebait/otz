@@ -6,7 +6,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
+	lua "github.com/yuin/gopher-lua"
+
+	"github.com/bitebait/otz/internal/luavm"
 	"github.com/bitebait/otz/internal/position"
 	"github.com/bitebait/otz/internal/world"
 )
@@ -182,5 +186,94 @@ func TestAdvanceSave(t *testing.T) {
 	w.hooks.OnAdvance(new(world.Player), 8, 9, 10)
 	if !slices.Equal(w.p.calls, []string{"Save(true)"}) || w.log.Len() != 0 {
 		t.Errorf("Player = %q\n%s", w.p.calls, w.log.String())
+	}
+}
+
+func TestExtendedOpcodeCallbacksPreserveOrderAndPayload(t *testing.T) {
+	f := newFixture(t)
+	host := newFakeHost(nil)
+	setTestPorts(f.d, host)
+	const playerID = 0x10000001
+	player := host.add(newFakePlayer(playerID, "Tester", testPos))
+	player.events = []string{"First", "Next"}
+	f.write("data/creaturescripts/creaturescripts.xml", `<creaturescripts>
+	<event type="extendedopcode" name="Next" event="buffer"><![CDATA[
+		table.insert(received, {"Next", cid, opcode, buffer})
+	]]></event>
+	<event type="extendedopcode" name="First" script="first.lua"/>
+	<event type="extendedopcode" name="Unregistered" event="buffer"><![CDATA[
+		table.insert(received, {"Unregistered", cid, opcode, buffer})
+	]]></event>
+</creaturescripts>`)
+	f.write("data/creaturescripts/scripts/first.lua", `function onExtendedOpcode(cid, opcode, buffer)
+	table.insert(received, {"First", cid, opcode, buffer})
+	legacy.missing()
+end
+`)
+	manager := NewScriptManager(f.d)
+	events := manager.CreatureEvents
+	t.Cleanup(events.Close)
+	if !events.LoadFromXml() {
+		t.Fatalf("load creature events: %s", f.log)
+	}
+	hooks := NewHooks(manager)
+	L := events.Interface().State()
+	received := L.NewTable()
+	L.SetGlobal("received", received)
+	legacy := L.NewTable()
+	L.SetField(legacy, "missing", L.NewFunction(luavm.NotImplemented("legacy.missing")))
+	L.SetGlobal("legacy", legacy)
+	f.log.Reset()
+	var exits []AuditCall
+	manager.SetAuditObserver(func(call AuditCall) {
+		if call.Phase == AuditExit {
+			exits = append(exits, call)
+		}
+	})
+
+	hooks.OnExtendedOpcode(nil, 0, "")
+	if received.Len() != 0 || len(exits) != 0 || f.log.Len() != 0 {
+		t.Fatal("extended opcode dispatched without a player")
+	}
+
+	p := new(world.Player)
+	frames := []struct {
+		opcode uint8
+		data   string
+	}{
+		{0, ""},
+		{7, "\x00"},
+		{255, strings.Repeat("\xff\x00", 4096)},
+	}
+	synctest.Test(t, func(t *testing.T) {
+		for _, frame := range frames {
+			hooks.OnExtendedOpcode(p, frame.opcode, frame.data)
+		}
+	})
+	if want := 2 * len(frames); received.Len() != want || len(exits) != want {
+		t.Fatalf("callbacks = %d, audit exits = %d, want %d each", received.Len(), len(exits), want)
+	}
+	for i, frame := range frames {
+		for j, name := range []string{"First", "Next"} {
+			index := 2*i + j
+			record, ok := received.RawGetInt(index + 1).(*lua.LTable)
+			if !ok {
+				t.Fatalf("callback %d did not record its arguments", index)
+			}
+			if record.RawGetInt(1) != lua.LString(name) || record.RawGetInt(2) != lua.LNumber(playerID) ||
+				record.RawGetInt(3) != lua.LNumber(frame.opcode) || record.RawGetInt(4) != lua.LString(frame.data) {
+				t.Errorf("callback %d (%s) changed its arguments for opcode %d, payload length %d", index, name, frame.opcode, len(frame.data))
+			}
+			if got := exits[index].Registration.Selector.Name; got != name {
+				t.Errorf("audit callback %d = %s, want %s", index, got, name)
+			}
+		}
+		if first, next := exits[2*i], exits[2*i+1]; first.Result != false || next.Result != true ||
+			!strings.Contains(first.Error, luavm.NotImplementedText("legacy.missing")) || next.Error != "" {
+			t.Errorf("frame %d audit results = %v, %v; errors = %q, %q", i, first.Result, next.Result, first.Error, next.Error)
+		}
+	}
+	if got := strings.Count(f.log.String(), "first.lua:3 in onExtendedOpcode (First) (legacy.missing)"); got != 1 {
+		t.Errorf("first occurrence logged %d times: %s", got, f.log)
 	}
 }
