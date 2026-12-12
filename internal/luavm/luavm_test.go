@@ -259,7 +259,7 @@ func TestLoadDirectoryOrderAndLib(t *testing.T) {
 	if got := in.GlobalString("order", ""); got != "ab" {
 		t.Errorf("order = %q", got)
 	}
-	if in.LoadDirectory(filepath.Join(dir, "nao")) {
+	if in.LoadDirectory(filepath.Join(dir, "missing")) {
 		t.Error("missing directory should return false")
 	}
 }

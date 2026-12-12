@@ -149,7 +149,7 @@ func TestPowLoadersUseGlibc(t *testing.T) {
 	}
 	in.State().SetGlobal("file", lua.LString(file))
 	in.State().SetGlobal("bad", lua.LString(bad))
-	in.State().SetGlobal("missing", lua.LString(filepath.Join(dir, "nao existe.lua")))
+	in.State().SetGlobal("missing", lua.LString(filepath.Join(dir, "missing file.lua")))
 	if !in.LoadBuffer(`
 		a = loadstring("return 0.9 ^ 5")()
 		local parts = {"return 0.9 ", "^ 5", nil}
