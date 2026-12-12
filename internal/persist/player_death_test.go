@@ -78,8 +78,8 @@ func TestPlayerDeathRollsBackWhole(t *testing.T) {
 	forBackends(t, func(t *testing.T, env envFunc) {
 		s, d := env(t)
 		deathWorld(t, d)
-		failTrigger(t, d, "falha_env", "INSERT", "environment_killers", "NEW.`name` = 'falha'")
-		ok := playerDeath(s, 100, 20, testNow.Unix(), []DeathKiller{{PlayerGUID: 101, Last: true}, {Environment: "falha"}})
+		failTrigger(t, d, "environment_fail", "INSERT", "environment_killers", "NEW.`name` = 'failure'")
+		ok := playerDeath(s, 100, 20, testNow.Unix(), []DeathKiller{{PlayerGUID: 101, Last: true}, {Environment: "failure"}})
 		if ok {
 			t.Fatal("PlayerDeath should fail")
 		}
@@ -92,8 +92,8 @@ func TestPlayerDeathRollsBackWhole(t *testing.T) {
 		if playerDeath(s, 9999, 20, testNow.Unix(), nil) {
 			t.Error("death of a missing player should be rejected")
 		}
-		mustExec(t, d, "DROP TRIGGER `falha_env`")
-		if !playerDeath(s, 100, 20, testNow.Unix(), []DeathKiller{{Environment: "falha"}}) {
+		mustExec(t, d, "DROP TRIGGER `environment_fail`")
+		if !playerDeath(s, 100, 20, testNow.Unix(), []DeathKiller{{Environment: "failure"}}) {
 			t.Error("PlayerDeath failed after an earlier failure")
 		}
 	})

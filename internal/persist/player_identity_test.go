@@ -24,7 +24,7 @@ func TestPlayerIdentityLookupAndRenameWithCachedNames(t *testing.T) {
 			t.Errorf("VIP accepted a name containing NUL: %d, %q, %d, %t", guid, name, group, ok)
 		}
 		mustExec(t, d, "UPDATE players SET name = 'Dono' WHERE id = 100")
-		for _, name := range []string{"Excluido", "Mundo1", "Ausente"} {
+		for _, name := range []string{"Excluido", "Mundo1", "Missing"} {
 			if _, _, _, ok := s.GetGUIDByNameEx(name); ok {
 				t.Errorf("VIP accepted %q", name)
 			}

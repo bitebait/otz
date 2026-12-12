@@ -477,7 +477,7 @@ func TestSavePlayerRules(t *testing.T) {
 			t.Fatal("save")
 		}
 		before := dbtest.DumpTable(t, d, "players", "") + dbtest.DumpTable(t, d, "player_items", "") + dbtest.DumpTable(t, d, "player_spells", "") + dbtest.DumpTable(t, d, "player_storage", "")
-		mustExec(t, d, "CREATE TRIGGER `falha_storage` BEFORE INSERT ON `player_storage` WHEN NEW.`key` = 999 BEGIN SELECT RAISE(ABORT, 'falha de teste'); END;")
+		mustExec(t, d, "CREATE TRIGGER `storage_fail` BEFORE INSERT ON `player_storage` WHEN NEW.`key` = 999 BEGIN SELECT RAISE(ABORT, 'test failure'); END;")
 		rec.Level, rec.Spells, rec.Inventory = 99, []string{"Novo"}, nil
 		rec.Storage = append(rec.Storage, StorageEntry{"999", "x"})
 		if s.SavePlayer(&rec, false, false) {
@@ -488,7 +488,7 @@ func TestSavePlayerRules(t *testing.T) {
 			t.Errorf("failed save left partial writes:\n%s", firstDiff(before, after))
 		}
 
-		mustExec(t, d, "DROP TRIGGER `falha_storage`")
+		mustExec(t, d, "DROP TRIGGER `storage_fail`")
 		if !s.SavePlayer(&rec, false, false) {
 			t.Error("save failed after an earlier failure")
 		}

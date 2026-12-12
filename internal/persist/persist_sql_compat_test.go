@@ -263,6 +263,7 @@ type want struct {
 	args       []any
 	sqliteOnly bool
 	mysqlTmpl  string // Replaces tmpl when the statement differs on MySQL.
+	cppTmpl    string // Replaces tmpl when the reference uses a different query.
 }
 
 func rd(tmpl string, vals ...string) want { return want{kind: "store", tmpl: tmpl, vals: vals} }
@@ -779,9 +780,8 @@ func TestSQLFragmentsExistInCppSource(t *testing.T) {
 			case loadPlayerVIPQ:
 				tmpl = "SELECT `vip_id` AS `vip` FROM `player_viplist` WHERE `player_id` = {}"
 			}
-			if f.name == "ExpiredAuctions" {
-				// Go also reads the expiration and filters by world for atomic settlement.
-				tmpl = "SELECT `house_id`, `player_id`, `bid` FROM `house_auctions` WHERE `endtime` < {}"
+			if w.cppTmpl != "" {
+				tmpl = w.cppTmpl
 			}
 			tmpl = strings.TrimSuffix(tmpl, warActive)
 			if w.kind == "ins" {
@@ -910,7 +910,13 @@ func worldAndAccountSQLFlows() []flow {
 		}, run: func(s *store, d db.DB) { s.UpdateHouses(0, []HouseSync{{ID: 5}}) },
 			want: []want{ctl("begin"), prices, {kind: "exec", tx: true, tmpl: "UPDATE `houses` SET {}`doors` = ?, `beds` = ?, `tiles` = ? WHERE `id` = ? AND `world_id` = ?{lim}", vals: []string{""}}}},
 		{name: "ExpiredAuctions", run: func(s *store, d db.DB) { s.ExpiredAuctions(0, testNow.Unix()) },
-			want: []want{{kind: "store", tmpl: "SELECT `house_id`, `player_id`, `bid`, `endtime` FROM `house_auctions` WHERE `endtime` < ? AND `world_id` = ?", args: []any{testNow.Unix(), int32(0)}}}},
+			want: []want{{
+				kind: "store",
+				tmpl: "SELECT `house_id`, `player_id`, `bid`, `endtime` FROM `house_auctions` WHERE `endtime` < ? AND `world_id` = ?",
+				args: []any{testNow.Unix(), int32(0)},
+				// Go also reads the expiration and filters by world for atomic settlement.
+				cppTmpl: "SELECT `house_id`, `player_id`, `bid` FROM `house_auctions` WHERE `endtime` < {}",
+			}}},
 		{name: "SaveHouse", setup: func(d db.DB) {
 			mustExec2(d, "INSERT INTO `houses` (`id`, `world_id`, `owner`, `name`) VALUES (1, 0, 0, 'x')")
 		}, run: func(s *store, d db.DB) {

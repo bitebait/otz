@@ -20,19 +20,19 @@ func TestAccountManagerPersistsCredentialsAndCharacters(t *testing.T) {
 			config.Encryption: config.EncryptionMD5, config.StartLevel: 10, config.StartMagiclevel: 4,
 		})
 		s, d := env(t, func(c *Config) { c.Holder, c.WorldID = holder, 7 })
-		id := uint32(s.CreateAccount("Conta Nova", "p'wd"))
-		if id <= 1 || !s.AccountNameExists("Conta Nova") || s.AccountNameExists("Ausente") || s.CreateAccount("Conta Nova", "outra") != 0 {
+		id := uint32(s.CreateAccount("New Account", "p'wd"))
+		if id <= 1 || !s.AccountNameExists("New Account") || s.AccountNameExists("Missing") || s.CreateAccount("New Account", "different") != 0 {
 			t.Fatal("creation and existence of account")
 		}
 		const md5 = enums.ENCRYPTION_MD5
 		if a := s.LoadAccount(id, true); a.Password != tools.Encrypt("p'wd", md5, false) {
 			t.Fatal("password of the account was not stored with the configured cryptography")
 		}
-		if !s.SetPassword(id, "senha nova") || !s.SetRecoveryKey(id, "AAAA-BBBB") ||
+		if !s.SetPassword(id, "new password") || !s.SetRecoveryKey(id, "AAAA-BBBB") ||
 			!s.ValidRecoveryKey(id, "AAAA-BBBB") || s.ValidRecoveryKey(id, "AAAA-BBBC") {
 			t.Fatal("update of password and key of recovery")
 		}
-		if a := s.LoadAccount(id, true); a.Password != tools.Encrypt("senha nova", md5, false) || a.RecoveryKey != tools.Encrypt("AAAA-BBBB", md5, false) {
+		if a := s.LoadAccount(id, true); a.Password != tools.Encrypt("new password", md5, false) || a.RecoveryKey != tools.Encrypt("AAAA-BBBB", md5, false) {
 			t.Fatal("persistence new of the password and key")
 		}
 		spy := dbtest.NewSpy(d)

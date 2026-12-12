@@ -221,7 +221,7 @@ func TestUpdateHouses(t *testing.T) {
 		hs := []HouseSync{
 			{ID: 1, Name: "Casa 1 do XML", TownID: 2, Size: 10, Price: 5000, Rent: 100, Doors: 2, Beds: 1, Tiles: 12, Flags: all | HouseSyncGuild, Guild: true},
 			{ID: 2, Name: "ignorado", Price: 0, Doors: 3, Beds: 0, Tiles: 7},
-			{ID: 7, Name: "Nova", TownID: 1, Size: 4, Price: 400, Rent: 40, Doors: 1, Beds: 2, Tiles: 5, Guild: true},
+			{ID: 7, Name: "New", TownID: 1, Size: 4, Price: 400, Rent: 40, Doors: 1, Beds: 2, Tiles: 5, Guild: true},
 		}
 		changed, ok := s.UpdateHouses(0, hs)
 		if !ok || !reflect.DeepEqual(changed, []bool{true, false, false}) {
@@ -235,19 +235,19 @@ func TestUpdateHouses(t *testing.T) {
 			"name=Casa 2|doors=3|beds=0|tiles=7|price=0")
 		wantRows(t, "house 7 inserted with owner 0",
 			rows(t, d, "SELECT `owner`, `name`, `town`, `size`, `price`, `rent`, `doors`, `beds`, `tiles`, `guild` FROM `houses` WHERE `id` = 7 AND `world_id` = 0", "owner", "name", "town", "size", "price", "rent", "doors", "beds", "tiles", "guild"),
-			"owner=0|name=Nova|town=1|size=4|price=400|rent=40|doors=1|beds=2|tiles=5|guild=1")
+			"owner=0|name=New|town=1|size=4|price=400|rent=40|doors=1|beds=2|tiles=5|guild=1")
 
 		changed, ok = s.UpdateHouses(0, []HouseSync{{ID: 1, Price: 5000, Doors: 2, Beds: 1, Tiles: 12}, {ID: 7, Price: 401}})
 		if !ok || !reflect.DeepEqual(changed, []bool{false, true}) {
 			t.Errorf("UpdateHouses = %v, %t", changed, ok)
 		}
 
-		failTrigger(t, d, "falha_house8", "INSERT", "houses", "NEW.id = 8")
+		failTrigger(t, d, "house8_fail", "INSERT", "houses", "NEW.id = 8")
 		changed, ok = s.UpdateHouses(0, []HouseSync{
 			{ID: 1, Doors: 9, Tiles: 1},
-			{ID: 6, Name: "Nova"},
-			{ID: 8, Name: "Falha"},
-			{ID: 9, Name: "Nunca"},
+			{ID: 6, Name: "New"},
+			{ID: 8, Name: "Failure"},
+			{ID: 9, Name: "Unreached"},
 		})
 		if ok || changed != nil {
 			t.Errorf("UpdateHouses = %v, %t, want nil, false", changed, ok)
@@ -263,7 +263,7 @@ func TestUpdateHousesRollsBackOnTriggerRollback(t *testing.T) {
 	s, d := env(t)
 	houseWorld(t, d)
 	mustExec(t, d, "UPDATE houses SET price = 100 WHERE world_id = 0")
-	mustExec(t, d, "CREATE TRIGGER house_fail BEFORE UPDATE ON houses WHEN NEW.id = 2 BEGIN SELECT RAISE(ROLLBACK, 'falha de teste'); END")
+	mustExec(t, d, "CREATE TRIGGER house_fail BEFORE UPDATE ON houses WHEN NEW.id = 2 BEGIN SELECT RAISE(ROLLBACK, 'test failure'); END")
 	changed, ok := s.UpdateHouses(0, []HouseSync{
 		{ID: 1, Price: 200, Flags: HouseSyncPrice},
 		{ID: 7, Price: 300},
@@ -279,16 +279,16 @@ func TestUpdateHousesRollsBackOnTriggerRollback(t *testing.T) {
 }
 
 func TestUpdateHousesRollsBackOnStatementFailure(t *testing.T) {
-	for _, name := range []string{"unlocked", "reader lock"} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []houseRollbackCase{{name: "unlocked"}, {name: "reader lock", lockReader: true}} {
+		t.Run(tc.name, func(t *testing.T) {
 			_, d := env(t)
 			houseWorld(t, d)
 			mustExec(t, d, "CREATE TABLE house_sync_audit (id INTEGER NOT NULL)")
 			mustExec(t, d, `CREATE TRIGGER house_fail AFTER UPDATE ON houses BEGIN
 				INSERT INTO house_sync_audit VALUES (NEW.id);
-				SELECT CASE WHEN NEW.id = 2 THEN RAISE(FAIL, 'falha de teste') END;
+				SELECT CASE WHEN NEW.id = 2 THEN RAISE(FAIL, 'test failure') END;
 			END`)
-			if name == "reader lock" {
+			if tc.lockReader {
 				peer := antiExploitReader(t, d)
 				reader, err := peer.NewScope().Begin()
 				if err != nil {
@@ -369,6 +369,11 @@ func TestUpdateHousesBusyCommit(t *testing.T) {
 	wantRows(t, "houses after busy COMMIT",
 		rows(t, peer, "SELECT id, price FROM houses WHERE world_id = 0 ORDER BY id", "id", "price"),
 		"id=1|price=0", "id=2|price=0")
+}
+
+type houseRollbackCase struct {
+	name       string
+	lockReader bool
 }
 
 type houseCommitHook struct {
@@ -510,7 +515,7 @@ func TestHouseDataBlobRoundtrip(t *testing.T) {
 			t.Errorf("result after saving again: %v", got)
 		}
 
-		failTrigger(t, d, "falha_hd", "INSERT", "house_data", "NEW.house_id = 2")
+		failTrigger(t, d, "house_data_fail", "INSERT", "house_data", "NEW.house_id = 2")
 		if s.SaveHouseData(0, []HouseBlob{{HouseID: 1, Data: []byte{0x01}}, {HouseID: 2, Data: []byte{0x02}}}) {
 			t.Error("SaveHouseData should fail")
 		}
@@ -580,7 +585,7 @@ func TestSaveTilesNoPartialInsert(t *testing.T) {
 	forBackends(t, func(t *testing.T, env envFunc) {
 		s, d := env(t)
 		houseWorld(t, d)
-		failTrigger(t, d, "falha_item", "INSERT", "tile_items", "NEW.itemtype = 9999")
+		failTrigger(t, d, "tile_item_fail", "INSERT", "tile_items", "NEW.itemtype = 9999")
 		tiles := []TileRow{{ID: 1, HouseID: 1, Pos: position.New(100, 200, 7)}, {ID: 2, HouseID: 2, Pos: position.New(101, 200, 7)}}
 		items := []TileItemRow{
 			{TileID: 1, SID: 1, ItemType: 1111, Count: 1, Attrs: []byte{1}},
@@ -610,9 +615,9 @@ func TestSaveHouseStopsAtFirstFailure(t *testing.T) {
 			trigger, event, table string
 			wantSQL               int
 		}{
-			{"falha_UPDATE_falha", "UPDATE", "houses", 1},
-			{"falha_DELETE_falha", "DELETE", "house_lists", 2},
-			{"falha_INSERT_falha", "INSERT", "house_lists", 3},
+			{"house_update_fail", "UPDATE", "houses", 1},
+			{"house_list_delete_fail", "DELETE", "house_lists", 2},
+			{"house_list_insert_fail", "INSERT", "house_lists", 3},
 		} {
 			cond := "NEW.house_id = 1"
 			if c.event == "DELETE" {

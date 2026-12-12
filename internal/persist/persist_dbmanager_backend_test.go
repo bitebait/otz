@@ -226,8 +226,8 @@ func withKeys(t *testing.T, c *config.Config, bools map[config.BoolKey]bool, num
 func TestManagerUsesToolsEncrypt(t *testing.T) {
 	for _, typ := range []enums.Encryption{enums.ENCRYPTION_MD5, enums.ENCRYPTION_SHA1, enums.ENCRYPTION_SHA256, enums.ENCRYPTION_SHA512} {
 		d := dbtest.New(t)
-		dbtest.AddAccount(t, d, dbtest.Account{ID: 2, Name: "a2", Password: "Senha Dois"})
-		dbtest.AddAccount(t, d, dbtest.Account{ID: 3, Name: "a3", Password: "outra"})
+		dbtest.AddAccount(t, d, dbtest.Account{ID: 2, Name: "a2", Password: "Second Password"})
+		dbtest.AddAccount(t, d, dbtest.Account{ID: 3, Name: "a3", Password: "different"})
 		enc := func(s string, tp int32, upper bool) string { return tools.Encrypt(s, enums.Encryption(tp), upper) }
 		plain := db.NewManager(d, db.ManagerConfig{Encryption: int32(enums.ENCRYPTION_PLAIN), Encrypt: enc}, nil)
 		plain.CheckEncryption()
@@ -238,7 +238,7 @@ func TestManagerUsesToolsEncrypt(t *testing.T) {
 		for _, c := range []struct {
 			id uint32
 			pw string
-		}{{2, "Senha Dois"}, {3, "outra"}} {
+		}{{2, "Second Password"}, {3, "different"}} {
 			hash, ok := s.GetPassword(c.id, "")
 			if !ok || hash == c.pw {
 				t.Fatalf("type %d: account %d without hash (%q)", typ, c.id, hash)

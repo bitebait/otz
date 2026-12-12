@@ -15,17 +15,17 @@ func TestWorlds_LoadCharacters(t *testing.T) {
 	dbtest.AddAccount(t, d, dbtest.Account{ID: 11, Name: "Conta11"})
 	for _, p := range []dbtest.Player{
 		{ID: 100, Name: "Local", AccountID: 10},
-		{ID: 101, Name: "Remoto", AccountID: 10, WorldID: 7},
-		{ID: 102, Name: "ID com sinal", AccountID: 10, WorldID: -1},
-		{ID: 103, Name: "Excluído", AccountID: 10, WorldID: 7, Deleted: 2},
-		{ID: 104, Name: "Outra conta", AccountID: 11, WorldID: 7},
+		{ID: 101, Name: "Remote", AccountID: 10, WorldID: 7},
+		{ID: 102, Name: "Signed World ID", AccountID: 10, WorldID: -1},
+		{ID: 103, Name: "Deleted", AccountID: 10, WorldID: 7, Deleted: 2},
+		{ID: 104, Name: "Other Account", AccountID: 11, WorldID: 7},
 	} {
 		dbtest.AddPlayer(t, d, p)
 	}
 	want := []WorldCharacter{
 		{Name: "Local", WorldID: 0},
-		{Name: "Remoto", WorldID: 7},
-		{Name: "ID com sinal", WorldID: ^uint32(0)},
+		{Name: "Remote", WorldID: 7},
+		{Name: "Signed World ID", WorldID: ^uint32(0)},
 	}
 	got := LoadWorldCharacters(d, 10)
 	if len(got) != len(want) {

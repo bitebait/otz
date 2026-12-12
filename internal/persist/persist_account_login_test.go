@@ -274,7 +274,7 @@ func TestAccounts(t *testing.T) {
 	if _, ok := s.GetAccountID(""); ok {
 		t.Error("empty name should fail")
 	}
-	if _, ok := s.GetAccountID("nao existe"); ok {
+	if _, ok := s.GetAccountID("missing account"); ok {
 		t.Error("lookup succeeded for a missing account")
 	}
 

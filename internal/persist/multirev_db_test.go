@@ -48,33 +48,33 @@ func TestMRBancoAccountSalt(t *testing.T) {
 			s := New(d, cfg)
 			typ := enums.ENCRYPTION_SHA1
 			a := s.LoadAccount(10, false)
-			if (a.Salt != "") != tc.salt || !a.CheckPassword("pw", typ) || a.CheckPassword("errada", typ) {
+			if (a.Salt != "") != tc.salt || !a.CheckPassword("pw", typ) || a.CheckPassword("wrong", typ) {
 				t.Fatal("authentication by the imported account")
 			}
 			if !CheckCharacterPassword(s, 10, "Heroi", "pw", typ) ||
 				CheckCharacterPassword(s, 10, "Outro", "pw", typ) ||
-				CheckCharacterPassword(s, 10, "Heroi", "errada", typ) {
+				CheckCharacterPassword(s, 10, "Heroi", "wrong", typ) {
 				t.Fatal("authentication by character")
 			}
 
 			cfg.GenerateAccountSalt = true
 			s = New(d, cfg)
-			first := uint32(s.CreateAccount("Nova", "nova"))
-			second := uint32(s.CreateAccount("Outra", "nova"))
+			first := uint32(s.CreateAccount("New", "new"))
+			second := uint32(s.CreateAccount("Another", "new"))
 			if first == 0 || second == 0 || first == second {
 				t.Fatal("creation of accounts")
 			}
 			newAccount, other := s.LoadAccount(first, true), s.LoadAccount(second, true)
-			if !newAccount.CheckPassword("nova", typ) || !other.CheckPassword("nova", typ) ||
+			if !newAccount.CheckPassword("new", typ) || !other.CheckPassword("new", typ) ||
 				(newAccount.Salt != "") != tc.salt || (other.Salt != "") != tc.salt ||
 				(tc.salt && (newAccount.Salt == other.Salt || newAccount.Password == other.Password)) {
 				t.Fatal("salt and hash on create")
 			}
-			if !s.SetPassword(10, "atualizada") {
+			if !s.SetPassword(10, "updated") {
 				t.Fatal("switch of password")
 			}
 			reset := s.LoadAccount(10, true)
-			if reset.Salt != a.Salt || !reset.CheckPassword("atualizada", typ) || reset.CheckPassword("pw", typ) {
+			if reset.Salt != a.Salt || !reset.CheckPassword("updated", typ) || reset.CheckPassword("pw", typ) {
 				t.Fatal("imported salt and switch of password")
 			}
 
@@ -265,7 +265,7 @@ func TestMRBancoTileStore(t *testing.T) {
 				t.Fatal("modo tile-based alterou house_data")
 			}
 			if active {
-				mustExec(t, d, "CREATE TRIGGER tile_fail BEFORE INSERT ON tile_store WHEN hex(NEW.data) = 'FF' BEGIN SELECT RAISE(ABORT, 'falha de teste'); END;")
+				mustExec(t, d, "CREATE TRIGGER tile_fail BEFORE INSERT ON tile_store WHEN hex(NEW.data) = 'FF' BEGIN SELECT RAISE(ABORT, 'test failure'); END;")
 				next := []HouseBlob{{HouseID: 1, Data: []byte{0, 1}}, {HouseID: 1, Data: []byte{255}}}
 				if s.SaveHouseData(0, next) {
 					t.Fatal("write should fail on the second tile")

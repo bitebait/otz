@@ -48,15 +48,15 @@ func TestAddAccountBanishment(t *testing.T) {
 		}
 
 		mustExec(t, d, "UPDATE `bans` SET `expires` = ? WHERE `value` = 11", now-60)
-		if !s.AddAccountBanishment(11, now+100, 2, enums.ACTION_BANISHMENT, "novo", 9, 102, "st'x") {
+		if !s.AddAccountBanishment(11, now+100, 2, enums.ACTION_BANISHMENT, "new", 9, 102, "st'x") {
 			t.Fatal("ban should succeed after the prior ban expires")
 		}
 		got := rowsOf(t, d, "SELECT `active`, `expires`, `comment`, `statement` FROM `bans` ORDER BY `id`", "active", "expires", "comment", "statement")
-		if !reflect.DeepEqual(got, []string{"0|1795348740|Unjustified player killing.|", "1|1795348900|novo|st'x"}) {
+		if !reflect.DeepEqual(got, []string{"0|1795348740|Unjustified player killing.|", "1|1795348900|new|st'x"}) {
 			t.Errorf("bans = %v", got)
 		}
 
-		failTrigger(t, d, "falha_ban", "INSERT", "bans", "")
+		failTrigger(t, d, "ban_fail", "INSERT", "bans", "")
 		if s.AddAccountBanishment(10, now+100, 2, enums.ACTION_BANISHMENT, "x", 0, 100, "") {
 			t.Error("failed INSERT should return false")
 		}
@@ -147,7 +147,7 @@ func TestGlobalStorage(t *testing.T) {
 			t.Fatal("failed to restore the data for the failure test")
 		}
 		failTrigger(t, d, "global_storage_fail", "INSERT", "global_storage", "NEW.`key` = 4")
-		if s.SaveGlobalStorage(map[StorageKey]string{"1": "primeiro", "4": "falha", "7": "último"}) {
+		if s.SaveGlobalStorage(map[StorageKey]string{"1": "first", "4": "failure", "7": "last"}) {
 			t.Fatal("DBInsert failure should return false")
 		}
 		if got, ok := s.LoadGlobalStorage(); !ok || !maps.Equal(got, prior) {
@@ -217,11 +217,11 @@ func TestIOBanStore(t *testing.T) {
 			t.Error("RemoveStatements")
 		}
 
-		if !s.AddAccountBanishment(10, now+50, 7, enums.ACTION_BANISHMENT, "conta", 1, 100, "") || !s.IsAccountBanished(10, 0) || !s.IsAccountBanished(10, 100) || s.IsAccountBanished(10, 101) {
+		if !s.AddAccountBanishment(10, now+50, 7, enums.ACTION_BANISHMENT, "account", 1, 100, "") || !s.IsAccountBanished(10, 0) || !s.IsAccountBanished(10, 100) || s.IsAccountBanished(10, 101) {
 			t.Error("unexpected account ban result")
 		}
 		list := s.GetBanList(BanAccount, 0, 0)
-		if len(list) != 1 || list[0].Value != 10 || list[0].Param != 100 || list[0].Comment != "conta" || list[0].Reason != 7 || list[0].Action != enums.ACTION_BANISHMENT || list[0].Expires != int32(now+50) || list[0].Added != uint32(now) {
+		if len(list) != 1 || list[0].Value != 10 || list[0].Param != 100 || list[0].Comment != "account" || list[0].Reason != 7 || list[0].Action != enums.ACTION_BANISHMENT || list[0].Expires != int32(now+50) || list[0].Added != uint32(now) {
 			t.Errorf("GetBanList = %+v", list)
 		}
 		if len(s.GetBanList(BanAccount, 10, 100)) != 1 || len(s.GetBanList(BanAccount, 11, 0)) != 0 || len(s.GetBanList(BanAccount, 10, 5)) != 0 {
@@ -467,13 +467,13 @@ func TestBans(t *testing.T) {
 		}
 	}
 	ip := func(a, b, c, e uint32) uint32 { return a | b<<8 | c<<16 | e<<24 } // The C++ packs IPv4 bytes in little-endian order.
-	ins(1, int(ip(10, 0, 0, 1)), int(MaskAll), 1, 0, "ip permanente")
-	ins(1, int(ip(10, 0, 0, 2)), int(MaskAll), 1, now-10, "ip vencido")
-	ins(1, int(ip(192, 168, 0, 0)), int(ip(255, 255, 255, 0)), 1, now+3600, "faixa")
-	ins(2, 77, int(PlayerBanLock), 1, 0, "jogador")
-	ins(3, 20, 0, 1, now+3600, "conta ativa")
-	ins(3, 21, 0, 1, now-60, "conta vencida")
-	ins(3, 22, 0, 0, 0, "conta inativa")
+	ins(1, int(ip(10, 0, 0, 1)), int(MaskAll), 1, 0, "permanent IP ban")
+	ins(1, int(ip(10, 0, 0, 2)), int(MaskAll), 1, now-10, "expired IP ban")
+	ins(1, int(ip(192, 168, 0, 0)), int(ip(255, 255, 255, 0)), 1, now+3600, "IP range")
+	ins(2, 77, int(PlayerBanLock), 1, 0, "player")
+	ins(3, 20, 0, 1, now+3600, "active account ban")
+	ins(3, 21, 0, 1, now-60, "expired account ban")
+	ins(3, 22, 0, 0, 0, "inactive account ban")
 
 	if !s.IsIPBanished(ip(10, 0, 0, 1), MaskAll) {
 		t.Error("expected the IP to be banned")
@@ -491,7 +491,7 @@ func TestBans(t *testing.T) {
 	if s.IsIPBanished(ip(10, 0, 0, 2), MaskAll) {
 		t.Error("expired IP ban still applies")
 	}
-	if n := dbtest.Count(t, d, "SELECT COUNT(*) AS `n` FROM `bans` WHERE `comment` = 'ip vencido' AND `active` = 0"); n != 1 {
+	if n := dbtest.Count(t, d, "SELECT COUNT(*) AS `n` FROM `bans` WHERE `comment` = 'expired IP ban' AND `active` = 0"); n != 1 {
 		t.Errorf("expired ban was not deactivated")
 	}
 
@@ -509,7 +509,7 @@ func TestBans(t *testing.T) {
 	}
 
 	b, ok := s.GetBanData(BanRecord{Value: 20, Type: BanAccount})
-	if !ok || b.Comment != "conta ativa" || b.Type != BanAccount || b.Expires != int32(now+3600) || b.Added != 5 || b.AdminID != 9 ||
+	if !ok || b.Comment != "active account ban" || b.Type != BanAccount || b.Expires != int32(now+3600) || b.Added != 5 || b.AdminID != 9 ||
 		b.Reason != 3 || b.Action != enums.ACTION_BANISHMENT || b.Statement != "st" || b.ID == 0 {
 		t.Errorf("GetBanData = %+v, %v", b, ok)
 	}

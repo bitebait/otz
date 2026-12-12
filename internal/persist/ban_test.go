@@ -131,9 +131,9 @@ func TestWarningsFailureRollsBack(t *testing.T) {
 		dbtest.AddAccount(t, d, dbtest.Account{ID: 10, Name: "Rollback", Warnings: 1})
 		mustExec(t, d, "INSERT INTO bans (type, value, param, expires, added, comment) VALUES (3,10,100,?,0,'')", now-1)
 		if d.Engine() == db.EngineMySQL {
-			mustExec(t, d, "CREATE TRIGGER deny_warnings BEFORE UPDATE ON accounts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'falha em warnings'")
+			mustExec(t, d, "CREATE TRIGGER deny_warnings BEFORE UPDATE ON accounts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'warning update failed'")
 		} else {
-			mustExec(t, d, "CREATE TRIGGER deny_warnings BEFORE UPDATE OF warnings ON accounts BEGIN SELECT RAISE(ABORT, 'falha em warnings'); END")
+			mustExec(t, d, "CREATE TRIGGER deny_warnings BEFORE UPDATE OF warnings ON accounts BEGIN SELECT RAISE(ABORT, 'warning update failed'); END")
 		}
 		if s.ApplyUnknownByteBan(10, 101, now, 2, 3, 60, 150) {
 			t.Fatal("committed despite failing to write warnings")

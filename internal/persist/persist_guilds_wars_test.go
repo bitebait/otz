@@ -80,7 +80,7 @@ func TestGetRankIDByName(t *testing.T) {
 		}{
 			{1, "Leader", rankOf(1, 3)}, {1, "vice-leader", rankOf(1, 2)}, {1, "MEMBER", rankOf(1, 1)},
 			{2, "Leader", rankOf(2, 3)},
-			{1, "Chefe", 0}, {1, "", 0}, {99, "Leader", 0}, {1, "x' OR '1'='1", 0},
+			{1, "Chief", 0}, {1, "", 0}, {99, "Leader", 0}, {1, "x' OR '1'='1", 0},
 		} {
 			if got := s.GetRankIDByName(c.guild, c.name); got != c.want {
 				t.Errorf("GetRankIDByName(%d, %q) = %d, want %d", c.guild, c.name, got, c.want)
@@ -241,7 +241,7 @@ func TestPlayerDeathGuildKill(t *testing.T) {
 			t.Errorf("nil frag: got %d deaths, want 3", n)
 		}
 
-		failTrigger(t, d, "falha_kill", "INSERT", "killers", "NEW.final_hit = 0")
+		failTrigger(t, d, "kill_fail", "INSERT", "killers", "NEW.final_hit = 0")
 		before := dbtest.Count(t, d, "SELECT COUNT(*) AS `n` FROM `player_deaths`")
 		if ok, fragSaved = s.PlayerDeath(100, 20, testNow.Unix()+3, killers, &GuildKill{GuildID: 1, WarID: 7}); ok || fragSaved {
 			t.Errorf("failed killers INSERT: ok=%t fragSaved=%t, want false, false", ok, fragSaved)
@@ -255,7 +255,7 @@ func TestPlayerDeathGuildKill(t *testing.T) {
 func TestPlayerDeathGuildKillCommitFails(t *testing.T) {
 	s, d := env(t)
 	warWorld(t, d)
-	mustExec(t, d, "CREATE TRIGGER `falha_commit` BEFORE INSERT ON `guild_kills` BEGIN SELECT RAISE(ROLLBACK, 'falha de teste'); END;")
+	mustExec(t, d, "CREATE TRIGGER `commit_fail` BEFORE INSERT ON `guild_kills` BEGIN SELECT RAISE(ROLLBACK, 'test failure'); END;")
 	ok, fragSaved := s.PlayerDeath(100, 20, testNow.Unix(), []DeathKiller{{PlayerGUID: 101, Last: true, WarID: 7}}, &GuildKill{GuildID: 1, WarID: 7})
 	if ok || fragSaved {
 		t.Errorf("failed commit: ok=%t fragSaved=%t, want false, false", ok, fragSaved)
@@ -484,7 +484,7 @@ func TestDisbandGuildStore(t *testing.T) {
 	body := func(t *testing.T, s *store, d db.Source, _ bool) {
 		setup(t, d)
 
-		failTrigger(t, d, "falha_del", "DELETE", "guilds", "")
+		failTrigger(t, d, "guild_delete_fail", "DELETE", "guilds", "")
 		if !s.ClearGuildMembers(1) {
 			t.Fatal("ClearGuildMembers should succeed before DELETE")
 		}
@@ -501,7 +501,7 @@ func TestDisbandGuildStore(t *testing.T) {
 		if ok || len(statements) != 3 || statements[2].Kind != "rollback" || !s.GuildExists(1) {
 			t.Error("failure of the first DELETE should preserve the guild and prevent later DELETEs")
 		}
-		mustExec(t, d, "DROP TRIGGER `falha_del`")
+		mustExec(t, d, "DROP TRIGGER `guild_delete_fail`")
 
 		if !s.DisbandGuild(1) {
 			t.Error("all three DELETEs should succeed")
@@ -522,13 +522,13 @@ func TestGuildRankAndInvites(t *testing.T) {
 	world(t, s, d)
 
 	rec := fullRecord()
-	rec.GuildID, rec.GuildLevel, rec.GuildNick = 1, enums.GUILDLEVEL_LEADER, "Lider"
+	rec.GuildID, rec.GuildLevel, rec.GuildNick = 1, enums.GUILDLEVEL_LEADER, "Captain"
 	rec.GuildInvites = []uint32{2}
 	if !s.SavePlayer(&rec, false, false) {
 		t.Fatal("save")
 	}
 	got, _ := s.LoadPlayer("Heroi", false)
-	if got.RankID != rankID(t, d, 1, 3) || got.GuildNick != "Lider" || got.GuildLevel != enums.GUILDLEVEL_LEADER || got.RankName != "Leader" {
+	if got.RankID != rankID(t, d, 1, 3) || got.GuildNick != "Captain" || got.GuildLevel != enums.GUILDLEVEL_LEADER || got.RankName != "Leader" {
 		t.Errorf("guild = %d %q %v %q", got.RankID, got.GuildNick, got.GuildLevel, got.RankName)
 	}
 	if got.GuildInvites != nil {

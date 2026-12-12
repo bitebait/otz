@@ -301,7 +301,7 @@ func TestWorldSaveTypedReads(t *testing.T) {
 
 		_, found, err := s.ReadPlayer("Dono", false)
 		check(found, err, true, nil)
-		_, found, err = s.ReadPlayer("Ausente", false)
+		_, found, err = s.ReadPlayer("Missing", false)
 		check(found, err, false, nil)
 		for _, table := range []string{"accounts", "player_items", "player_storage"} {
 			fault.table = table
