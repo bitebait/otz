@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/bitebait/otz/internal/dispatch"
+	"github.com/bitebait/otz/internal/world"
 )
 
 const (
@@ -46,6 +47,7 @@ type metricsSnapshot struct {
 	DispatchTaskDuration                                           dispatch.TaskDurationHistogram
 	RecoveredPanics                                                uint64
 	ConnCloses                                                     []connCloseSample
+	WorldSave                                                      world.WorldSaveMetricsSnapshot
 }
 
 type metricsServer struct {
@@ -81,6 +83,9 @@ func (s *Server) metricsSnapshot() metricsSnapshot {
 		values.Dispatch = slowMetric{Count: tick.SlowTicksTotal, Max: tick.SlowMax}
 		values.DispatchTaskDuration = queue.TaskDurationHistogram()
 		values.RecoveredPanics = tick.RecoveredPanics
+	}
+	if game := s.metricsGame.Load(); game != nil {
+		values.WorldSave = game.WorldSaveMetrics()
 	}
 	scripts := s.metricsScripts.Load()
 	if scripts == nil {
@@ -223,9 +228,39 @@ func writeMetrics(w http.ResponseWriter, ready bool, snapshot metricsSnapshot) {
 		fmt.Fprintf(&out, "tfs_conn_close_total{protocol=%q,reason=%q} %d\n", sample.Protocol, sample.Reason, sample.Total)
 	}
 	appendRuntimeMetrics(&out)
+	writeWorldSaveMetrics(&out, &snapshot.WorldSave)
 	var buffer [2048]byte
 	out.Write(appendDispatchTaskDuration(buffer[:0], snapshot.DispatchTaskDuration))
 	_, _ = w.Write([]byte(out.String()))
+}
+
+func writeWorldSaveMetrics(out *strings.Builder, snapshot *world.WorldSaveMetricsSnapshot) {
+	const saves = "tfs_world_save_total"
+	fmt.Fprintf(out, "# HELP %s Finished world saves by type and outcome.\n# TYPE %s counter\n", saves, saves)
+	for labels, counts := range snapshot.All {
+		fmt.Fprintf(out, "%s{type=%q,outcome=%q} %d\n", saves, labels.Type, labels.Outcome, counts.Saves)
+	}
+	for _, family := range [...]struct {
+		name, help string
+		seconds    bool
+	}{
+		{"tfs_world_save_phase_runs_total", "World save phase executions by final save outcome.", false},
+		{"tfs_world_save_phase_seconds_total", "Time spent in world save phases by final save outcome.", true},
+	} {
+		fmt.Fprintf(out, "# HELP %s %s\n# TYPE %s counter\n", family.name, family.help, family.name)
+		var buffer [32]byte
+		for labels, counts := range snapshot.All {
+			for phase, measurement := range counts.Phases {
+				fmt.Fprintf(out, "%s{type=%q,outcome=%q,phase=%q} ", family.name, labels.Type, labels.Outcome, phase)
+				value := strconv.AppendUint(buffer[:0], measurement.Runs, 10)
+				if family.seconds {
+					value = appendNanosecondsAsSeconds(buffer[:0], measurement.Nanoseconds)
+				}
+				out.Write(value)
+				out.WriteByte('\n')
+			}
+		}
+	}
 }
 
 func appendDispatchTaskDuration(dst []byte, h dispatch.TaskDurationHistogram) []byte {

@@ -266,11 +266,13 @@ func TestWorldSaveReportsPhases(t *testing.T) {
 		format              persist.HouseItemsFormat
 		stage               persist.WorldSaveStage
 		outcome             persist.WorldSaveOutcome
+		metricOutcome       int
 		commits, reconciles int
 	}{
-		{"binary reconciled commit", "binary", "full", persist.HouseItemsBinary, persist.WorldSaveCommit, persist.WorldSaveCommitted, 2, 1},
-		{"relational commit", "relational", "shallow", persist.HouseItemsRelational, persist.WorldSaveCommit, persist.WorldSaveCommitted, 1, 0},
-		{"relational validation failure", "relational", "shallow", persist.HouseItemsRelational, persist.WorldSaveValidate, persist.WorldSaveRolledBack, 0, 0},
+		{"binary reconciled commit", "binary", "full", persist.HouseItemsBinary, persist.WorldSaveCommit, persist.WorldSaveCommitted, saveCommitted, 2, 1},
+		{"relational commit", "relational", "shallow", persist.HouseItemsRelational, persist.WorldSaveCommit, persist.WorldSaveCommitted, saveCommitted, 1, 0},
+		{"relational validation failure", "relational", "shallow", persist.HouseItemsRelational, persist.WorldSaveValidate, persist.WorldSaveRolledBack, saveRolledBack, 0, 0},
+		{"indeterminate commit", "relational", "full", persist.HouseItemsRelational, persist.WorldSaveCommit, persist.WorldSaveIndeterminate, saveIndeterminate, 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var output bytes.Buffer
@@ -344,7 +346,60 @@ func TestWorldSaveReportsPhases(t *testing.T) {
 			if total-publication != float64(5*time.Millisecond) {
 				t.Errorf("total - publication = %v ns", total-publication)
 			}
+			kind := saveFull
+			if job.request.shallow {
+				kind = saveShallow
+			}
+			snapshot := g.WorldSaveMetrics()
+			for i, outcomes := range snapshot.counts {
+				for j, counts := range outcomes {
+					if i != kind || j != tc.metricOutcome {
+						if counts != (WorldSaveMetricsCounts{}) {
+							t.Errorf("unexpected counts for type %d and outcome %d: %+v", i, j, counts)
+						}
+					}
+				}
+			}
+			counts := snapshot.counts[kind][tc.metricOutcome]
+			if counts.Saves != 1 {
+				t.Errorf("finished saves = %d, want 1", counts.Saves)
+			}
+			for phase, metric := range counts.Phases {
+				ns, _ := diagnostic[phase+"_ns"].(float64)
+				runs, recorded := diagnostic[phase+"_runs"].(float64)
+				if !recorded {
+					runs = 1 // Game queue timings run once per save.
+				}
+				if want := (WorldSavePhaseMetrics{Runs: uint64(runs), Nanoseconds: uint64(ns)}); metric != want {
+					t.Errorf("%s = %+v, want %+v from diagnostics", phase, metric, want)
+				}
+			}
 		})
+	}
+}
+
+func TestWorldSaveMetricsSynchronous(t *testing.T) {
+	g := NewGame(nil, nil)
+	g.SaveServerNow(true)
+	before := g.WorldSaveMetrics()
+	if before != (WorldSaveMetricsSnapshot{}) {
+		t.Fatal("legacy save without a writer changed the counters")
+	}
+	g.SetWorldSaveWriter(&saveWriterProbe{ranBefore: new(atomic.Bool)}, nil)
+	g.SaveServerNow(true)
+	first := g.WorldSaveMetrics()
+	g.SaveServerNow(true)
+	second := g.WorldSaveMetrics()
+	firstCounts := first.counts[saveShallow][saveCommitted]
+	secondCounts := second.counts[saveShallow][saveCommitted]
+	if firstCounts.Saves != 1 || secondCounts.Saves != 2 ||
+		firstCounts.phases[saveWriterPhaseCount+saveTotal].Runs != 1 ||
+		secondCounts.phases[saveWriterPhaseCount+saveTotal].Runs != 2 {
+		t.Fatalf("synchronous save counters = %d then %d", firstCounts.Saves, secondCounts.Saves)
+	}
+	second.counts[saveShallow][saveCommitted] = WorldSaveMetricsCounts{}
+	if got := g.WorldSaveMetrics(); got.counts[saveShallow][saveCommitted] != secondCounts {
+		t.Fatal("modifying a returned snapshot changed the published counters")
 	}
 }
 
@@ -368,6 +423,10 @@ func TestSaveUnknownStopsWritesAndAdmissions(t *testing.T) {
 		if g.loginStateAllows(&fakeClient{}) || g.GameState() != GAMESTATE_SHUTDOWN ||
 			g.prepareTransfer() || g.ShutdownPersistence(false) == nil {
 			t.Error("an indeterminate save must close admissions, reject writes and fail shutdown")
+		}
+		snapshot := g.WorldSaveMetrics()
+		if got := snapshot.counts[saveFull][saveIndeterminate].Saves; got != 1 {
+			t.Errorf("indeterminate saves after shutdown refusal = %d, want 1", got)
 		}
 	})
 }

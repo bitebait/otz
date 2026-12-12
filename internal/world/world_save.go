@@ -59,6 +59,7 @@ type worldSaveState struct {
 	globalRentFailed bool
 	luaBusy          func() bool
 	active           atomic.Pointer[saveJob]
+	metrics          atomic.Pointer[WorldSaveMetricsSnapshot]
 	inFlight         *saveJob
 	pending          *saveRequest
 	sequence         uint64
@@ -416,7 +417,15 @@ func (g *Game) finishWorldSave(job *saveJob, usePending bool) error {
 			g.log.Warn("World save did not settle orphaned players", "count", n)
 		}
 	}
-	g.logWorldSave(job, time.Now())
+	published := time.Now()
+	timings := worldSaveTimings{
+		saveTotal:       published.Sub(job.request.accepted),
+		saveCutWait:     job.cut.Sub(job.request.accepted),
+		saveSnapshot:    job.snapshot,
+		savePublication: published.Sub(job.ready),
+	}
+	g.recordWorldSave(job, timings)
+	g.logWorldSave(job, timings)
 	restore := job.restore && g.curState() == GAMESTATE_MAINTAIN
 	if usePending {
 		g.pumpSessionWrites()
@@ -441,7 +450,7 @@ func (g *Game) finishWorldSave(job *saveJob, usePending bool) error {
 	return err
 }
 
-func (g *Game) logWorldSave(job *saveJob, published time.Time) {
+func (g *Game) logWorldSave(job *saveJob, timings worldSaveTimings) {
 	kind := "full"
 	if job.request.shallow {
 		kind = "shallow"
@@ -459,10 +468,10 @@ func (g *Game) logWorldSave(job *saveJob, published time.Time) {
 		slog.String("stage", string(result.Stage)), slog.String("outcome", string(result.Outcome)),
 		slog.Int("attempts", result.Attempts), slog.String("operation", result.OperationID),
 		slog.String("previous_operation", result.PreviousOperationID),
-		slog.Int64("total_ns", published.Sub(job.request.accepted).Nanoseconds()),
-		slog.Int64("cut_wait_ns", job.cut.Sub(job.request.accepted).Nanoseconds()),
-		slog.Int64("snapshot_ns", job.snapshot.Nanoseconds()),
-		slog.Int64("publication_ns", published.Sub(job.ready).Nanoseconds()),
+		slog.Int64("total_ns", timings[saveTotal].Nanoseconds()),
+		slog.Int64("cut_wait_ns", timings[saveCutWait].Nanoseconds()),
+		slog.Int64("snapshot_ns", timings[saveSnapshot].Nanoseconds()),
+		slog.Int64("publication_ns", timings[savePublication].Nanoseconds()),
 		slog.Int("players", result.Workload.Players), slog.Int("houses", result.Workload.Houses),
 		slog.Int("house_blobs", result.Workload.HouseBlobs), slog.Int64("blob_bytes", result.Workload.BlobBytes),
 	}

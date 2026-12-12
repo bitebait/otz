@@ -194,6 +194,8 @@ func (s *Server) logEncryption() {
 
 func (s *Server) startResources() error {
 	cfg := s.Config
+	s.Game = world.NewGame(nil, s.slog)
+	s.metricsGame.Store(s.Game)
 	if obs := cfg.Observability(); obs.MetricsListen.IsValid() {
 		addr := obs.MetricsListen
 		if s.opts.ForceLoopback && !addr.Addr().Unmap().IsLoopback() {

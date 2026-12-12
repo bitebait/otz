@@ -1,0 +1,9 @@
+ip = "127.0.0.1"
+serverName = "Metrics"
+mapName = "fixture.otbm"
+sqlType = "sqlite"
+sqlFile = "theforgottenserver.s3db"
+logsDirectory = "logs/"
+randomizeTiles = false
+startupDatabaseOptimization = false
+globalSaveEnabled = false

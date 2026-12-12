@@ -3,8 +3,12 @@
 package boot
 
 import (
+	"context"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +27,7 @@ import (
 	"github.com/bitebait/otz/internal/dispatch"
 	"github.com/bitebait/otz/internal/netmsg"
 	"github.com/bitebait/otz/internal/otbm"
+	"github.com/bitebait/otz/internal/persist"
 	"github.com/bitebait/otz/internal/server"
 	"github.com/bitebait/otz/internal/server/servertest"
 	"github.com/bitebait/otz/internal/tools"
@@ -577,5 +582,207 @@ func TestMetricsConnCloseFromInvalidFrame(t *testing.T) {
 	line := "tfs_conn_close_total{protocol=\"game\",reason=\"frame_invalid\"} 1\n"
 	if !strings.Contains(res.Body.String(), line) {
 		t.Fatalf("metrics =\n%s", res.Body.String())
+	}
+}
+
+type metricsSaveWriter struct {
+	persist.WorldSaveWriter
+	calls chan metricsSaveCall
+	stop  chan struct{}
+}
+
+type metricsSaveCall struct {
+	shallow bool
+	result  chan persist.WorldSaveResult
+}
+
+func (w *metricsSaveWriter) SaveWorld(_ context.Context, batch persist.WorldSaveBatch) persist.WorldSaveResult {
+	call := metricsSaveCall{shallow: batch.Shallow, result: make(chan persist.WorldSaveResult, 1)}
+	select {
+	case w.calls <- call:
+		select {
+		case result := <-call.result:
+			result.ID = batch.ID
+			return result
+		case <-w.stop:
+		}
+	case <-w.stop:
+	}
+	return persist.WorldSaveResult{ID: batch.ID, Outcome: persist.WorldSaveCommitted}
+}
+
+func (w *metricsSaveWriter) next(t *testing.T, shallow bool) metricsSaveCall {
+	t.Helper()
+	select {
+	case call := <-w.calls:
+		if call.shallow != shallow {
+			t.Fatalf("save shallow = %t, want %t", call.shallow, shallow)
+		}
+		return call
+	case <-time.After(5 * time.Second):
+		t.Fatal("save did not reach the writer")
+		return metricsSaveCall{}
+	}
+}
+
+func worldSaveMetricsFixture(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("testdata/world_save_metrics")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	for _, path := range []string{"data/items/items.otb", "data/world/fixture.otbm"} {
+		raw, err := os.ReadFile(path + ".hex")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := hex.DecodeString(strings.Join(strings.Fields(string(raw)), ""))
+		if err != nil {
+			t.Fatalf("decode %s: %v", path, err)
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir("mods", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := initSQLite(t.Context(), defaultSQLiteFile); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBootWorldSaveMetrics(t *testing.T) {
+	worldSaveMetricsFixture(t)
+	var output syncBuf
+	s, err := Boot(Options{
+		Overrides:     config.Overrides{ConfigFile: "config.lua", NoScript: true},
+		Stdin:         strings.NewReader("y\n"),
+		Stdout:        &output,
+		ForceLoopback: true,
+		listen: func(netip.AddrPort) (net.Listener, error) {
+			return net.Listen("tcp4", testLoopback+":0")
+		},
+	})
+	if err != nil {
+		t.Fatalf("boot: %v\n%s", err, output.String())
+	}
+	t.Cleanup(s.Close)
+	writer := &metricsSaveWriter{calls: make(chan metricsSaveCall), stop: make(chan struct{})}
+	defer close(writer.stop)
+	s.Game.WrapWorldSaveWriter(func(underlying persist.WorldSaveWriter) persist.WorldSaveWriter {
+		writer.WorldSaveWriter = underlying
+		return writer
+	})
+	listener := metricsTestListener(t)
+	s.metricsScripts.Store(nil)
+	s.metrics = serveMetrics(listener, false, s.metricsSnapshot, func() bool {
+		return s.Status.State() == world.GAMESTATE_SHUTDOWN
+	})
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	url := "http://" + listener.Addr().String() + "/metrics"
+	scrape := func(ready string) map[string]string {
+		t.Helper()
+		res, err := client.Get(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != http.StatusOK || !strings.Contains(string(body), "\ntfs_ready "+ready+"\n") {
+			t.Fatalf("scrape status = %d, error = %v, want 200 with tfs_ready %s", res.StatusCode, err, ready)
+		}
+		values := make(map[string]string)
+		for line := range strings.SplitSeq(string(body), "\n") {
+			if !strings.HasPrefix(line, "tfs_world_save_") {
+				continue
+			}
+			key, value, ok := strings.Cut(line, " ")
+			if _, duplicate := values[key]; !ok || duplicate {
+				t.Fatalf("invalid or repeated sample %q", line)
+			}
+			values[key] = value
+		}
+		const series = 2 * 3 * (1 + 2*(len(persist.WorldSaveTimings{})+4))
+		if len(values) != series {
+			t.Fatalf("got %d world save series, want %d", len(values), series)
+		}
+		return values
+	}
+	check := func(values map[string]string, key, want string) {
+		t.Helper()
+		if got := values[key]; got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+	initial := scrape("0")
+	for key := range initial {
+		check(initial, key, "0")
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- s.Run() }()
+	output.waitFor(t, 0, "server Online!", 5*time.Second)
+	if !s.Queue.Post(func() { s.Game.SaveServer(true) }) {
+		t.Fatal("queue rejected first save")
+	}
+	first := writer.next(t, true)
+	if !s.Queue.Post(func() {
+		s.Game.SaveServer(true)
+		s.Game.SaveServer(false)
+	}) {
+		t.Fatal("queue rejected coalesced requests")
+	}
+	onQueue(t, s)
+	if blocked := scrape("1"); !maps.Equal(blocked, initial) {
+		t.Fatal("a pending save changed the counters while the writer was blocked")
+	}
+
+	committed := persist.WorldSaveResult{Outcome: persist.WorldSaveCommitted, Attempts: 2}
+	committed.Timings[persist.SavePhaseCommit] = persist.WorldSaveMeasurement{Runs: 2, Duration: 1234567890 * time.Nanosecond}
+	committed.Timings[persist.SavePhaseReconcile] = persist.WorldSaveMeasurement{Runs: 1, Duration: 500 * time.Millisecond}
+	first.result <- committed
+	second := writer.next(t, false)
+	values := scrape("1")
+	const shallowCommit = `tfs_world_save_total{type="shallow",outcome="committed"}`
+	const fullRollback = `tfs_world_save_total{type="full",outcome="rolled_back"}`
+	const fullCommit = `tfs_world_save_total{type="full",outcome="committed"}`
+	check(values, shallowCommit, "1")
+	check(values, fullRollback, "0")
+	check(values, fullCommit, "0")
+	check(values, `tfs_world_save_phase_runs_total{type="shallow",outcome="committed",phase="commit"}`, "2")
+	check(values, `tfs_world_save_phase_seconds_total{type="shallow",outcome="committed",phase="commit"}`, "1.23456789")
+	check(values, `tfs_world_save_phase_seconds_total{type="shallow",outcome="committed",phase="reconcile"}`, "0.5")
+	check(values, `tfs_world_save_phase_runs_total{type="shallow",outcome="committed",phase="house_items"}`, "0")
+
+	s.Shutdown()
+	rolledBack := persist.WorldSaveResult{Outcome: persist.WorldSaveRolledBack, Stage: persist.WorldSavePlayers, Err: errors.New("write rejected")}
+	rolledBack.Timings[persist.SavePhaseRollback] = persist.WorldSaveMeasurement{Runs: 1, Duration: 27 * time.Nanosecond}
+	second.result <- rolledBack
+	final := writer.next(t, false)
+	values = scrape("0")
+	check(values, shallowCommit, "1")
+	check(values, fullRollback, "1")
+	check(values, fullCommit, "0")
+	check(values, `tfs_world_save_phase_runs_total{type="full",outcome="rolled_back",phase="commit"}`, "0")
+	check(values, `tfs_world_save_phase_seconds_total{type="full",outcome="rolled_back",phase="rollback"}`, "0.000000027")
+	final.result <- persist.WorldSaveResult{Outcome: persist.WorldSaveCommitted}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("shutdown did not finish after the last save")
+	}
+	if got := s.metricsSnapshot().WorldSave; got != (world.WorldSaveMetricsSnapshot{}) {
+		t.Fatal("shutdown retained the world save metrics source")
+	}
+	snapshot := s.Game.WorldSaveMetrics()
+	for labels, counts := range snapshot.All {
+		if labels.Type == "full" && labels.Outcome == "committed" && counts.Saves != 1 {
+			t.Errorf("completed shutdown saves = %d, want 1", counts.Saves)
+		}
 	}
 }

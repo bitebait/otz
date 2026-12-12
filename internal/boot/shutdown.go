@@ -43,6 +43,7 @@ func (s *Server) Close() {
 		_ = s.metrics.Close()
 		s.metricsQueue.Store(nil)
 		s.metricsScripts.Store(nil)
+		s.metricsGame.Store(nil)
 		s.releaseWorld()
 		s.closeScriptRuntime()
 		if s.DB != nil {
