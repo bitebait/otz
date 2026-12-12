@@ -23,6 +23,10 @@ type Env struct {
 	Interface  *Interface
 
 	Ext any
+
+	diagnosticSource   string
+	diagnosticCallback string
+	diagnosticEvent    string
 }
 
 // SetScriptID associates the environment with a script and its Lua interface.
@@ -33,6 +37,11 @@ func (e *Env) SetScriptID(scriptID int32, in *Interface) {
 
 // SetTimerEvent marks the environment as running a timer callback.
 func (e *Env) SetTimerEvent() { e.TimerEvent = true }
+
+// SetDiagnosticContext identifies the registered entry point for diagnostic output.
+func (e *Env) SetDiagnosticContext(source, callback, event string) {
+	e.diagnosticSource, e.diagnosticCallback, e.diagnosticEvent = source, callback, event
+}
 
 // SetCallbackID rejects nested callbacks.
 func (e *Env) SetCallbackID(callbackID int32, in *Interface) bool {
@@ -54,6 +63,7 @@ func (e *Env) reset(hook func(*Env)) {
 	e.ScriptID, e.CallbackID = 0, 0
 	e.TimerEvent = false
 	e.Interface = nil
+	e.SetDiagnosticContext("", "", "")
 	if hook != nil {
 		hook(e)
 	}
@@ -142,20 +152,30 @@ func (s *EnvStack) Logf(text string) {
 
 // Error reports the diagnostic using the current script environment.
 func (s *EnvStack) Error(function, desc string) {
+	s.reportError(function, desc, "")
+}
+
+func (s *EnvStack) reportError(function, desc, traceback string) {
 	if s.ObserveError != nil {
 		s.ObserveError(function, desc)
 	}
+	env := s.current()
 	var script, callback int32
 	var timer bool
 	var event string
 	var in *Interface
-	if env := s.current(); env != nil {
+	if env != nil {
 		script, event, in, callback, timer = env.ScriptID, env.Event, env.Interface, env.CallbackID, env.TimerEvent
 	}
 
+	var key diagnosticKey
 	var b strings.Builder
 	if in != nil {
 		if !in.Errors {
+			return
+		}
+		key = env.missingAPIDiagnostic(desc, traceback)
+		if !in.diagnostics.emit(in, key) {
 			return
 		}
 		b.WriteString("\n[Error - " + in.Name + "] \n")
@@ -170,7 +190,11 @@ func (s *EnvStack) Error(function, desc string) {
 			}
 			b.WriteString(" a timer event called from: \n")
 		}
-		b.WriteString(in.GetScript(script) + "\nDescription: ")
+		b.WriteString(in.GetScript(script) + "\n")
+		if key.missingAPI != "" {
+			key.writeTo(&b)
+		}
+		b.WriteString("Description: ")
 	} else {
 		b.WriteString("\n[Lua Error] ")
 	}

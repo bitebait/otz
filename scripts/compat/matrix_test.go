@@ -1341,7 +1341,7 @@ func TestReasonsRendered(t *testing.T) {
 			n[r.Kind]++
 		}
 	}
-	const wantDeviations = 372
+	const wantDeviations = 373
 	if n["deviation"] != wantDeviations || n["pending"] != 0 {
 		t.Errorf("got %d deviations and %d pending reasons, want %d and 0", n["deviation"], n["pending"], wantDeviations)
 	}
