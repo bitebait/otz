@@ -337,7 +337,7 @@ func (p *Player) accountDeleteCharacter() string {
 	case persist.DeleteCharacterOnline:
 		return "A character with that name is currently online, to delete a character it has to be offline."
 	default:
-		return "An error occured while deleting your character. Either the character does not belong to you or it doesn't exist."
+		return "An error occurred while deleting your character. Either the character does not belong to you or it doesn't exist."
 	}
 }
 

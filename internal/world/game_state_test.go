@@ -14,7 +14,65 @@ import (
 	"github.com/bitebait/otz/internal/enums"
 	"github.com/bitebait/otz/internal/items"
 	"github.com/bitebait/otz/internal/otbm"
+	"github.com/bitebait/otz/internal/position"
 )
+
+func TestCleanMapMarkedLog(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		storeTrash bool
+		marked     int
+		want       string
+	}{
+		{"tracking disabled", false, 0, ""},
+		{"no marked tiles", true, 0, " (0 were marked)"},
+		{"one marked tile", true, 1, " (1 was marked)"},
+		{"several marked tiles", true, 3, " (3 were marked)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs logBuf
+			g := NewGame(nil, slog.New(slog.NewTextHandler(&logs, nil)))
+			g.Config = testConfig(t, fmt.Sprintf("storeTrash = %t", tc.storeTrash))
+			g.Now = func() int64 { return 1700000000000 }
+			g.trashTiles = make([]position.Position, tc.marked)
+			for i := range g.trashTiles {
+				g.trashTiles[i] = pos(uint16(100+i), 100, 7)
+			}
+			g.CleanMap()
+			want := "> CLEAN: Removed 0 items from 0 tiles" + tc.want + " in 0 seconds."
+			if got := logs.lines(); !slices.Equal(got, []string{want}) {
+				t.Errorf("clean log = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestReloadPartUnsupportedNotice(t *testing.T) {
+	const notice = "[Notice - Game::reloadInfo] Reload type is not supported."
+	for _, tc := range []struct {
+		name string
+		kind ReloadKind
+		done bool
+		want string
+	}{
+		{"items", RELOAD_ITEMS, true, notice},
+		{"outfits", RELOAD_OUTFITS, true, notice},
+		{"weapons", RELOAD_WEAPONS, true, notice},
+		{"vocations unavailable", RELOAD_VOCATIONS, false, notice},
+		{"unknown type", 9, false, "[Warning - Game::reloadInfo] Reload type not found."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs logBuf
+			g := NewGame(nil, slog.New(slog.NewTextHandler(&logs, nil)))
+			if got := g.reloadPart(tc.kind); got != tc.done {
+				t.Errorf("reload result = %t, want %t", got, tc.done)
+			}
+			if got := logs.lines(); !slices.Equal(got, []string{tc.want}) {
+				t.Errorf("reload log = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestCleanTileCountsOnlyEffectiveRemovals(t *testing.T) {
 	g := houseDoorGame(t, houseDoorCatalog(t, `<item id="2589"><attribute key="type" value="depot"/><attribute key="moveable" value="1"/></item>`))

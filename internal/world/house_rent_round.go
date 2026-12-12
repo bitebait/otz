@@ -195,7 +195,7 @@ func rentReadAsync[T any](g *Game, r *rentRound, read func(context.Context) (T, 
 func (g *Game) finishRent(r *rentRound, err error) {
 	g.saves.rentError = err
 	r.next = nil
-	g.log.Info("Houses paid in "+fmtSeconds(g.now()-r.start)+" seconds.",
+	g.log.Info("> Houses paid in "+fmtSeconds(g.now()-r.start)+" seconds.",
 		"payments", r.payments, "letters", r.letters, "evictions", r.evictions, "protected", r.protected, "error", err)
 	for _, req := range r.requests {
 		req.done(err)

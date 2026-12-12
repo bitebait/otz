@@ -533,7 +533,7 @@ func (g *Game) specialItemText(it *items.ItemType, item *Item, lookDistance int3
 		}
 		str = strings.ReplaceAll(str, "|PLAYERNAME|", who)
 	}
-	return "\n" + replaceTimeTokens(str)
+	return "\n" + replaceTimeTokens(str, time.Now)
 }
 
 func (g *Game) weaponText(s *itemDescriptionText, it *items.ItemType, item *Item) {
@@ -607,7 +607,7 @@ func (g *Game) weaponText(s *itemDescriptionText, it *items.ItemType, item *Item
 	}
 }
 
-func replaceTimeTokens(str string) string {
+func replaceTimeTokens(str string, clock func() time.Time) string {
 	tokens := []string{"|TIME|", "|DATE|", "|DAY|", "|MONTH|", "|YEAR|", "|HOUR|", "|MINUTES|", "|SECONDS|", "|WEEKDAY|", "|YEARDAY|"}
 	found := false
 	for _, t := range tokens {
@@ -619,7 +619,7 @@ func replaceTimeTokens(str string) string {
 	if !found {
 		return str
 	}
-	now := time.Now()
+	now := clock()
 	r := strings.NewReplacer(
 		"|SECONDS|", strconv.Itoa(now.Second()),
 		"|MINUTES|", strconv.Itoa(now.Minute()),
@@ -631,7 +631,7 @@ func replaceTimeTokens(str string) string {
 		"|YEARDAY|", strconv.Itoa(now.YearDay()-1),
 	)
 	str = r.Replace(str)
-	str = strings.ReplaceAll(str, "|TIME|", strconv.Itoa(now.Hour())+":"+strconv.Itoa(now.Minute())+":"+strconv.Itoa(now.Second()))
+	str = strings.ReplaceAll(str, "|TIME|", now.Format(time.TimeOnly))
 	return strings.ReplaceAll(str, "|DATE|", formatDateEx(now.Unix()))
 }
 

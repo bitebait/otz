@@ -56,7 +56,7 @@ func (g *Game) payHouses() {
 	for _, id := range g.Houses.IDs() {
 		g.payHouse(g.Houses.Get(id, false), now, 0)
 	}
-	g.log.Info("Houses paid in " + fmtSeconds(g.now()-start) + " seconds.")
+	g.log.Info("> Houses paid in " + fmtSeconds(g.now()-start) + " seconds.")
 }
 
 func (p *Player) balanceValue() uint64 {

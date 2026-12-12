@@ -337,7 +337,7 @@ func TestStateReloadVocationsReassociatesOnline(t *testing.T) {
 		}
 		keep := alice.vocation
 		g.Reloader = &fakeReloader{vocs: nil, vOK: false}
-		if g.reloadInfo(RELOAD_VOCATIONS, 0) || g.Vocations != small || alice.vocation != keep || !e.logHas("[Notice - Game::reloadInfo] Reload type does not work.") {
+		if g.reloadInfo(RELOAD_VOCATIONS, 0) || g.Vocations != small || alice.vocation != keep || !e.logHas("[Notice - Game::reloadInfo] Reload type is not supported.") {
 			t.Error("nil failure keeps vocations")
 		}
 	})

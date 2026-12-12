@@ -467,7 +467,9 @@ func (g *Game) cleanMapEx() (count uint32) {
 	if tiles != 1 {
 		msg += "s"
 	}
-	if marked >= 0 {
+	if marked == 1 {
+		msg += " (1 was marked)"
+	} else if marked >= 0 {
 		msg += " (" + strconv.FormatInt(marked, 10) + " were marked)"
 	}
 	g.log.Info(msg + " in " + formatSeconds(g.now()-start) + " seconds.")
@@ -555,7 +557,7 @@ func (g *Game) reloadPart(kind ReloadKind) bool {
 		g.reloadHighscores()
 		return true
 	case RELOAD_ITEMS, RELOAD_OUTFITS, RELOAD_WEAPONS:
-		g.log.Info("[Notice - Game::reloadInfo] Reload type does not work.")
+		g.log.Info("[Notice - Game::reloadInfo] Reload type is not supported.")
 		return true
 	case RELOAD_MODS:
 		return g.reloadResult("mods", g.reloadScripts(kind))
@@ -653,7 +655,7 @@ func (g *Game) reloadCatalog(kind ReloadKind) bool {
 			g.reassociateVocations()
 		}
 		if !done {
-			g.log.Info("[Notice - Game::reloadInfo] Reload type does not work.")
+			g.log.Info("[Notice - Game::reloadInfo] Reload type is not supported.")
 		}
 	}
 	return done

@@ -83,6 +83,37 @@ func TestWrittenItemTypeDefaults(t *testing.T) {
 	}
 }
 
+func TestReplaceTimeTokens(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, want string
+		now              time.Time
+	}{
+		{
+			name: "time and independent tokens",
+			text: "|TIME| / |DATE| / |DAY| |MONTH| |YEAR| |HOUR| |MINUTES| |SECONDS| |WEEKDAY| |YEARDAY|",
+			want: "09:04:07 / 05 Mar 2026, 09:04:07 / 5 3 2026 9 4 7 4 63",
+			now:  time.Date(2026, time.March, 5, 9, 4, 7, 0, time.Local),
+		},
+		{
+			name: "midnight",
+			text: "|TIME| / |HOUR| |MINUTES| |SECONDS|",
+			want: "00:00:00 / 0 0 0",
+			now:  time.Date(2026, time.March, 5, 0, 0, 0, 0, time.FixedZone("UTC+3", 3*60*60)),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads := 0
+			got := replaceTimeTokens(tc.text, func() time.Time {
+				reads++
+				return tc.now
+			})
+			if got != tc.want || reads != 1 {
+				t.Errorf("description = %q, want %q with one clock read, got %d", got, tc.want, reads)
+			}
+		})
+	}
+}
+
 func TestEnchantedBowDamageSign(t *testing.T) {
 	for _, tc := range []struct {
 		name, attackLine, damage string

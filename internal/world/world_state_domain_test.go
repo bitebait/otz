@@ -639,7 +639,7 @@ func (r *fakeReloader) Vocations() (*datapack.Vocations, bool) { return r.vocs, 
 func TestStateReloadInfoTypes(t *testing.T) {
 	e := stateScenario(t, "", time.Date(2026, 11, 23, 6, 0, 0, 0, time.UTC))
 	s := e.s
-	const errP, noticeP = "[Error - Game::reloadInfo] Failed to reload ", "[Notice - Game::reloadInfo] Reload type does not work."
+	const errP, noticeP = "[Error - Game::reloadInfo] Failed to reload ", "[Notice - Game::reloadInfo] Reload type is not supported."
 	rows := []struct {
 		kind ReloadKind
 		done bool

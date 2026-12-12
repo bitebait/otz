@@ -544,3 +544,20 @@ func TestAccountWritesPropagatePersistenceFailures(t *testing.T) {
 		}
 	})
 }
+
+func TestAccountManagerReportsCharacterDeletionFailure(t *testing.T) {
+	g := NewGame(nil, nil)
+	g.SetPersistence(newFakeStore())
+	p := barePlayer(g, "Account Manager", 1, 0, 0)
+	for _, step := range []struct{ command, want string }{
+		{"account", "Do you want to change your 'password', request a 'recovery key', add a 'character', or 'delete' a character?"},
+		{"delete", "Which character would you like to delete?"},
+		{"Missing Character", "Do you really want to delete the character named Missing Character?"},
+		{"yes", "An error occurred while deleting your character. Either the character does not belong to you or it doesn't exist."},
+		{"delete", "Which character would you like to delete?"},
+	} {
+		if got := p.manageExistingAccount(step.command, strings.ToLower(step.command)); got != step.want {
+			t.Errorf("after %q got %q, want %q", step.command, got, step.want)
+		}
+	}
+}
