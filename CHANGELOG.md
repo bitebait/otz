@@ -29,6 +29,7 @@
 - Status XML replies reuse the cached document for less than one second while the uptime second, status data, configuration, and player list remain unchanged. Each query is still rate-limited per IP before the reply is chosen, and the binary status protocol is unchanged.
 - `make bench` includes the Lua packages and accepts `BENCH_COUNT` to set the number of runs per benchmark (five by default).
 - With `accountManagerMaxAccountsPerIP` enabled, the Account Manager tracks at most 65,536 addresses inside the `accountManagerWindowSeconds` window. When that many addresses are active, an account creation from an untracked address is refused and a warning is logged at most once a minute. Tracked history is never evicted, and a reload that shortens the window frees expired entries on the next creation attempt.
+- **Extended opcodes:** a client extended opcode (`0x32`) longer than 8192 bytes, or beyond 32 admissions per second with a burst of 64, is discarded before the game queue and the connection stays open. A short header or a length past the frame still closes the session. Fight modes (`0xA0`) are unchanged.
 
 ## v0.1.0 — 2026-12-08
 

@@ -5,6 +5,7 @@ package protogame
 import (
 	"context"
 	"sync/atomic"
+	"time"
 
 	"github.com/bitebait/otz/internal/config"
 	"github.com/bitebait/otz/internal/enums"
@@ -22,10 +23,13 @@ type Session struct {
 
 	inflight chan struct{}
 
-	debugAssertSent bool   // Reader-owned.
-	charName        string // Reader-owned character name for bot logs.
-	unknownBytes    uint8  // Reader-owned.
-	oversizedSays   uint8  // Reader-owned.
+	debugAssertSent bool      // Reader-owned.
+	charName        string    // Reader-owned character name for bot logs.
+	unknownBytes    uint8     // Reader-owned.
+	oversizedSays   uint8     // Reader-owned.
+	extInit         bool      // Reader-owned. Distinguishes a full 0x32 bucket from a drained one.
+	extCredit       int64     // Reader-owned nanosecond credits.
+	extLast         time.Time // Reader-owned clock of the last 0x32 refill.
 
 	// Reader-owned. ctx follows the connection, which cancels it as soon as closing starts;
 	// attempt adds the read deadline fixed at the first packet.
