@@ -1,0 +1,4 @@
+<items>
+<item id="20001" name="low"/>
+<item fromid="100;102" toid="101;103" name="range"/>
+</items>

@@ -3,11 +3,23 @@
 package items
 
 import (
+	"bytes"
+	"encoding/hex"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func inspectFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
 
 func inspectFinding(t *testing.T, result Inspection, code string) Finding {
 	t.Helper()
@@ -21,38 +33,53 @@ func inspectFinding(t *testing.T, result Inspection, code string) Finding {
 }
 
 func TestInspectIndependentItemResources(t *testing.T) {
-	for _, broken := range []bool{false, true} {
-		dir := t.TempDir()
-		otbPath := filepath.Join(dir, "items.otb")
-		if broken {
-			writeFile(t, dir, "items.otb", []byte{0, 0, 0, 0, 0xfe})
-		}
-		itemsPath := writeFile(t, dir, "items.xml", []byte("<items>\r\n<item></items>"))
-		palettePath := writeFile(t, dir, "palette.xml", []byte("\n<wrong/>"))
-		result := Inspect(otbPath, itemsPath, Options{RandomizationPath: palettePath})
-		if result.Catalog != nil || result.OTBOnly || len(result.Findings) != 4 {
-			t.Fatalf("invalid resources: %+v", result)
-		}
-		otb := inspectFinding(t, result, "items.otb")
-		if !otb.Fatal || otb.Path != otbPath || (otb.Offset >= 0) != broken || otb.Line != 0 {
-			t.Errorf("OTB finding: %+v", otb)
-		}
-		unavailable := inspectFinding(t, result, "items.catalog_unavailable")
-		if unavailable.Fatal || unavailable.Path != otbPath || unavailable.Offset != -1 {
-			t.Errorf("catalog finding: %+v", unavailable)
-		}
-		for _, want := range []struct{ code, path string }{{"items.xml", itemsPath}, {"items.randomization", palettePath}} {
-			finding := inspectFinding(t, result, want.code)
-			if !finding.Fatal || finding.Path != want.path || finding.Line != 2 || finding.Offset != -1 {
-				t.Errorf("XML finding: %+v", finding)
+	for _, tc := range []struct {
+		name, otbFixture string
+		offset           int64
+	}{
+		{name: "missing OTB", offset: -1},
+		{name: "truncated OTB", otbFixture: "truncated.otb.hex", offset: 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			otbPath := filepath.Join(dir, "items.otb")
+			if tc.otbFixture != "" {
+				otbBytes, err := hex.DecodeString(string(bytes.TrimSpace(inspectFixture(t, tc.otbFixture))))
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, dir, "items.otb", otbBytes)
 			}
-		}
+			itemsXML := inspectFixture(t, "malformed-items.xml")
+			itemsXML = bytes.ReplaceAll(itemsXML, []byte("\r\n"), []byte("\n"))
+			itemsPath := writeFile(t, dir, "items.xml", bytes.ReplaceAll(itemsXML, []byte("\n"), []byte("\r\n")))
+			palettePath := writeFile(t, dir, "palette.xml", inspectFixture(t, "wrong-palette.xml"))
+			result := Inspect(otbPath, itemsPath, Options{RandomizationPath: palettePath})
+			if result.Catalog != nil || result.OTBOnly || len(result.Findings) != 4 {
+				t.Fatalf("invalid resources: %+v", result)
+			}
+			otb := inspectFinding(t, result, "items.otb")
+			if !otb.Fatal || otb.Path != otbPath || otb.Offset != tc.offset || otb.Line != 0 {
+				t.Errorf("OTB finding: %+v", otb)
+			}
+			unavailable := inspectFinding(t, result, "items.catalog_unavailable")
+			if unavailable.Fatal || unavailable.Path != otbPath || unavailable.Offset != -1 {
+				t.Errorf("catalog finding: %+v", unavailable)
+			}
+			for _, want := range []struct{ code, path string }{{"items.xml", itemsPath}, {"items.randomization", palettePath}} {
+				finding := inspectFinding(t, result, want.code)
+				if !finding.Fatal || finding.Path != want.path || finding.Line != 2 || finding.Offset != -1 {
+					t.Errorf("XML finding: %+v", finding)
+				}
+			}
+		})
 	}
 }
 
 func TestInspectChecksReadableXMLWithoutOTB(t *testing.T) {
 	dir := t.TempDir()
-	itemsPath := writeItemXMLWithDefaults(t, dir, "<items>\n<item id=\"100\"/><item name=\"no id\"/>\n</items>")
+	writeFile(t, dir, "randomization.xml", inspectFixture(t, "default-randomization.xml"))
+	itemsPath := writeFile(t, dir, "items.xml", inspectFixture(t, "missing-item-id.xml"))
 	result := Inspect(filepath.Join(dir, "missing.otb"), itemsPath, Options{})
 	if result.Catalog != nil || result.OTBOnly || len(result.Findings) != 3 {
 		t.Fatalf("missing catalog: %+v", result)
@@ -66,8 +93,8 @@ func TestInspectChecksReadableXMLWithoutOTB(t *testing.T) {
 func TestInspectReturnsIndexedOTBWithoutPartialXML(t *testing.T) {
 	dir := t.TempDir()
 	otbPath := writeFile(t, dir, "items.otb", otbFile(3, 20, [][3]uint16{{0, 100, 5000}}))
-	itemsPath := writeFile(t, dir, "items.xml", []byte(minimalXML))
-	palettePath := writeFile(t, dir, "randomization.xml", []byte("<randomization>\n<palette>\n</randomization>"))
+	itemsPath := writeFile(t, dir, "items.xml", inspectFixture(t, "minimal-items.xml"))
+	palettePath := writeFile(t, dir, "randomization.xml", inspectFixture(t, "malformed-randomization.xml"))
 	result := Inspect(otbPath, itemsPath, Options{})
 	if result.Catalog == nil || !result.OTBOnly || len(result.Findings) != 2 {
 		t.Fatalf("OTB-only result: %+v", result)
@@ -87,13 +114,8 @@ func TestInspectReturnsIndexedOTBWithoutPartialXML(t *testing.T) {
 func TestInspectItemRangeWarningsPreserveCatalog(t *testing.T) {
 	dir := t.TempDir()
 	otbPath := writeFile(t, dir, "items.otb", otbFile(3, 19, [][3]uint16{{0, 100, 5000}, {0, 102, 5002}}))
-	itemsPath := writeFile(t, dir, "items.xml", []byte(`<items>
-<item id="20001" name="low"/>
-<item fromid="100;102" toid="101;103" name="range"/>
-</items>`))
-	palettePath := writeFile(t, dir, "randomization.xml", []byte(`<randomization>
-<palette itemid="100" randomize="102;103"/>
-</randomization>`))
+	itemsPath := writeFile(t, dir, "items.xml", inspectFixture(t, "item-ranges.xml"))
+	palettePath := writeFile(t, dir, "randomization.xml", inspectFixture(t, "randomization-range.xml"))
 	opt := Options{SkipItemsVersion: true}
 	result := Inspect(otbPath, itemsPath, opt)
 	if result.Catalog == nil || result.OTBOnly || len(result.Findings) != 3 {
