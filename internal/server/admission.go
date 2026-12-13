@@ -21,15 +21,20 @@ const admissionMax = 4 << 10
 type AdmissionClass uint8
 
 const (
+	// AdmissionUnspecified selects the class from the service name.
 	AdmissionUnspecified AdmissionClass = iota
+	// AdmissionExempt is ignored by the fence.
 	AdmissionExempt
+	// AdmissionLogin is the fenced login service.
 	AdmissionLogin
+	// AdmissionGame is the fenced game service.
 	AdmissionGame
+	// AdmissionManager is the fenced manager service.
 	AdmissionManager
 )
 
-// AdmissionCommand is one control request after the socket checks.
-// State ignores boot and the numeric fields. Mutations carry the instance identity.
+// AdmissionCommand is one control request after the socket checks. Mutations carry the instance identity.
+// State ignores boot and numbers. OnlineKnown false means Online was not read, so zero is not an empty world.
 type AdmissionCommand struct {
 	Op          string
 	Boot        string
@@ -40,8 +45,8 @@ type AdmissionCommand struct {
 	OnlineKnown bool
 }
 
-// AdmissionDecision is the fence observed for that command.
-// OK is false when the command must not be reported as success.
+// AdmissionDecision is the fence observed for that command. OK is false when success must not be reported.
+// PublicDrain is ordinary sessions. ProbeDrain is the private grant: pending, drained, or failed, and pending while a probe session, ticket, or cleanup remains.
 type AdmissionDecision struct {
 	V           uint8
 	Boot        string
