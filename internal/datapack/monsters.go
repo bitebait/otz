@@ -178,7 +178,6 @@ type monsterLoader struct {
 	cat       *items.Catalog
 	reloading bool
 	opt       MonsterOptions
-	dir       string
 	ms        *Monsters
 }
 
@@ -205,23 +204,33 @@ func (m *Monsters) LoadMonster(file, name string, cat *items.Catalog, opt Monste
 }
 
 func (m *Monsters) loadIndex(monstersXMLPath string, cat *items.Catalog, opt MonsterOptions, reloading bool) (*Monsters, []Warning, error) {
-	dir, _ := filepath.Split(monstersXMLPath)
-	l := &monsterLoader{warner: warner{xml: opt.ReadXML}, cat: cat, opt: opt, dir: dir, ms: m.clone(), reloading: reloading}
-
-	root, err := l.openDoc(monstersXMLPath,
-		"[Warning - Monsters::loadFromXml] Cannot load monsters file.",
-		"[Error - Monsters::loadFromXml] Malformed monsters file.", "monsters")
+	l := &monsterLoader{warner: warner{xml: opt.ReadXML}, cat: cat, opt: opt, ms: m.clone(), reloading: reloading}
+	err := l.walkMonsterIndex(monstersXMLPath, func(file, name string) error {
+		l.loadMonster(file, name)
+		return nil
+	})
 	if err != nil {
 		return nil, l.list, err
 	}
+	return l.ms, l.list, nil
+}
 
+func (w *warner) walkMonsterIndex(path string, visit func(file, name string) error) error {
+	root, err := w.openDoc(path,
+		"[Warning - Monsters::loadFromXml] Cannot load monsters file.",
+		"[Error - Monsters::loadFromXml] Malformed monsters file.", "monsters")
+	if err != nil {
+		return err
+	}
+
+	dir, _ := filepath.Split(path)
 	for _, p := range root.Children {
 		if p.Type != tools.ElementNode {
 			continue
 		}
 
 		if !p.NameIs("monster") {
-			l.warn("[Warning - Monsters::loadFromXml] Unknown node name (%s).", p.Name)
+			w.warn("[Warning - Monsters::loadFromXml] Unknown node name (%s).", p.Name)
 			continue
 		}
 
@@ -234,9 +243,11 @@ func (m *Monsters) loadIndex(monstersXMLPath string, cat *items.Catalog, opt Mon
 			continue
 		}
 
-		l.loadMonster(l.dir+file, name)
+		if err := visit(dir+file, name); err != nil {
+			return err
+		}
 	}
-	return l.ms, l.list, nil
+	return nil
 }
 
 func (l *monsterLoader) monsterWarn(file, desc string) {
