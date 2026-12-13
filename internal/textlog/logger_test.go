@@ -5,6 +5,7 @@ package textlog
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -26,26 +27,29 @@ func read(t *testing.T, p string) string {
 }
 
 func TestFormats(t *testing.T) {
-	if got := FormatDate(fixedNow()); got != "05/03/2026 09:04:07" {
-		t.Fatalf("FormatDate = %q", got)
-	}
-	if got := FormatDate(time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local)); got != "01/01/2027 00:00:00" {
-		t.Fatalf("FormatDate midnight = %q", got)
-	}
-	if got := FormatLegacyDate(fixedNow()); got != "5/3/2026 9:4:7" {
-		t.Fatalf("FormatLegacyDate = %q", got)
-	}
-	if got := FormatLegacyDate(time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local)); got != "1/1/2027 0:0:0" {
-		t.Fatalf("FormatLegacyDate midnight = %q", got)
-	}
-	if got := CurrentTimeString(fixedNow()); got != "09:04:07" {
-		t.Fatalf("CurrentTimeString = %q", got)
-	}
-	if got := CurrentTimeString(time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local)); got != "00:00:00" {
-		t.Fatalf("CurrentTimeString midnight = %q", got)
-	}
-	if got := CurrentTimeString(time.Date(2026, 1, 1, 23, 59, 59, 0, time.Local)); got != "23:59:59" {
-		t.Fatalf("CurrentTimeString = %q", got)
+	midnight := time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local)
+	endOfDay := time.Date(2026, 1, 1, 23, 59, 59, 0, time.Local)
+	for _, tc := range []struct {
+		name   string
+		format func(time.Time) string
+		at     time.Time
+		want   string
+	}{
+		{"FormatDate single digits", FormatDate, fixedNow(), "05/03/2026 09:04:07"},
+		{"FormatDate midnight", FormatDate, midnight, "01/01/2027 00:00:00"},
+		{"FormatDate end of day", FormatDate, endOfDay, "01/01/2026 23:59:59"},
+		{"FormatLegacyDate single digits", FormatLegacyDate, fixedNow(), "5/3/2026 9:4:7"},
+		{"FormatLegacyDate midnight", FormatLegacyDate, midnight, "1/1/2027 0:0:0"},
+		{"FormatLegacyDate end of day", FormatLegacyDate, endOfDay, "1/1/2026 23:59:59"},
+		{"CurrentTimeString single digits", CurrentTimeString, fixedNow(), "09:04:07"},
+		{"CurrentTimeString midnight", CurrentTimeString, midnight, "00:00:00"},
+		{"CurrentTimeString end of day", CurrentTimeString, endOfDay, "23:59:59"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.format(tc.at); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -243,21 +247,42 @@ func TestOpenHonorsShortAndDisabledOutputLog(t *testing.T) {
 		{"empty", "", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir() + "/"
+			dir := t.TempDir() + string(filepath.Separator)
 			l := New(Options{LogsDir: dir, OutputLog: tc.value, Console: &bytes.Buffer{}, Now: fixedNow, ConfigLoaded: true})
 			if err := l.Open(); err != nil {
 				t.Fatal(err)
 			}
+			if opened := l.files[LogFileOutput] != nil; opened != tc.opens {
+				t.Fatalf("output file open = %v, want %v", opened, tc.opens)
+			}
 			l.Write([]byte("line\n"))
 			l.Close()
+			if l.files[LogFileOutput] != nil {
+				t.Fatal("output file must be released after Close")
+			}
 			if tc.opens {
-				if got := read(t, dir+tc.file); got != "[05/03/2026 09:04:07] line\n" {
+				if got := read(t, filepath.Join(dir, tc.file)); got != "[05/03/2026 09:04:07] line\n" {
 					t.Fatalf("%s = %q", tc.file, got)
 				}
-			} else if tc.file != "" {
-				if _, err := os.Stat(dir + tc.file); err == nil {
-					t.Fatalf("%q must not be created", tc.file)
+				return
+			}
+			if tc.file != "" {
+				if _, err := os.Stat(filepath.Join(dir, tc.file)); !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("%q must not be created, stat error = %v", tc.file, err)
 				}
+			}
+			// Only the always-present logs and directories may exist.
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, e := range entries {
+				got = append(got, e.Name())
+			}
+			want := []string{"admin.log", "bots", "client_assertions.log", "talkactions"}
+			if strings.Join(got, ",") != strings.Join(want, ",") {
+				t.Fatalf("logs directory = %v, want %v", got, want)
 			}
 		})
 	}

@@ -658,11 +658,12 @@ func TestPreflightPacketThreshold(t *testing.T) {
 // A short outputLog name is checked like any other. The disabled values are skipped.
 func TestPreflightOutputLogShortAndDisabledValues(t *testing.T) {
 	for _, tc := range []struct {
-		value string
-		warns bool
+		value           string
+		warns           bool
+		summaryWarnings string
 	}{
-		{"ab", true}, {"x", true}, {"yes", true},
-		{"0", false}, {"false", false}, {"no", false},
+		{"ab", true, "1"}, {"x", true, "1"}, {"yes", true, "1"},
+		{"0", false, "0"}, {"false", false, "0"}, {"no", false, "0"},
 	} {
 		t.Run(tc.value, func(t *testing.T) {
 			preflightFixture(t, "")
@@ -671,10 +672,17 @@ func TestPreflightOutputLogShortAndDisabledValues(t *testing.T) {
 				t.Fatal(err)
 			}
 			var out bytes.Buffer
-			Main([]string{"--config", "entry.lua", "--check", "--runfile=server.pid", "--log=" + tc.value}, nil, &out)
+			code := Main([]string{"--config", "entry.lua", "--check", "--runfile=server.pid", "--log=" + tc.value}, nil, &out)
+			// The fixture has no SQLite file, so its one error is the missing database.
+			if code != 1 || !strings.Contains(out.String(), "\nERROR db SQLite sqlFile ") {
+				t.Fatalf("outputLog %q: exit %d, want 1 for the missing database:\n%s", tc.value, code, &out)
+			}
 			got := strings.Contains(out.String(), "cannot establish write access to output log")
 			if got != tc.warns {
 				t.Fatalf("outputLog %q: warning = %v, want %v:\n%s", tc.value, got, tc.warns, out.String())
+			}
+			if !strings.Contains(out.String(), "\nSUMMARY errors=1 warnings="+tc.summaryWarnings+"\n") {
+				t.Fatalf("outputLog %q: unexpected summary:\n%s", tc.value, &out)
 			}
 		})
 	}
