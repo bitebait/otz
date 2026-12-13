@@ -30,7 +30,7 @@ Before enabling `bcrypt` on an existing database, confirm that your account webs
 
 ### Command line options
 
-- Options with a value accept both `--flag VALUE` and `--flag=VALUE`, and `./otz --help` groups them by purpose. If the value contains `=`, use the separate form (`--config profiles/a=b.lua`), because the equals form drops the text from the second `=`. Colors appear only on interactive terminals. `--no-color`, a non-empty `NO_COLOR` or `CI`, and `TERM=dumb` turn them off, and log files never contain color codes. The first non-empty setting in `LC_ALL`, `LC_MESSAGES`, `LANG` selects the language of `--check` hints (EN, ES, or PT-BR, with English as the fallback).
+- Options with a value accept both `--flag VALUE` and `--flag=VALUE`, and `./otz --help` groups them by purpose. If the value contains `=`, use the separate form (`--config profiles/a=b.lua`), because `--config=profiles/a=b.lua` drops the text from the second `=`. Colors appear only on interactive terminals. `--no-color`, a non-empty `NO_COLOR` or `CI`, and `TERM=dumb` turn them off, and log files never contain color codes. The first non-empty setting in `LC_ALL`, `LC_MESSAGES`, `LANG` selects the language of `--check` hints (EN, ES, or PT-BR, with English as the fallback).
 - `--runfile FILE` or `runFile` writes the process ID to `FILE` while OTZ runs and leaves the file empty on a normal shutdown. Short names such as `r` work. In `runFile`, the exact values `""`, `0`, `false`, and `no` turn the PID file off. On the command line use `--runfile=0`, because an empty `--runfile=` keeps the `runFile` setting. If OTZ cannot write the PID, startup warns with the path and the cause and continues.
 
 ## Connection limits and admission

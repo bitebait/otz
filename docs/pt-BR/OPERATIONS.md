@@ -30,7 +30,7 @@ Antes de ativar `bcrypt` numa base existente, confirme que o seu AAC aceita o fo
 
 ### Opções de linha de comando
 
-- As opções com valor aceitam `--opção VALOR` e `--opção=VALOR`, e `./otz --help` as agrupa por finalidade. Se o valor contiver `=`, use a forma separada (`--config profiles/a=b.lua`), porque a forma com igual descarta o texto a partir do segundo `=`. As cores só aparecem em terminais interativos. `--no-color`, um `NO_COLOR` ou `CI` não vazio e `TERM=dumb` as desativam, e os arquivos de log nunca contêm códigos de cor. A primeira variável preenchida em `LC_ALL`, `LC_MESSAGES`, `LANG` define o idioma das dicas de `--check` (EN, ES ou PT-BR, com inglês como padrão).
+- As opções com valor aceitam `--opção VALOR` e `--opção=VALOR`, e `./otz --help` as agrupa por finalidade. Se o valor contiver `=`, use a forma separada (`--config profiles/a=b.lua`), porque `--config=profiles/a=b.lua` descarta o texto a partir do segundo `=`. As cores só aparecem em terminais interativos. `--no-color`, um `NO_COLOR` ou `CI` não vazio e `TERM=dumb` as desativam, e os arquivos de log nunca contêm códigos de cor. A primeira variável preenchida em `LC_ALL`, `LC_MESSAGES`, `LANG` define o idioma das dicas de `--check` (EN, ES ou PT-BR, com inglês como padrão).
 - `--runfile ARQUIVO` ou `runFile` grava o ID do processo em `ARQUIVO` enquanto o OTZ roda e deixa o arquivo vazio em um desligamento normal. Nomes curtos como `r` funcionam. Em `runFile`, os valores exatos `""`, `0`, `false` e `no` desativam o arquivo de PID. Na linha de comando use `--runfile=0`, porque um `--runfile=` vazio mantém a configuração `runFile`. Se o OTZ não puder gravar o PID, a inicialização avisa com o caminho e a causa e continua.
 
 ## Limites de conexão e admissão
