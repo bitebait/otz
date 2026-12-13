@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -771,6 +772,191 @@ func (c *gameDeadlineConn) SetReadDeadline(at time.Time) error {
 func (c *gameDeadlineConn) SetWriteDeadline(at time.Time) error {
 	c.log.note(false, true, at)
 	return c.Conn.SetWriteDeadline(at)
+}
+
+func (c *gameDeadlineConn) SyscallConn() (syscall.RawConn, error) { return forwardSyscall(c.Conn) }
+
+func (c *gameDeadlineConn) Underlying() net.Conn { return c.Conn }
+
+// errPeekUnsupported is returned where the socket has no non-consuming queue probe.
+var errPeekUnsupported = errors.New("socket queue probe is not available")
+
+// An expired read deadline must not hide a payload the kernel has already queued.
+// The session exists before the write. An empty queue stays at zero after the
+// deadline, and that deadline does not hide bytes that arrive later.
+// The probe checks the wrapped socket before the deadline changes. Write only confirms the local send.
+func TestGameDeadlineConnCountsKernelBytesAfterReadDeadline(t *testing.T) {
+	client, server := tcpPair(t)
+	wrapped := &gameDeadlineConn{Conn: client, log: &gameDeadlines{}}
+	payload := []byte{0x02, 0x00, 0x01}
+	if got, err := peekQueued(wrapped); err != nil || got != 0 {
+		if errors.Is(err, errPeekUnsupported) {
+			t.Skip(err.Error())
+		}
+		t.Fatalf("empty queue = %d, err = %v", got, err)
+	}
+	game := testclient.SessionConn(wrapped, time.Second)
+	if n := game.Buffered(); n != 0 {
+		t.Fatalf("buffered = %d, want 0", n)
+	}
+	if err := wrapped.SetReadDeadline(time.Unix(0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if n := game.Buffered(); n != 0 {
+		t.Fatalf("buffered after deadline = %d, want 0", n)
+	}
+	if err := wrapped.SetReadDeadline(time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	waitRecvQueue(t, wrapped, len(payload))
+	if err := wrapped.SetReadDeadline(time.Unix(0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if n := game.Buffered(); n != len(payload) {
+		t.Fatalf("buffered = %d, want %d", n, len(payload))
+	}
+}
+
+// partialFrameConn serves a short buffer and then reports a timeout.
+// Reads return immediately. The deadline is not a wait.
+// onTimeout runs when a read finds no bytes, once per stalled receive.
+type partialFrameConn struct {
+	net.Conn
+	pending   []byte
+	reads     int
+	onTimeout func()
+}
+
+func (c *partialFrameConn) Queued() int { return len(c.pending) }
+
+func (c *partialFrameConn) Read(b []byte) (int, error) {
+	c.reads++
+	if c.reads > 8 {
+		return 0, errors.New("partial frame read did not stop")
+	}
+	if len(c.pending) == 0 {
+		if c.onTimeout != nil {
+			c.onTimeout()
+		}
+		return 0, os.ErrDeadlineExceeded
+	}
+	n := copy(b, c.pending)
+	c.pending = c.pending[n:]
+	return n, nil
+}
+
+func (c *partialFrameConn) SetReadDeadline(time.Time) error { return nil }
+
+// A partial frame stays buffered. The drain reads until three operation
+// timeouts elapse on its clock, then leaves the logout unconfirmed.
+func TestDrainPendingStopsWhenPartialFrameStalls(t *testing.T) {
+	left, right := net.Pipe()
+	t.Cleanup(func() {
+		_ = left.Close()
+		_ = right.Close()
+	})
+	const stall = 40 * time.Millisecond
+	clock := time.Unix(1_700_000_000, 0)
+	conn := &partialFrameConn{Conn: left, onTimeout: func() { clock = clock.Add(stall) }}
+	game := testclient.SessionConn(conn, time.Second)
+	p := &realPlayer{
+		r: &realisticRun{
+			options: options{timeout: stall},
+			result: realisticReport{report: report{
+				Actions:  make(map[string]actionCount),
+				Failures: make(map[string]int),
+			}},
+		},
+		game:    game,
+		profile: hunter,
+		now:     func() time.Time { return clock },
+	}
+	if err := p.drainPending(); err != nil {
+		t.Fatalf("idle drain: %v", err)
+	}
+	if conn.reads != 0 {
+		t.Fatalf("idle drain reads = %d, want 0", conn.reads)
+	}
+	conn.pending = []byte{0x01}
+	if n := game.Buffered(); n != 1 {
+		t.Fatalf("queued = %d, want 1", n)
+	}
+	if err := p.drainPending(); !errors.Is(err, errQueuedInputOpen) {
+		t.Fatalf("drain: %v", err)
+	}
+	if conn.reads < 4 {
+		t.Fatalf("drain reads = %d, want at least 4", conn.reads)
+	}
+	if n := game.Buffered(); n != 1 {
+		t.Fatalf("buffered = %d, want 1", n)
+	}
+	if !p.finishQueuedLogout(clock) {
+		t.Fatal("stalled queue was treated as an idle logout retry")
+	}
+	if got := p.r.result.Actions["logout"]; got.Confirmed != 0 || got.Sent != 0 {
+		t.Fatalf("logout = %+v", got)
+	}
+	if p.r.result.Failures["unexpected_disconnect"] != 0 {
+		t.Fatalf("failures = %v", p.r.result.Failures)
+	}
+	if game.Buffered() == 0 || p.game.V.Removed {
+		t.Fatalf("buffered = %d removed = %v", game.Buffered(), p.game.V.Removed)
+	}
+}
+
+func tcpPair(t *testing.T) (client, server net.Conn) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		accepted <- c
+	}()
+	client, err = net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	select {
+	case server = <-accepted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("accept did not return")
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	if tcp, ok := server.(*net.TCPConn); ok {
+		_ = tcp.SetNoDelay(true)
+	}
+	return client, server
+}
+
+func waitRecvQueue(t *testing.T, c net.Conn, n int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	for {
+		got, err := peekQueued(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got >= n {
+			return
+		}
+		if !time.Now().Before(deadline) {
+			t.Fatalf("queued = %d, want %d", got, n)
+		}
+		runtime.Gosched()
+	}
 }
 
 const fullSaveNotice = "Full server save within 30 seconds, please mind it may freeze!"

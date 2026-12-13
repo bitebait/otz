@@ -3,10 +3,13 @@
 package testclient_test
 
 import (
+	"context"
 	"encoding/binary"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -16,6 +19,9 @@ import (
 	"github.com/bitebait/otz/internal/testclient"
 	"github.com/bitebait/otz/internal/world"
 )
+
+// errPeekUnsupported is returned where the socket has no non-consuming queue probe.
+var errPeekUnsupported = errors.New("socket queue probe is not available")
 
 func TestGame_MonsterNameAfterReload(t *testing.T) {
 	f := newFixture(t)
@@ -138,5 +144,91 @@ func TestOnFrameReadUsesThisReadLength(t *testing.T) {
 	}
 	if empty || len(wires) != 2 || wires[0] != 3 || wires[1] != 7 {
 		t.Fatalf("wire lengths = %v empty=%v", wires, empty)
+	}
+}
+
+func TestBufferedCountsKernelBytesAfterReadDeadline(t *testing.T) {
+	client, server := tcpPair(t)
+	payload := []byte{0x02, 0x00, 0x01}
+	if got, err := peekQueued(client); err != nil || got != 0 {
+		if errors.Is(err, errPeekUnsupported) {
+			t.Skip(err.Error())
+		}
+		t.Fatalf("empty queue = %d, err = %v", got, err)
+	}
+	game := testclient.SessionConn(client, time.Second)
+	if n := game.Buffered(); n != 0 {
+		t.Fatalf("buffered = %d, want 0", n)
+	}
+	if err := client.SetReadDeadline(time.Unix(0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if n := game.Buffered(); n != 0 {
+		t.Fatalf("buffered after deadline = %d, want 0", n)
+	}
+	if err := client.SetReadDeadline(time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	waitRecvQueue(t, client, len(payload))
+	if err := client.SetReadDeadline(time.Unix(0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if n := game.Buffered(); n != len(payload) {
+		t.Fatalf("buffered = %d, want %d", n, len(payload))
+	}
+}
+
+func tcpPair(t *testing.T) (client, server net.Conn) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		accepted <- c
+	}()
+	client, err = net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	select {
+	case server = <-accepted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("accept did not return")
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	if tcp, ok := server.(*net.TCPConn); ok {
+		_ = tcp.SetNoDelay(true)
+	}
+	return client, server
+}
+
+func waitRecvQueue(t *testing.T, c net.Conn, n int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	for {
+		got, err := peekQueued(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got >= n {
+			return
+		}
+		if !time.Now().Before(deadline) {
+			t.Fatalf("queued = %d, want %d", got, n)
+		}
+		runtime.Gosched()
 	}
 }

@@ -153,6 +153,17 @@ func (w *wire) input() *bufio.Reader {
 	return w.reader
 }
 
+func (w *wire) received() int {
+	if w == nil {
+		return 0
+	}
+	n := 0
+	if w.reader != nil {
+		n += w.reader.Buffered()
+	}
+	return n + queuedBytes(w.nc)
+}
+
 func (w *wire) readFrameWithin(timeout time.Duration) ([]byte, error) {
 	w.frameWire = 0
 	_ = w.nc.SetReadDeadline(time.Now().Add(timeout))

@@ -127,6 +127,16 @@ func (g *Game) LastInput() (byte, time.Time, bool) {
 	return g.lastOp, g.lastOpAt, true
 }
 
+// Buffered reports bytes already received and not yet applied.
+// The count is the bufio buffer plus bytes the peer already holds.
+// Idle input means zero. A read deadline is not an idle socket.
+func (g *Game) Buffered() int {
+	if g == nil || g.w == nil {
+		return 0
+	}
+	return g.w.received()
+}
+
 // LocalPort reports the local TCP port of the session socket.
 func (g *Game) LocalPort() int {
 	if g == nil || g.w == nil || g.w.nc == nil || g.w.nc.LocalAddr() == nil {

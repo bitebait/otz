@@ -64,6 +64,8 @@ type realPlayer struct {
 	depotReconcile *depotMove
 	depotStock     [2]depotSnapshot
 	gameStats      testclient.Stats
+	// now is the logout-drain clock. Nil follows the wall clock.
+	now func() time.Time
 }
 
 func (r *realisticRun) group(ctx context.Context, players []*realPlayer) {
@@ -301,19 +303,46 @@ func (p *realPlayer) disconnect(reason string) {
 	p.next = time.Now().Add(randomDuration(p.rng, p.r.thinkMin, p.r.thinkMax))
 }
 
+// errQueuedInputOpen means the drain stopped while bytes were still buffered.
+// That is not an idle socket, and a logout retry must not write over it.
+var errQueuedInputOpen = errors.New("queued input still open")
+
 // drainPending applies frames already buffered on the socket.
-// A frame count is not an idle socket: the next logout write must wait until
-// the read times out, the creature is removed, or the read fails.
+// Idle means Buffered is zero. A timeout with bytes still queued is not idle.
+// A partial frame stays buffered, so the wait stops after three operation timeouts.
 func (p *realPlayer) drainPending() error {
 	if p.game == nil {
 		return nil
 	}
-	for {
-		_, err := p.receiveEvents(time.Millisecond)
+	now := time.Now
+	if p.now != nil {
+		now = p.now
+	}
+	budget := 3 * p.r.timeout
+	var deadline time.Time
+	if budget > 0 {
+		deadline = now().Add(budget)
+	}
+	for p.game != nil && !p.game.V.Removed {
+		if p.game.Buffered() == 0 {
+			return nil
+		}
+		if budget <= 0 || !now().Before(deadline) {
+			return errQueuedInputOpen
+		}
+		wait := p.r.timeout
+		if left := deadline.Sub(now()); left < wait {
+			wait = left
+		}
+		if wait <= 0 {
+			return errQueuedInputOpen
+		}
+		_, err := p.receiveEvents(wait)
 		if p.game != nil && p.game.V.Removed {
 			return nil
 		}
-		if err == nil {
+		busy := err == nil || (errors.Is(err, testclient.ErrReadTimeout) && p.game != nil && p.game.Buffered() > 0)
+		if busy {
 			continue
 		}
 		if errors.Is(err, testclient.ErrReadTimeout) {
@@ -321,6 +350,7 @@ func (p *realPlayer) drainPending() error {
 		}
 		return err
 	}
+	return nil
 }
 
 // noteRemoval records a hunter death when the server has removed the creature.

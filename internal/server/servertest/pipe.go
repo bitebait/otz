@@ -189,6 +189,13 @@ func newPair(serverLocal, serverRemote *net.TCPAddr) (client, server *conn) {
 	return &conn{p: p, self: clientEnd, peer: serverEnd}, &conn{p: p, self: serverEnd, peer: clientEnd}
 }
 
+// Queued reports bytes waiting on this end. The count is taken under the pair lock.
+func (c *conn) Queued() int {
+	c.p.mu.Lock()
+	defer c.p.mu.Unlock()
+	return len(c.self.in)
+}
+
 // Read fails a local close, then a past deadline, before copying buffered
 // bytes. A half-close still drains the queue and then returns EOF.
 func (c *conn) Read(p []byte) (int, error) {

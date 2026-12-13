@@ -84,6 +84,69 @@ func (c *failWriteConn) Write(p []byte) (int, error) {
 	}
 }
 
+func (c *failWriteConn) SyscallConn() (syscall.RawConn, error) { return forwardSyscall(c.Conn) }
+
+func (c *failWriteConn) Underlying() net.Conn { return c.Conn }
+
+func forwardSyscall(c net.Conn) (syscall.RawConn, error) {
+	sc, ok := c.(syscall.Conn)
+	if !ok || c == nil {
+		return nil, syscall.EINVAL
+	}
+	return sc.SyscallConn()
+}
+
+// expireShortRead expires an idle poll after the probe is armed.
+// Bytes already queued on the in-memory peer keep the caller's deadline,
+// so a late schedule cannot turn the drain read into an idle timeout.
+type expireShortRead struct {
+	net.Conn
+	sets    atomic.Int32
+	atWrite atomic.Int32
+	armed   atomic.Bool
+	snap    atomic.Bool
+}
+
+func (c *expireShortRead) SetReadDeadline(t time.Time) error {
+	c.sets.Add(1)
+	if c.armed.Load() && !t.IsZero() {
+		if n, ok := peerBacklog(c.Conn); ok && n == 0 {
+			t = time.Unix(0, 1)
+		}
+	}
+	return c.Conn.SetReadDeadline(t)
+}
+
+func (c *expireShortRead) SyscallConn() (syscall.RawConn, error) { return forwardSyscall(c.Conn) }
+
+func (c *expireShortRead) Underlying() net.Conn { return c.Conn }
+
+func peerBacklog(c net.Conn) (int, bool) {
+	type queuer interface{ Queued() int }
+	type layer interface{ Underlying() net.Conn }
+	for range 8 {
+		if c == nil {
+			return 0, false
+		}
+		if q, ok := c.(queuer); ok {
+			return q.Queued(), true
+		}
+		next, ok := c.(layer)
+		if !ok {
+			return 0, false
+		}
+		c = next.Underlying()
+	}
+	return 0, false
+}
+
+func (c *expireShortRead) Write(p []byte) (int, error) {
+	if c.armed.Load() && c.snap.CompareAndSwap(false, true) {
+		c.atWrite.Store(c.sets.Load())
+	}
+	return c.Conn.Write(p)
+}
+
 type tapConn struct {
 	net.Conn
 	mu    sync.Mutex
@@ -135,18 +198,20 @@ type armedReply struct {
 }
 
 type removalSession struct {
-	t       *testing.T
-	p       *realPlayer
-	logouts atomic.Int32
-	replies atomic.Int32
-	logout  chan struct{}
-	game    atomic.Pointer[server.Conn]
-	client  atomic.Pointer[failWriteConn]
-	pipe    net.Conn
-	server  *tapListener
-	mu      sync.Mutex
-	armed   *armedReply
-	waiter  chan observedWrite
+	t           *testing.T
+	p           *realPlayer
+	logouts     atomic.Int32
+	replies     atomic.Int32
+	logout      chan struct{}
+	game        atomic.Pointer[server.Conn]
+	client      atomic.Pointer[failWriteConn]
+	pipe        net.Conn
+	server      *tapListener
+	mu          sync.Mutex
+	armed       *armedReply
+	waiter      chan observedWrite
+	expireShort bool
+	probe       *expireShortRead
 }
 
 func (s *removalSession) push(t *testing.T, write func(*netmsg.OutputMessage)) {
@@ -226,6 +291,11 @@ func (s *removalSession) grant(n int) {
 
 func startRemovalSession(t *testing.T) *removalSession {
 	t.Helper()
+	return startRemovalSessionOpt(t, false)
+}
+
+func startRemovalSessionOpt(t *testing.T, expireShort bool) *removalSession {
+	t.Helper()
 	netw := servertest.New()
 	listen := func() net.Listener {
 		t.Helper()
@@ -239,7 +309,7 @@ func startRemovalSession(t *testing.T) *removalSession {
 	loginLn := listen()
 	gameBase := listen()
 	gameLn := &tapListener{Listener: gameBase}
-	s := &removalSession{t: t, server: gameLn, logout: make(chan struct{}, 1)}
+	s := &removalSession{t: t, server: gameLn, logout: make(chan struct{}, 1), expireShort: expireShort}
 	lp := loginLn.Addr().(*net.TCPAddr).Port
 	gp := gameLn.Addr().(*net.TCPAddr).Port
 	gameAddr := gameLn.Addr().String()
@@ -317,6 +387,11 @@ func startRemovalSession(t *testing.T) *removalSession {
 		s.pipe = c
 		w := &failWriteConn{Conn: c, session: s}
 		s.client.Store(w)
+		if s.expireShort {
+			probe := &expireShortRead{Conn: w}
+			s.probe = probe
+			return probe, nil
+		}
 		return w, nil
 	})
 	p.r.pacer.grants = make(chan struct{}, 8)
@@ -584,4 +659,70 @@ func TestPongFailureWithRemovalIsDeath(t *testing.T) {
 				op, p.dead, client.writes.Load(), report.Losses, report.Actions["death"], report.Failures)
 		}
 	})
+}
+
+func TestDrainPendingBeforeRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		frames      int
+		wantLogouts int32
+		wantDead    bool
+		wantDeath   int
+		failAfter   time.Duration
+		countReads  bool
+	}{
+		{name: "queued removal", frames: 33, wantLogouts: 1, wantDead: true, wantDeath: 1, failAfter: 2 * time.Second},
+		{name: "empty queue", wantLogouts: 2, failAfter: 2 * time.Second, countReads: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := startRemovalSessionOpt(t, true)
+			p := s.p
+			if s.probe == nil {
+				t.Fatal("read deadline probe is not up")
+			}
+			if err := p.game.Logout(); err != nil {
+				t.Fatal(err)
+			}
+			p.hunterLogoutAt = time.Now().Add(-time.Second)
+			select {
+			case <-s.logout:
+			case <-time.After(2 * time.Second):
+				t.Fatal("first logout was not received")
+			}
+			if tc.frames > 0 {
+				s.queueBeforeRemoval(t, tc.frames)
+			}
+			if tc.countReads {
+				s.probe.sets.Store(0)
+				s.probe.snap.Store(false)
+			}
+			s.probe.armed.Store(true)
+			done := make(chan struct{})
+			go func() {
+				p.disconnect("logout")
+				close(done)
+			}()
+			limit := time.After(tc.failAfter)
+			if tc.countReads {
+				select {
+				case <-s.logout:
+				case <-limit:
+					t.Fatal("second logout did not arrive")
+				}
+			}
+			select {
+			case <-done:
+			case <-limit:
+				t.Fatal("logout retry did not finish")
+			}
+			if s.logouts.Load() != tc.wantLogouts || p.dead != tc.wantDead || p.r.result.Losses != 0 ||
+				p.r.result.Actions["death"].Confirmed != tc.wantDeath || p.r.result.Failures["unexpected_disconnect"] != 0 {
+				t.Fatalf("retry: logouts=%d dead=%v losses=%d actions=%v failures=%v",
+					s.logouts.Load(), p.dead, p.r.result.Losses, p.r.result.Actions["death"], p.r.result.Failures)
+			}
+			if tc.countReads && s.probe.atWrite.Load() != 0 {
+				t.Fatalf("read deadlines before the second logout = %d", s.probe.atWrite.Load())
+			}
+		})
+	}
 }

@@ -404,6 +404,10 @@ func (p *realPlayer) finishQueuedLogout(now time.Time) bool {
 		p.finishLogout(p.logoutPending, true, false, time.Since(now))
 		return true
 	}
+	if errors.Is(err, errQueuedInputOpen) {
+		// The queued bytes never became a frame, so logout stays unconfirmed.
+		return true
+	}
 	if err != nil {
 		p.noteFault("logout", err)
 		return true

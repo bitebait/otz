@@ -232,6 +232,10 @@ func (c faultConn) Write(b []byte) (int, error) {
 	return c.Conn.Write(b)
 }
 
+func (c faultConn) SyscallConn() (syscall.RawConn, error) { return forwardSyscall(c.Conn) }
+
+func (c faultConn) Underlying() net.Conn { return c.Conn }
+
 func TestItemCatalogFollowsTheDatapack(t *testing.T) {
 	cases := []struct {
 		name         string
