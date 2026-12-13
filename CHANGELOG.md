@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The daily global save prepares monster XML off the game queue after rent, so the queue keeps serving the current catalog until the reload runs.
+- The daily global save prepares monster XML off the game queue after rent, so the queue keeps serving the current catalog until the reload runs. Shutdown cancels a monster file read that this save has not applied yet.
 - A full reload reads and parses each monster XML file once, then applies those documents again after spells reload.
 - World saves skip unchanged house ownership, access lists, and items after a successful save.
 - The world save writer can batch relational house-item updates when given a list of houses to update. Houses outside that list keep their stored rows and tile IDs.

@@ -234,6 +234,8 @@ En Docker Compose, el puerto de métricas no se publica. En una instalación nat
 
 Con `SIGTERM` o `Ctrl+C`, OTZ termina las tareas pendientes y guarda jugadores, casas y el mundo antes de salir con código `0` si el guardado se completó o `1` si falló. Espera a que termine el proceso y confirma en el registro que el guardado se completó antes de copiar la base de datos.
 
+Durante el guardado global diario, OTZ lee los archivos de monstruos mientras los jugadores siguen usando el catálogo actual. El mundo permanece cerrándose hasta que esa recarga se aplica, y esos archivos son los leídos antes de la recarga. El apagado detiene una lectura que todavía no se aplicó.
+
 ## Informes de seguridad
 
 Si ves un posible fallo de seguridad, avisa en privado como indica [SECURITY.md](../../SECURITY.md).

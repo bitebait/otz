@@ -8,7 +8,10 @@ import (
 )
 
 // BeginShutdownPersistence drains accepted writes before the final full world save.
+// A monster file read that the daily save has not applied is cancelled here, before the
+// shutdown state is published, because this path does not go through setGameState.
 func (g *Game) BeginShutdownPersistence(done func(error)) {
+	g.dropMonsterPrep()
 	if g.saves.ordered == nil {
 		done(g.ShutdownPersistence(false))
 		return

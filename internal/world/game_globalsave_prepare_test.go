@@ -217,7 +217,7 @@ func TestPreparedGlobalSaveKeepsQueueMoving(t *testing.T) {
 	release()
 	h.waitTask()
 	shared := h.g.Monsters.Get("Shared")
-	want := map[string]int{h.source.index: 1, h.source.dir + "monster/shared.xml": 1}
+	want := map[string]int{h.source.index: 1, h.source.monsterPath("shared.xml"): 1}
 	if shared == nil || shared.Health != 5 || !maps.Equal(h.source.readCounts(), want) || h.source.shared != 2 || h.source.isolated != 0 {
 		t.Fatalf("health=%v reads=%v shared=%d isolated=%d", shared, h.source.readCounts(), h.source.shared, h.source.isolated)
 	}
@@ -249,7 +249,7 @@ func TestPreparedGlobalSaveDiscardsStaleResult(t *testing.T) {
 	h.waitTask()
 	h.waitTask()
 	shared := h.g.Monsters.Get("Shared")
-	want := map[string]int{h.source.index: 2, h.source.dir + "monster/shared.xml": 1}
+	want := map[string]int{h.source.index: 2, h.source.monsterPath("shared.xml"): 1}
 	if shared == nil || shared.Health != 5 || !maps.Equal(h.source.readCounts(), want) || h.source.shared != 2 {
 		t.Fatalf("health=%v reads=%v shared=%d", shared, h.source.readCounts(), h.source.shared)
 	}
@@ -280,34 +280,73 @@ func TestPreparedGlobalSaveDiscardsShutdown(t *testing.T) {
 	}
 }
 
-func TestPreparedGlobalSaveFallsBackOnPrepareError(t *testing.T) {
-	h := newPreparedSave(t, persist.WorldSaveCommitted)
-	h.source.fail[h.source.index] = fs.ErrInvalid
-	h.finishPreparedSave()
-	if h.g.Monsters != h.sentinel || h.source.readCounts()[h.source.index] != 2 || h.source.shared != 2 {
-		t.Fatalf("catalog=%p reads=%v shared=%d", h.g.Monsters, h.source.readCounts(), h.source.shared)
+func TestPreparedGlobalSaveUsesFallback(t *testing.T) {
+	tests := []struct {
+		name           string
+		prepare        func(h *preparedSave)
+		catalogChanged bool
+		check          func(t *testing.T, h *preparedSave)
+	}{
+		{
+			name: "prepare error",
+			prepare: func(h *preparedSave) {
+				h.source.fail[h.source.index] = fs.ErrInvalid
+			},
+			check: func(t *testing.T, h *preparedSave) {
+				t.Helper()
+				if h.g.Monsters != h.sentinel || h.source.readCounts()[h.source.index] != 2 || h.source.shared != 2 {
+					t.Fatalf("catalog=%p reads=%v shared=%d", h.g.Monsters, h.source.readCounts(), h.source.shared)
+				}
+			},
+		},
+		{
+			name: "origin change",
+			prepare: func(h *preparedSave) {
+				h.source.swapAt = 2
+				sharedPath := h.source.monsterPath("shared.xml")
+				h.source.block = func() {
+					h.source.mu.Lock()
+					if h.source.reads[h.source.index] >= 2 {
+						h.source.files[sharedPath] = `<monster name="Shared"><health now="9" max="9"/></monster>`
+					}
+					h.source.mu.Unlock()
+				}
+			},
+			catalogChanged: true,
+			check: func(t *testing.T, h *preparedSave) {
+				t.Helper()
+				shared := h.g.Monsters.Get("Shared")
+				sharedPath := h.source.monsterPath("shared.xml")
+				want := map[string]int{h.source.index: 2, sharedPath: 2}
+				if shared == nil || shared.Health != 9 || !maps.Equal(h.source.readCounts(), want) || h.source.shared != 2 {
+					t.Fatalf("health=%v reads=%v shared=%d", shared, h.source.readCounts(), h.source.shared)
+				}
+			},
+		},
+		{
+			name: "no monster source",
+			prepare: func(h *preparedSave) {
+				h.g.Reloader = &legacyMonsters{}
+			},
+			catalogChanged: true,
+			check: func(t *testing.T, h *preparedSave) {
+				t.Helper()
+				legacy := h.g.Reloader.(*legacyMonsters)
+				if legacy.calls != 2 {
+					t.Fatalf("catalog loader calls = %d", legacy.calls)
+				}
+			},
+		},
 	}
-	h.wantReloadTail(false)
-}
-
-func TestPreparedGlobalSaveFallsBackOnOriginChange(t *testing.T) {
-	h := newPreparedSave(t, persist.WorldSaveCommitted)
-	h.source.swapAt = 2
-	sharedPath := h.source.dir + "monster/shared.xml"
-	h.source.block = func() {
-		h.source.mu.Lock()
-		if h.source.reads[h.source.index] >= 2 {
-			h.source.files[sharedPath] = `<monster name="Shared"><health now="9" max="9"/></monster>`
-		}
-		h.source.mu.Unlock()
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newPreparedSave(t, persist.WorldSaveCommitted)
+			tc.prepare(h)
+			h.finishPreparedSave()
+			tc.check(t, h)
+			h.wantReloadTail(tc.catalogChanged)
+		})
 	}
-	h.finishPreparedSave()
-	shared := h.g.Monsters.Get("Shared")
-	want := map[string]int{h.source.index: 2, sharedPath: 2}
-	if shared == nil || shared.Health != 9 || !maps.Equal(h.source.readCounts(), want) || h.source.shared != 2 {
-		t.Fatalf("health=%v reads=%v shared=%d", shared, h.source.readCounts(), h.source.shared)
-	}
-	h.wantReloadTail(true)
 }
 
 func TestPreparedGlobalSaveStaysClosedAfterFailedCommit(t *testing.T) {
@@ -321,13 +360,69 @@ func TestPreparedGlobalSaveStaysClosedAfterFailedCommit(t *testing.T) {
 	}
 }
 
-func TestPreparedGlobalSaveWithoutXMLSource(t *testing.T) {
+func TestPreparedGlobalSaveCancelsWhenShutdownStarts(t *testing.T) {
 	h := newPreparedSave(t, persist.WorldSaveCommitted)
-	legacy := &legacyMonsters{}
-	h.g.Reloader = legacy
-	h.finishPreparedSave()
-	if legacy.calls != 2 {
-		t.Fatalf("catalog loader calls = %d", legacy.calls)
+	entered, release := h.holdIndex()
+	readDone := make(chan struct{})
+	wait := h.source.block
+	h.source.block = func() {
+		wait()
+		close(readDone)
 	}
-	h.wantReloadTail(true)
+	if !h.q.Post(func() { h.g.finishGlobalSave() }) {
+		t.Fatal("queue rejected the global save")
+	}
+	h.waitTask()
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("monster index was not read")
+	}
+	var hadCancel, cancelLeft bool
+	h.onQueue(func() {
+		hadCancel = h.g.saves.monsterPrepCancel != nil
+		h.g.BeginShutdownPersistence(func(error) {})
+		cancelLeft = h.g.saves.monsterPrepCancel != nil
+	})
+	release()
+	select {
+	case <-readDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("monster index read did not return")
+	}
+	if !h.q.Post(func() {}) {
+		t.Fatal("queue rejected the probe")
+	}
+	h.waitTask()
+	if !hadCancel || cancelLeft || h.g.curState() != GAMESTATE_SHUTDOWN {
+		t.Fatalf("hadCancel=%v left=%v state=%v", hadCancel, cancelLeft, h.g.curState())
+	}
+	if h.g.Monsters != h.sentinel || h.source.readCounts()[h.source.monsterPath("shared.xml")] != 0 {
+		t.Fatalf("catalog=%p reads=%v", h.g.Monsters, h.source.readCounts())
+	}
+}
+
+type panicMonsters struct {
+	*countingMonsters
+}
+
+func (panicMonsters) MonstersWithXML(datapack.XMLLoader) (*datapack.Monsters, bool) {
+	panic("monster reload failed")
+}
+
+func TestPreparedGlobalSaveClearsHoldAfterReloadPanic(t *testing.T) {
+	h := newPreparedSave(t, persist.WorldSaveCommitted)
+	h.g.Reloader = panicMonsters{h.source}
+	h.finishPreparedSave()
+	if h.g.monsterXML != nil {
+		t.Fatal("monster reload hold survived a panic")
+	}
+	var isolated int
+	h.onQueue(func() {
+		h.g.reloadInfo(RELOAD_MONSTERS, 0)
+		isolated = h.source.isolated
+	})
+	if isolated != 1 || h.g.monsterXML != nil {
+		t.Fatalf("isolated=%d hold=%v", isolated, h.g.monsterXML != nil)
+	}
 }

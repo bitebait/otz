@@ -101,7 +101,12 @@ func (s *countingMonsters) reload(read datapack.XMLLoader, spellsReady bool) (*d
 	return catalog, true
 }
 
+func (s *countingMonsters) monsterPath(name string) string {
+	return filepath.Join(s.dir, "monster", name)
+}
+
 func (s *countingMonsters) load(path string) (*tools.XMLDoc, error) {
+	path = filepath.Clean(path)
 	s.mu.Lock()
 	if s.reads == nil {
 		s.reads = map[string]int{}
@@ -130,21 +135,21 @@ func (s *countingMonsters) readCounts() map[string]int {
 
 func newCountingMonsters(t *testing.T, g *Game) *countingMonsters {
 	t.Helper()
-	dir := t.TempDir() + "/"
-	index := dir + "monster/monsters.xml"
+	dir := t.TempDir() + string(filepath.Separator)
 	source := &countingMonsters{
 		// Non-zero allocations stay distinct. A zero-size value can share one address.
-		g: g, dir: dir, index: index, root: new(int), next: new(int),
+		g: g, dir: dir, root: new(int), next: new(int),
 		files: map[string]string{}, fail: map[string]error{},
 	}
+	source.index = source.monsterPath("monsters.xml")
 	g.Reloader = source
 	return source
 }
 
 func (s *countingMonsters) setMonsters(index string, files map[string]string) {
-	s.files[s.index] = index
+	s.files[filepath.Clean(s.index)] = index
 	for path, body := range files {
-		s.files[s.dir+"monster/"+path] = body
+		s.files[s.monsterPath(path)] = body
 	}
 }
 
@@ -224,12 +229,12 @@ func TestFullReloadParsesMonsterXMLOnce(t *testing.T) {
 	if !maps.Equal(duringReads, source.readCounts()) {
 		t.Fatalf("spell pass read monster XML again: during %v final %v", duringReads, source.readCounts())
 	}
-	want := map[string]int{source.index: 1, source.dir + "monster/shared.xml": 1, source.dir + "monster/missing.xml": 1}
+	want := map[string]int{source.index: 1, source.monsterPath("shared.xml"): 1, source.monsterPath("missing.xml"): 1}
 	if !maps.Equal(source.readCounts(), want) || source.isolated != 0 || source.shared != 2 {
 		t.Fatalf("reads %v isolated %d shared %d, want one parse and two applications", source.readCounts(), source.isolated, source.shared)
 	}
 
-	source.files[source.dir+"monster/shared.xml"] = `<monster name="Shared"><health now="9" max="9"/></monster>`
+	source.files[source.monsterPath("shared.xml")] = `<monster name="Shared"><health now="9" max="9"/></monster>`
 	g.reloadInfo(RELOAD_ALL, 0)
 	if g.Monsters.Get("Shared") == nil || g.Monsters.Get("Shared").Health != 9 {
 		t.Fatalf("edited catalog health = %v", g.Monsters.Get("Shared"))

@@ -62,6 +62,8 @@ func (g *Game) deliverPreparedMonsterReload(gen uint64, prepared datapack.XMLLoa
 		root:     root,
 		pinned:   pinned,
 	}
+	// A panicked reload must not keep the hold. The next reload would replay those documents.
+	defer func() { g.monsterXML = nil }()
 	g.reloadInfo(RELOAD_ALL, 0)
 	g.monsterXML = nil
 	if g.curState() == GAMESTATE_SHUTDOWN {
