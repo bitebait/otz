@@ -87,7 +87,13 @@ func runQueueProfile(ctx context.Context, args []string, stdout, stderr io.Write
 	var rep queueProfileReport
 	var code int
 	if cfg.profile == profilePartial {
-		rep, code = runPartialWrite(ctx, cfg, started)
+		rep, code = runPartialWrite(ctx, cfg, started, partialWriteDeps{
+			dial: func(ctx context.Context, addr string, budget time.Duration) (net.Conn, error) {
+				return (&net.Dialer{Timeout: budget}).DialContext(ctx, "tcp", addr)
+			},
+			now:  time.Now,
+			wait: sleepCtx,
+		})
 	} else {
 		rep, code = runGameQueueProfile(ctx, cfg, stderr)
 	}
@@ -328,14 +334,21 @@ func partialWriteExpect(seed int64) []queueFrame {
 	return []queueFrame{{0x14, note}, {0x15, body}, {0x28, ""}}
 }
 
-func runPartialWrite(ctx context.Context, cfg queueConfig, started time.Time) (queueProfileReport, int) {
+// partialWriteDeps is the dial, clock and wait for one partial-write run.
+// wait runs once after the frames match, even when the remainder is zero or negative.
+type partialWriteDeps struct {
+	dial func(context.Context, string, time.Duration) (net.Conn, error)
+	now  func() time.Time
+	wait func(context.Context, time.Duration) bool
+}
+
+func runPartialWrite(ctx context.Context, cfg queueConfig, started time.Time, deps partialWriteDeps) (queueProfileReport, int) {
 	rep := newQueueReport(cfg)
 	budget := cfg.timeout
 	if cfg.duration < budget {
 		budget = cfg.duration
 	}
-	dialer := net.Dialer{Timeout: budget}
-	conn, err := dialer.DialContext(ctx, "tcp", cfg.peer)
+	conn, err := deps.dial(ctx, cfg.peer, budget)
 	if err != nil {
 		rep.Mismatches = 1
 		rep.RC = 1
@@ -380,7 +393,8 @@ func runPartialWrite(ctx context.Context, cfg queueConfig, started time.Time) (q
 		rep.RC = 1
 		return rep, 1
 	}
-	if !sleepCtx(ctx, cfg.duration-time.Since(started)) {
+	// Frames already matched. Ask wait even when no time remains.
+	if !deps.wait(ctx, cfg.duration-deps.now().Sub(started)) {
 		rep.RC = 1
 		return rep, 1
 	}
@@ -590,6 +604,7 @@ func drainGame(g *testclient.Game, ctx context.Context, budget time.Duration) er
 	return nil
 }
 
+// sleepCtx reports whether ctx is still active after d. A non-positive d does not block.
 func sleepCtx(ctx context.Context, d time.Duration) bool {
 	if d <= 0 {
 		return ctx.Err() == nil

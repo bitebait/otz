@@ -184,60 +184,159 @@ func TestQueueProfilePartialWriteMismatchEvents(t *testing.T) {
 	}
 }
 
-// finishQueueWindow applies the partial-write completion rule.
-// A positive remainder is returned and not slept, so the default suite does not
-// wait on the wall clock. The stress build waits that remainder on a real profile.
-func finishQueueWindow(ctx context.Context, now func() time.Time, started time.Time, duration time.Duration, mismatches, got, want int, timedOut bool) (complete bool, remain time.Duration) {
-	if ctx.Err() != nil || timedOut || mismatches != 0 || got != want {
-		return false, 0
-	}
-	remain = duration - now().Sub(started)
-	if remain > 0 {
-		return false, remain
-	}
-	if !sleepCtx(ctx, remain) {
-		return false, remain
-	}
-	return true, remain
+type queueDeadlineConn struct{}
+
+func (queueDeadlineConn) Read([]byte) (int, error)         { return 0, os.ErrDeadlineExceeded }
+func (queueDeadlineConn) Write(p []byte) (int, error)      { return len(p), nil }
+func (queueDeadlineConn) Close() error                     { return nil }
+func (queueDeadlineConn) LocalAddr() net.Addr              { return queueDeadlineAddr{} }
+func (queueDeadlineConn) RemoteAddr() net.Addr             { return queueDeadlineAddr{} }
+func (queueDeadlineConn) SetDeadline(time.Time) error      { return nil }
+func (queueDeadlineConn) SetReadDeadline(time.Time) error  { return nil }
+func (queueDeadlineConn) SetWriteDeadline(time.Time) error { return nil }
+
+type queueDeadlineAddr struct{}
+
+func (queueDeadlineAddr) Network() string { return "pipe" }
+func (queueDeadlineAddr) String() string  { return "deadline" }
+
+func queuePipeConn(t *testing.T, frames [][]byte) net.Conn {
+	t.Helper()
+	client, server := net.Pipe()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer server.Close()
+		for _, frame := range frames {
+			if _, err := server.Write(frame); err != nil {
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		_ = client.Close()
+		_ = server.Close()
+		<-done
+	})
+	return client
 }
 
 func TestQueueProfileWindowFollowsClock(t *testing.T) {
 	origin := time.Unix(1_700_000_000, 0)
-	want := partialWriteExpect(4)
-	match := append([]queueFrame(nil), want...)
-	bad := append([]queueFrame(nil), want...)
-	bad[0].op = 0x01
-	short := want[:1]
+	const seed = 4
+	const window = 150 * time.Millisecond
+	good := queueExpectFrames(seed)
+	bad := queueExpectFrames(seed)
+	bad[0] = queueClearFrame(0x14, "other-note")
+	one := good[:1]
+	sum, badSum := 0, 0
+	for _, frame := range good {
+		sum += len(frame)
+	}
+	for _, frame := range bad {
+		badSum += len(frame)
+	}
+	oneBytes := len(one[0])
 	cases := []struct {
 		name         string
-		got          []queueFrame
-		advance      time.Duration
+		frames       [][]byte
+		deadline     bool
+		at           time.Duration
 		duration     time.Duration
-		timedOut     bool
-		cancel       bool
+		cancelBefore bool
+		cancelInWait bool
+		wantWaits    int
+		wantWait     time.Duration
 		wantComplete bool
-		wantRemain   time.Duration
+		wantCode     int
+		wantTimeout  bool
+		mismatchMin  int
+		mismatchMax  int
+		wantFrames   int
+		wantBytes    int
+		wantOrder    bool
 	}{
-		{name: "matching frames finish at the end of the window", got: match, advance: 150 * time.Millisecond, duration: 150 * time.Millisecond, wantComplete: true},
-		{name: "matching frames stay open inside the window", got: match, advance: 30 * time.Millisecond, duration: 150 * time.Millisecond, wantRemain: 120 * time.Millisecond},
-		{name: "a clock already past the window still finishes", got: match, advance: 200 * time.Millisecond, duration: 150 * time.Millisecond, wantComplete: true, wantRemain: -50 * time.Millisecond},
-		{name: "a mismatched opcode returns before a long window", got: bad, advance: 10 * time.Millisecond, duration: time.Hour},
-		{name: "a short read returns before a long window", got: short, advance: 10 * time.Millisecond, duration: time.Hour},
-		{name: "a read timeout returns before a long window", got: short, advance: 10 * time.Millisecond, duration: time.Hour, timedOut: true},
-		{name: "a cancelled context returns before the wait", got: match, duration: time.Hour, cancel: true},
+		{name: "matching frames finish after the remaining window", frames: good, at: 30 * time.Millisecond, duration: window, wantWaits: 1, wantWait: 120 * time.Millisecond, wantComplete: true, wantFrames: 3, wantBytes: sum, wantOrder: true},
+		{name: "matching frames finish when the clock is on the window", frames: good, at: window, duration: window, wantWaits: 1, wantComplete: true, wantFrames: 3, wantBytes: sum, wantOrder: true},
+		{name: "matching frames finish when the clock is past the window", frames: good, at: 200 * time.Millisecond, duration: window, wantWaits: 1, wantWait: -50 * time.Millisecond, wantComplete: true, wantFrames: 3, wantBytes: sum, wantOrder: true},
+		{name: "a cancelled wait keeps the valid frames and fails", frames: good, at: 30 * time.Millisecond, duration: window, cancelInWait: true, wantWaits: 1, wantWait: 120 * time.Millisecond, wantCode: 1, wantFrames: 3, wantBytes: sum, wantOrder: true},
+		{name: "a divergent frame returns before a long window", frames: bad, at: 10 * time.Millisecond, duration: time.Hour, wantCode: 1, mismatchMin: 1, mismatchMax: 8, wantFrames: 3, wantBytes: badSum},
+		{name: "an early end of file returns before a long window", frames: one, at: 10 * time.Millisecond, duration: time.Hour, wantCode: 1, mismatchMin: 1, mismatchMax: 8, wantFrames: 1, wantBytes: oneBytes},
+		{name: "a read deadline returns before a long window", deadline: true, at: 10 * time.Millisecond, duration: time.Hour, wantCode: 1, wantTimeout: true, mismatchMin: 1, mismatchMax: 8},
+		{name: "a cancelled context returns before the wait", frames: good, duration: time.Hour, cancelBefore: true, wantCode: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
-			if tc.cancel {
-				var stop context.CancelFunc
-				ctx, stop = context.WithCancel(ctx)
+			ctx, stop := context.WithCancel(context.Background())
+			defer stop()
+			if tc.cancelBefore {
 				stop()
 			}
-			clock := origin.Add(tc.advance)
-			complete, remain := finishQueueWindow(ctx, func() time.Time { return clock }, origin, tc.duration, frameMismatches(want, tc.got), len(tc.got), len(want), tc.timedOut)
-			if complete != tc.wantComplete || remain != tc.wantRemain {
-				t.Fatalf("complete=%v remain=%s", complete, remain)
+			clock := origin.Add(tc.at)
+			var waits []time.Duration
+			var dialBudget time.Duration
+			cfg := queueConfig{
+				profile: profilePartial, runID: "window.4", seed: seed,
+				duration: tc.duration, timeout: 2 * time.Second, peer: "127.0.0.1:9",
+			}
+			rep, code := runPartialWrite(ctx, cfg, origin, partialWriteDeps{
+				dial: func(_ context.Context, addr string, budget time.Duration) (net.Conn, error) {
+					dialBudget = budget
+					if addr != cfg.peer {
+						t.Errorf("peer=%s", addr)
+					}
+					if tc.deadline {
+						return queueDeadlineConn{}, nil
+					}
+					return queuePipeConn(t, tc.frames), nil
+				},
+				now: func() time.Time { return clock },
+				wait: func(ctx context.Context, d time.Duration) bool {
+					waits = append(waits, d)
+					if tc.cancelInWait {
+						stop()
+						return false
+					}
+					if d > 0 {
+						clock = clock.Add(d)
+					}
+					return ctx.Err() == nil
+				},
+			})
+			wantBudget := cfg.timeout
+			if cfg.duration < wantBudget {
+				wantBudget = cfg.duration
+			}
+			if dialBudget != wantBudget {
+				t.Fatalf("budget=%s want=%s", dialBudget, wantBudget)
+			}
+			if rep.Schema != queueProfileSchema || rep.Profile != profilePartial || rep.RunID != cfg.runID || rep.Seed != seed ||
+				rep.PacedReads != 0 || rep.LargeFrames != 0 {
+				t.Fatalf("report=%+v", rep)
+			}
+			if rep.Complete != tc.wantComplete || code != tc.wantCode || rep.RC != tc.wantCode || rep.Timeout != tc.wantTimeout {
+				t.Fatalf("code=%d complete=%v rc=%d timeout=%v", code, rep.Complete, rep.RC, rep.Timeout)
+			}
+			if len(waits) != tc.wantWaits || (tc.wantWaits == 1 && waits[0] != tc.wantWait) {
+				t.Fatalf("waits=%v want n=%d d=%s", waits, tc.wantWaits, tc.wantWait)
+			}
+			if rep.Mismatches < tc.mismatchMin || rep.Mismatches > tc.mismatchMax {
+				t.Fatalf("mismatches=%d", rep.Mismatches)
+			}
+			if rep.FramesReceived != tc.wantFrames || rep.WireBytes != tc.wantBytes {
+				t.Fatalf("frames=%d bytes=%d", rep.FramesReceived, rep.WireBytes)
+			}
+			if tc.wantOrder && (len(rep.Order) != 3 || rep.Order[0] != 0x14 || rep.Order[1] != 0x15 || rep.Order[2] != 0x28) {
+				t.Fatalf("order=%v", rep.Order)
+			}
+			if tc.wantComplete && tc.wantWaits == 1 {
+				end := origin.Add(tc.at)
+				if tc.wantWait > 0 {
+					end = origin.Add(tc.duration)
+				}
+				if !clock.Equal(end) {
+					t.Fatalf("clock=%s want=%s", clock.Sub(origin), end.Sub(origin))
+				}
 			}
 		})
 	}
