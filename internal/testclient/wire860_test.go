@@ -147,3 +147,108 @@ func TestWire860FloorChange(t *testing.T) {
 		})
 	}
 }
+
+func TestSameFloorStepDoesNotHideTheDescent(t *testing.T) {
+	v := newView()
+	v.Pos = position.Position{X: 100, Y: 199, Z: 7}
+	v.Self = 42
+	step := cat([]byte{0x6D}, pos5(100, 199, 7), []byte{0}, pos5(100, 200, 7))
+	floors := []byte{0xBF, 0x67, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xF3, 0xFF}
+	edges := []byte{0x66, 0x45, 0xFF, 0x67, 0x59, 0xFF, 0x67, 0x59, 0xFF}
+	events, err := parsePayload(cat(step, floors, edges), v, testInfo)
+	want := position.Position{X: 100, Y: 201, Z: 8}
+	if err != nil || v.Pos != want || len(events) < 2 || events[1].Op != 0xBF {
+		t.Fatalf("position = %v, want %v; events %d, err %v", v.Pos, want, len(events), err)
+	}
+	next := position.Position{X: 101, Y: 201, Z: 8}
+	events, err = parsePayload(cat([]byte{0x6D}, pos5(100, 201, 8), []byte{0}, pos5(101, 201, 8)), v, testInfo)
+	if err != nil || len(events) != 1 || events[0].Op != 0x6D || v.Pos != next {
+		t.Fatalf("next step = %v, want %v; err %v", v.Pos, next, err)
+	}
+}
+
+func TestLaterMoveDoesNotRepeatTheFloorStep(t *testing.T) {
+	v := newView()
+	v.Pos = position.Position{X: 100, Y: 199, Z: 7}
+	v.Self = 42
+	step := cat([]byte{0x6D}, pos5(100, 199, 7), []byte{0}, pos5(100, 200, 7))
+	floors := []byte{0xBF, 0x67, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xF3, 0xFF}
+	edges := []byte{0x66, 0x45, 0xFF, 0x67, 0x59, 0xFF, 0x67, 0x59, 0xFF}
+	next := cat([]byte{0x6D}, pos5(100, 201, 8), []byte{0}, pos5(101, 201, 8), []byte{0x66, 0x45, 0xFF})
+	_, err := parsePayload(cat(step, floors, edges, next), v, testInfo)
+	want := position.Position{X: 101, Y: 201, Z: 8}
+	if err != nil || v.Pos != want {
+		t.Fatalf("position = %v, want %v; err %v", v.Pos, want, err)
+	}
+}
+
+func TestFloorEdgesUseThePositionBeforeTheStairs(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		start   position.Position
+		packet  []byte
+		wantPos position.Position
+		ground  []position.Position
+		absent  []position.Position
+	}{
+		{
+			name:  "down after south",
+			start: position.Position{X: 100, Y: 199, Z: 7},
+			packet: cat(
+				[]byte{0x6D}, pos5(100, 199, 7), []byte{0}, pos5(100, 200, 7),
+				[]byte{0xBF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF3, 0xFF},
+				[]byte{0x66, 0x1B, 0xFF, 0x67, 0x00, 0x29, 0xFF},
+				[]byte{0x67, 0x23, 0xFF, 0x67, 0x00, 0x35, 0xFF},
+				[]byte{0x67, 0x23, 0xFF, 0x67, 0x00, 0x35, 0xFF},
+			),
+			wantPos: position.Position{X: 100, Y: 201, Z: 8},
+			ground: []position.Position{
+				{X: 109, Y: 193, Z: 8},
+				{X: 92, Y: 207, Z: 8},
+				{X: 92, Y: 208, Z: 8},
+			},
+			absent: []position.Position{
+				{X: 109, Y: 192, Z: 8},
+				{X: 92, Y: 206, Z: 8},
+			},
+		},
+		{
+			name:  "up after east",
+			start: position.Position{X: 100, Y: 200, Z: 8},
+			packet: cat(
+				[]byte{0x6D}, pos5(100, 200, 8), []byte{0}, pos5(101, 200, 8),
+				[]byte{0xBE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xE7, 0xFF},
+				[]byte{0x68, 0x67, 0x00, 0x6F, 0xFF},
+				[]byte{0x65, 0x67, 0x00, 0x8F, 0xFF},
+			),
+			wantPos: position.Position{X: 101, Y: 200, Z: 7},
+			ground: []position.Position{
+				{X: 93, Y: 195, Z: 7},
+				{X: 93, Y: 194, Z: 7},
+			},
+			absent: []position.Position{
+				{X: 92, Y: 195, Z: 7},
+				{X: 92, Y: 194, Z: 7},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newView()
+			v.Pos = tc.start
+			v.Self = 42
+			if _, err := parsePayload(tc.packet, v, testInfo); err != nil || v.Pos != tc.wantPos {
+				t.Fatalf("position = %v, want %v; err %v", v.Pos, tc.wantPos, err)
+			}
+			for _, pos := range tc.ground {
+				if !sameIDs(clientIDs(v, pos), []uint16{cidGround}) {
+					t.Fatalf("tile %v = %v, want ground", pos, clientIDs(v, pos))
+				}
+			}
+			for _, pos := range tc.absent {
+				if got := clientIDs(v, pos); len(got) != 0 {
+					t.Fatalf("tile %v = %v, want empty", pos, got)
+				}
+			}
+		})
+	}
+}

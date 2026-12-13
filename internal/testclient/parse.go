@@ -40,6 +40,7 @@ type View struct {
 
 	moveFrom   position.Position
 	moved      bool
+	shiftPos   bool    // A floor opcode in this packet changed Z, so a later row is another step.
 	specials   int     // Map edges that still use the old origin after 0xBE or 0xBF.
 	specialOps [2]byte // West and north after ascending. East and south after descending.
 }
@@ -90,7 +91,7 @@ func parsePayload(payload []byte, v *View, info ItemInfo) ([]Event, error) {
 	p := &parser{m: netmsg.NewNetworkMessage(), v: v, info: info}
 	copy(p.m.BodyBuffer(), payload)
 	p.m.SetReceived(len(payload))
-	v.moved, v.specials = false, 0
+	v.moved, v.specials, v.shiftPos = false, 0, false
 	for p.m.Remaining() > 0 && p.err == nil {
 		op := p.m.PeekU8() // A failed read can occur before an event is emitted.
 		if !p.opcode() {
@@ -270,6 +271,21 @@ func (p *parser) slice(op byte) {
 		special = true
 		v.specials--
 	}
+	// The pair that repairs the floor change is not a step. A row after that pair is.
+	if v.shiftPos && !special {
+		switch op {
+		case 0x65:
+			v.Pos.Y--
+		case 0x66:
+			v.Pos.X++
+		case 0x67:
+			v.Pos.Y++
+		case 0x68:
+			v.Pos.X--
+		}
+		cur = v.Pos
+		z, nx, ny = int(cur.Z), int(cur.X), int(cur.Y)
+	}
 	switch op {
 	case 0x65:
 		if special {
@@ -301,16 +317,23 @@ func (p *parser) slice(op byte) {
 func (p *parser) floorUp() {
 	v := p.v
 	v.specials, v.specialOps = 2, [2]byte{0x68, 0x65}
+	// A step that stays on this floor shares the packet with the stairs.
+	// Only a 0x6D that already changed Z accounts for the ascent.
+	floorSet := v.moved && v.moveFrom.Z != v.Pos.Z
 	newZ := int(v.Pos.Z)
-	if !v.moved { // Without 0x6D, the ascent changed only Z.
+	if !floorSet {
 		newZ = int(v.Pos.Z) - 1
 		v.Pos.Z = uint16(newZ)
+		v.shiftPos = true
 	}
 	ox, oy := int(v.moveFrom.X), int(v.moveFrom.Y)
 	oz := newZ + 1
-	if v.moved {
+	if floorSet {
 		oz = int(v.moveFrom.Z)
 	} else {
+		// Rows after this opcode still read moveFrom. They belong to the
+		// position before the floor change, not to an earlier step.
+		v.moveFrom.X, v.moveFrom.Y = v.Pos.X, v.Pos.Y
 		ox, oy = int(v.Pos.X), int(v.Pos.Y)
 	}
 	p.skip = 0
@@ -327,15 +350,22 @@ func (p *parser) floorUp() {
 func (p *parser) floorDown() {
 	v := p.v
 	v.specials, v.specialOps = 2, [2]byte{0x66, 0x67}
+	// Descending from 7 to 8 has no 0x6D. A same-floor step earlier in the
+	// packet must not hide that change, or the next step never matches.
+	floorSet := v.moved && v.moveFrom.Z != v.Pos.Z
 	newZ := int(v.Pos.Z)
 	var oldZ int
 	ox, oy := int(v.moveFrom.X), int(v.moveFrom.Y)
-	if v.moved {
+	if floorSet {
 		oldZ = int(v.moveFrom.Z)
-	} else { // Descending from 7 to 8 without 0x6D changes only Z.
+	} else {
 		newZ = int(v.Pos.Z) + 1
 		oldZ = int(v.Pos.Z)
 		v.Pos.Z = uint16(newZ)
+		v.shiftPos = true
+		// Rows after this opcode still read moveFrom. They belong to the
+		// position before the floor change, not to an earlier step.
+		v.moveFrom.X, v.moveFrom.Y = v.Pos.X, v.Pos.Y
 		ox, oy = int(v.Pos.X), int(v.Pos.Y)
 	}
 	p.skip = 0
@@ -440,6 +470,9 @@ func (p *parser) move(e *Event) {
 	if self {
 		v.moveFrom, v.moved = e.Old, true
 		v.Pos = e.Pos
+		// 0x6D already places the player. A later row is that step's edge,
+		// not another step left over from a floor change earlier in the packet.
+		v.shiftPos = false
 	}
 }
 
