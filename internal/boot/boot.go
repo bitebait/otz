@@ -43,6 +43,8 @@ type Options struct {
 	// beforeLoadSpawns lets boot tests observe startup and substitute the spawn XML.
 	beforeLoadSpawns func(*Server, *otbm.Header)
 	listen           func(netip.AddrPort) (net.Listener, error)
+	hostname         func() (string, error)
+	hostAddrs        func(string) []netip.Addr
 	preparedDatapack *bootDatapack
 }
 

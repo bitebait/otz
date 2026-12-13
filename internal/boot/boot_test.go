@@ -394,9 +394,10 @@ func TestBootLoadsDatapackAndStartsLoopbackListeners(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^\[\d\d:\d\d:\d\d\] > Map descriptions:\r?$`).MatchString(out) {
 		t.Error("map descriptions header has trailing space or is missing")
 	}
+	// The loopback boot may print no local addresses; TestIPListLocalAddressLine pins the exact line.
 	for _, line := range strings.Split(out, "\n") {
 		if strings.Contains(line, "> Local IP address(es): ") &&
-			!regexp.MustCompile(`^\[\d\d:\d\d:\d\d\] > Local IP address\(es\): \S+(, \S+)*\r?$`).MatchString(line) {
+			!regexp.MustCompile(`^\[\d\d:\d\d:\d\d\] > Local IP address\(es\): [^\s,]+(, [^\s,]+)*\r?$`).MatchString(line) {
 			t.Errorf("local address line has the wrong separators: %q", line)
 		}
 	}

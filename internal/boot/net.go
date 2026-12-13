@@ -92,9 +92,16 @@ func (s *Server) ipList() ([]netip.Addr, error) {
 
 	list = append(list, loop)
 	if !cfg.Bool(config.BindOnlyGlobalAddress) {
-		if host, err := hostname(); err == nil {
+		lookupName, lookupAddrs := s.opts.hostname, s.opts.hostAddrs
+		if lookupName == nil {
+			lookupName = os.Hostname
+		}
+		if lookupAddrs == nil {
+			lookupAddrs = lookupHostAddrs
+		}
+		if host, err := lookupName(); err == nil {
 			var shown []string
-			for _, a := range hostAddrs(host) {
+			for _, a := range lookupAddrs(host) {
 				if a == global {
 					continue
 				}
@@ -339,9 +346,7 @@ func loginLimits(cfg *config.Config) server.Limits {
 
 func msToWholeSecs(ms int32) time.Duration { return time.Duration(ms/1000) * time.Second }
 
-func hostname() (string, error) { return os.Hostname() }
-
-func hostAddrs(host string) []netip.Addr {
+func lookupHostAddrs(host string) []netip.Addr {
 	ips, err := net.LookupIP(host)
 	if err != nil {
 		return nil
