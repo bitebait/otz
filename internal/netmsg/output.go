@@ -99,6 +99,32 @@ func (o *OutputMessage) OutputBuffer() []byte {
 	return o.buf[o.start : int(o.start)+int(o.size)]
 }
 
+// WireSize is the framed length Finish would write for flags.
+// It does not encrypt, checksum, pad the buffer, or move the header cursor.
+// The result stays within MaxSize.
+func (o *OutputMessage) WireSize(f SendFlags) uint16 {
+	if o == nil {
+		return 0
+	}
+	if f.Raw {
+		return o.Size()
+	}
+	n := int(o.Size()) + 2
+	if f.Encrypt && n%8 != 0 {
+		n += 8 - n%8
+	}
+	if f.Checksum {
+		n += 6
+	}
+	if n > MaxSize {
+		n = MaxSize
+	}
+	if n < 0 {
+		n = 0
+	}
+	return uint16(n)
+}
+
 // Finish returns a view valid until Release. Reserved space guarantees room for XTEA padding.
 func (o *OutputMessage) Finish(f SendFlags) []byte {
 	if f.Raw {

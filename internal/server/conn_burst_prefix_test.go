@@ -351,7 +351,7 @@ func emitProof(t *testing.T, doc proofDocument) {
 		t.Fatalf("proof json: %v", err)
 	}
 	if *proofRunIDFlag != "" || *proofOutFlag != "" {
-		fmt.Printf("partial-write-proof %s\n", raw)
+		t.Logf("partial-write-proof %s", raw)
 	}
 	if *proofOutFlag == "" {
 		return

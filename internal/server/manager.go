@@ -66,6 +66,7 @@ type Options struct {
 	ReadTimeout        time.Duration // 30 s per read in r3777.
 	WriteTimeout       time.Duration // 30 s per write in r3777.
 	WriteQueue         int           // Frame queue capacity. r3777 uses a threshold of 100.
+	ObserveWriteQueue  bool          // Keep a pointer-free ring of queued frame sizes. Send skips it when false.
 	MaxConns           int           // Includes connections pending admission. Zero disables it.
 	PoisonRecv         bool          // Overwrite receive buffers after callbacks in tests.
 	StopGrace          time.Duration // r3777 shutdown grace period is 3 s.

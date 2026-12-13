@@ -65,6 +65,12 @@ type Conn struct {
 	out       chan outFrame
 	outStaged int // Frames prepared for a burst behind the active frame.
 
+	// qSlots counts frames that still occupy an admission slot.
+	// Nil means observation is off, so Send does not touch the ring.
+	qSlots []writeQueueSlot
+	qHead  int
+	qCount int
+
 	ctx    context.Context // Cancelled when closing starts, before queued writes drain.
 	cancel context.CancelFunc
 
@@ -87,6 +93,9 @@ func newConn(m *Manager, nc net.Conn, p *port) *Conn {
 		out:        make(chan outFrame, m.opts.WriteQueue),
 		readerDone: make(chan struct{}),
 		done:       make(chan struct{}),
+	}
+	if m.opts.ObserveWriteQueue {
+		c.qSlots = make([]writeQueueSlot, cap(c.out))
 	}
 	c.peer = tcpAddr(nc.RemoteAddr())
 	_, c.proxied = nc.(*forwardedConn)
@@ -166,6 +175,10 @@ func (c *Conn) Send(msg *netmsg.OutputMessage) bool {
 		return false
 	}
 	f := outFrame{msg: msg, flags: c.SendFlags(), queuedAt: c.m.queueStamp(c.m.now())}
+	var wire uint16
+	if c.qSlots != nil {
+		wire = msg.WireSize(f.flags)
+	}
 	c.mu.Lock()
 	if c.closing.Load() {
 		c.mu.Unlock()
@@ -174,6 +187,9 @@ func (c *Conn) Send(msg *netmsg.OutputMessage) bool {
 	}
 	if len(c.out)+c.outStaged < cap(c.out) {
 		c.out <- f
+		if c.qSlots != nil {
+			c.pushQueueLocked(f.queuedAt, wire)
+		}
 		c.mu.Unlock()
 		return true
 	}
@@ -560,6 +576,9 @@ func (c *Conn) nextOutFrame(backlog *writeBacklog) (outFrame, bool) {
 		return f, true
 	}
 	f, ok := <-c.out
+	if ok {
+		c.popQueueHead()
+	}
 	return f, ok
 }
 
@@ -582,6 +601,7 @@ func (c *Conn) releaseStaged(n int) {
 	if n > 0 {
 		c.mu.Lock()
 		c.outStaged -= n
+		c.popQueueLocked(n)
 		c.mu.Unlock()
 	}
 }
@@ -679,6 +699,7 @@ func (c *Conn) writeBurstPrefix(buf []byte, boundaries []frameBoundary, oldest i
 	if err != nil {
 		c.finishCloseLocked(true, CloseWriteError)
 		c.outStaged -= staged
+		c.popQueueLocked(staged)
 		c.mu.Unlock()
 		_ = c.nc.Close()
 		return 0, 0, false
@@ -690,7 +711,9 @@ func (c *Conn) writeBurstPrefix(buf []byte, boundaries []frameBoundary, oldest i
 			completedFrames++
 		}
 	}
-	c.outStaged -= min(completedFrames, staged)
+	released := min(completedFrames, staged)
+	c.outStaged -= released
+	c.popQueueLocked(released)
 	c.mu.Unlock()
 	return bytesWritten, completedFrames, true
 }
