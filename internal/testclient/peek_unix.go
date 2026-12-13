@@ -2,7 +2,7 @@
 
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package testclient_test
+package testclient
 
 import (
 	"errors"
@@ -10,12 +10,12 @@ import (
 	"syscall"
 )
 
-// peekQueued reports bytes the kernel already holds.
+// PeekQueued reports bytes the kernel already holds.
 // MSG_PEEK with MSG_DONTWAIT does not consume those bytes and does not wait.
-func peekQueued(c net.Conn) (int, error) {
+func PeekQueued(c net.Conn) (int, error) {
 	sc, ok := c.(syscall.Conn)
 	if !ok {
-		return 0, errPeekUnsupported
+		return 0, ErrPeekUnsupported
 	}
 	raw, err := sc.SyscallConn()
 	if err != nil {

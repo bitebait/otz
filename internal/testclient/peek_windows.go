@@ -2,7 +2,7 @@
 
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package main
+package testclient
 
 import (
 	"net"
@@ -12,15 +12,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// FIONREAD reports bytes already queued. A receive with no overlapped result
-// waits on a quiet Windows socket, so the probe must not post one.
-const fionread = 0x4004667f
-
-// peekQueued reports bytes the kernel already holds without reading them.
-func peekQueued(c net.Conn) (int, error) {
+// PeekQueued reports bytes the kernel already holds without reading them.
+// FIONREAD does not post a receive, so a quiet Windows socket does not wait.
+func PeekQueued(c net.Conn) (int, error) {
 	sc, ok := c.(syscall.Conn)
 	if !ok {
-		return 0, errPeekUnsupported
+		return 0, ErrPeekUnsupported
 	}
 	raw, err := sc.SyscallConn()
 	if err != nil {
