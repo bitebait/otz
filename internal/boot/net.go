@@ -93,17 +93,17 @@ func (s *Server) ipList() ([]netip.Addr, error) {
 	list = append(list, loop)
 	if !cfg.Bool(config.BindOnlyGlobalAddress) {
 		if host, err := hostname(); err == nil {
-			var shown strings.Builder
+			var shown []string
 			for _, a := range hostAddrs(host) {
 				if a == global {
 					continue
 				}
 				list = append(list, a)
 				push(ServerIP{IP: encodeIP(a), Mask: 0x0000FFFF})
-				shown.WriteString(a.String() + "\t")
+				shown = append(shown, a.String())
 			}
-			if shown.Len() > 0 {
-				s.out.line("> Local IP address(es): " + shown.String())
+			if len(shown) > 0 {
+				s.out.line("> Local IP address(es): " + strings.Join(shown, ", "))
 			}
 		}
 		push(ServerIP{IP: localhostConst, Mask: 0xFFFFFFFF})
@@ -216,11 +216,11 @@ func (s *Server) bindServices() error {
 	addClient(game.Service(), cfg.Number(config.GamePort))
 	addClient(protologin.NewOldGameService(oldDeps), cfg.Number(config.LoginPort))
 
-	s.out.printf("> Bound ports: ")
+	ports := make([]string, 0, 8)
 	for _, p := range sm.Ports() {
-		s.out.printf("%d\t", p)
+		ports = append(ports, strconv.Itoa(int(p)))
 	}
-	s.out.line("")
+	s.out.line("> Bound ports: " + strings.Join(ports, ", "))
 	return nil
 }
 

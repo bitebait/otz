@@ -47,6 +47,7 @@
 - **Lua diagnostics:** missing Lua API logs now identify the source file, line, API name, and callback when known, with each Lua VM summarizing repeats and errors beyond 256 distinct keys that it suppresses in a 60-second window. The VM logs the summary on its next diagnostic after the window expires or at shutdown.
 - Console timestamps use `HH:MM:SS`, and log files and chat channel logs use `DD/MM/YYYY HH:MM:SS`. Item authorship dates keep their original format.
 - The `outputLog` setting accepts short file names, and `--check` applies the same rule. An empty value, `0`, `false` and `no` disable the output log. An installation that uses a file literally named `false` must rename it or give a path.
+- Startup lists of local addresses and bound ports use a comma and a space instead of tabs.
 
 ## v0.1.0 — 2026-12-08
 

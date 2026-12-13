@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -384,6 +385,16 @@ func TestBootLoadsDatapackAndStartsLoopbackListeners(t *testing.T) {
 	for _, bad := range []string{"> ERROR", "[Error", "FATAL", "panic"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("console has %q", bad)
+		}
+	}
+	// Lists use comma and space, with no tab or trailing separator.
+	if !regexp.MustCompile(`(?m)^\[\d\d:\d\d:\d\d\] > Bound ports: \d+(, \d+)*\r?$`).MatchString(out) {
+		t.Errorf("bound ports line has the wrong separators:\n%s", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "> Local IP address(es): ") &&
+			!regexp.MustCompile(`^\[\d\d:\d\d:\d\d\] > Local IP address\(es\): \S+(, \S+)*\r?$`).MatchString(line) {
+			t.Errorf("local address line has the wrong separators: %q", line)
 		}
 	}
 
