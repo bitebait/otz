@@ -129,6 +129,22 @@ func (c *Conn) PeerAddr() netip.AddrPort { return c.peer }
 // Manager returns the server that owns the connection.
 func (c *Conn) Manager() *Manager { return c.m }
 
+// AdmissionTicketID returns the fence ticket recorded for this socket.
+// The copy is taken under the controller lock that records the ticket. Zero means there is none.
+func (c *Conn) AdmissionTicketID() uint64 {
+	if c == nil || c.m == nil {
+		return 0
+	}
+	a := c.m.admission()
+	if a == nil {
+		return 0
+	}
+	a.mu.Lock()
+	id := c.admissionID
+	a.mu.Unlock()
+	return id
+}
+
 // ReadTimeout is the per-read deadline of this connection.
 func (c *Conn) ReadTimeout() time.Duration { return c.m.opts.ReadTimeout }
 

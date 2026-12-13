@@ -116,10 +116,38 @@ func New(d Deps) *Server {
 func (s *Server) Service() server.Service {
 	return server.Service{
 		ID: ProtocolID, SingleSocket: true, Checksum: true, Name: "game protocol",
-		New: func(c *server.Conn) server.Protocol { return s.newSession(c) },
+		New: func(c *server.Conn) server.Protocol {
+			session := s.newSession(c)
+			if session == nil {
+				return nil
+			}
+			return session
+		},
 	}
 }
 
 func (s *Server) newSession(c *server.Conn) *Session {
-	return &Session{srv: s, d: &s.d, conn: c, inflight: make(chan struct{}, sessionTaskLimit)}
+	session := &Session{srv: s, d: &s.d, conn: c, inflight: make(chan struct{}, sessionTaskLimit)}
+	id := c.AdmissionTicketID()
+	if id == 0 {
+		return session
+	}
+	if !s.queueAdmissionBind(id, session) {
+		return nil
+	}
+	return session
+}
+
+// queueAdmissionBind posts the client attachment. The task keeps the copied id and the session.
+// It does not read the socket. A rejected post drops the session.
+func (s *Server) queueAdmissionBind(id uint64, session *Session) bool {
+	game := s.d.Game
+	queue := s.d.Queue
+	if game == nil || queue == nil || id == 0 {
+		return false
+	}
+	return queue.Post(func() {
+		// A finished ticket rejects the bind. The session still exists and login stays closed.
+		_ = game.BindAdmissionClient(id, session)
+	})
 }
