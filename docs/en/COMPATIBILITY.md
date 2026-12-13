@@ -50,6 +50,8 @@ While preserving expected TFS 0.4 gameplay, OTZ fixes defects inherited from the
 | **Admin commands (`/attr`, `/reload`)** | On GCC builds, `/attr destination x y z` saved `z, y, x`, `rates` and `execute` were reversed, `uid` accepted invalid ranges, and negative `balance` wrapped around; `/reload mods` and `/reload all` failed. | Uses expected argument order in `/attr`, validates `uid` in `1000..65535`, clamps negative balance to `0`, and supports `/reload mods` and `/reload all`. |
 | **Logs & 8.60 accents** | Talkaction logs failed silently when `logs/talkactions/` did not exist; UTF-8 text broke accents on official 8.60 clients. | Creates `logs/talkactions/` automatically and converts display text and names to Latin-1 with `clientEncoding = "latin1"` without corrupting legacy bytes. |
 
+Item movement keeps the original rules by default. The optional [item movement cooldown](OPERATIONS.md) applies only to player item moves on the ground or between a slot and the tile under them. Container moves, houses, active trades, staff with item-movement privileges, and moves made by NPCs or scripts are exempt.
+
 ## OTX2 and TFS 0.3.7
 
 - **TFS 0.3.7:** automated tests cover the [opt-in features](MIGRATION.md#native-and-opt-in-features) (such as Cast and monster field options); a full 0.3.7 datapack run is still pending.

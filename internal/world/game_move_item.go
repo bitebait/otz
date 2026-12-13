@@ -638,12 +638,18 @@ func absInt(v int32) int32 {
 }
 
 func (g *Game) playerMoveItem(pid uint32, fromPos position.Position, spriteID uint16, fromStack int16, toPos position.Position, count uint8) bool {
+	return g.continuePlayerItemMove(pid, fromPos, spriteID, fromStack, toPos, count, false)
+}
+
+func (g *Game) continuePlayerItemMove(pid uint32, fromPos position.Position, spriteID uint16, fromStack int16, toPos position.Position, count uint8, antiPushCharged bool) bool {
 	p := g.livePlayer(pid)
 	if p == nil || p.HasFlag(enums.PlayerFlag_CannotMoveItems) {
 		return false
 	}
 	if !p.canDoAction() {
-		p.setActionTask(time.Duration(p.nextActionTime())*time.Millisecond, func() { g.playerMoveItem(pid, fromPos, spriteID, fromStack, toPos, count) })
+		p.setActionTask(time.Duration(p.nextActionTime())*time.Millisecond, func() {
+			g.continuePlayerItemMove(pid, fromPos, spriteID, fromStack, toPos, count, antiPushCharged)
+		})
 		return false
 	}
 	p.setNextActionTask(0)
@@ -665,6 +671,17 @@ func (g *Game) playerMoveItem(pid uint32, fromPos position.Position, spriteID ui
 	}
 	mapTo, playerPos, mapFrom := toTile.pos, p.Position(), fromTile.pos
 	throwAnywhere := p.HasCustomFlag(enums.PlayerCustomFlag_CanThrowAnywhere)
+	moveFromFar := p.HasCustomFlag(enums.PlayerCustomFlag_CanMoveFromFar)
+	var antiPushDelayMS int64
+	if cfg := g.cfg(); !antiPushCharged && cfg != nil {
+		if delay := cfg.GameplayOptIn().AntiPushDelay; delay > 0 && !throwAnywhere && !moveFromFar && g.antiPushApplies(p, move, fromTile, toTile) {
+			if p.antiPushUntilMS != 0 && g.now() < p.antiPushUntilMS {
+				p.SendCancelMessage(enums.RET_YOUAREEXHAUSTED)
+				return false
+			}
+			antiPushDelayMS = int64(delay)
+		}
+	}
 	if playerPos.Z > mapFrom.Z && !throwAnywhere {
 		p.SendCancelMessage(enums.RET_FIRSTGOUPSTAIRS)
 		return false
@@ -673,14 +690,13 @@ func (g *Game) playerMoveItem(pid uint32, fromPos position.Position, spriteID ui
 		p.SendCancelMessage(enums.RET_FIRSTGODOWNSTAIRS)
 		return false
 	}
-	moveFromFar := p.HasCustomFlag(enums.PlayerCustomFlag_CanMoveFromFar)
 	if !position.AreInRange3(1, 1, 0, playerPos, mapFrom) && !moveFromFar {
 		fpp := newFindPathParams()
 		fpp.minTargetDist, fpp.maxTargetDist = 0, 1
 		if path, ok := g.getPathToEx(&p.Creature, item.Position(), fpp); ok {
 			g.postTask(func() { g.PlayerAutoWalk(pid, path) })
 			p.setNextWalkActionTask(&walkTask{delay: time.Duration(p.stepDuration()) * time.Millisecond,
-				fn: func() { g.playerMoveItem(pid, fromPos, spriteID, fromStack, toPos, count) }})
+				fn: func() { g.continuePlayerItemMove(pid, fromPos, spriteID, fromStack, toPos, count, antiPushCharged) }})
 			return true
 		}
 		p.SendCancelMessage(enums.RET_THEREISNOWAY)
@@ -699,30 +715,7 @@ func (g *Game) playerMoveItem(pid uint32, fromPos position.Position, spriteID ui
 			}
 		}
 		if !position.AreInRange3(1, 1, 0, playerPos, mapTo) && !moveFromFar {
-			walkPos := mapTo
-			if toTile.hasProperty(ISVERTICAL) {
-				walkPos.X++
-			}
-			if toTile.hasProperty(ISHORIZONTAL) {
-				walkPos.Y++
-			}
-			itemPos, itemStack := fromPos, fromStack
-			if fromPos.X != 0xFFFF && position.AreInRange3(1, 1, 0, mapFrom, p.Position()) && !position.AreInRange3(1, 1, 0, mapFrom, walkPos) {
-				rv, moved := g.internalMoveItem(&p.Creature, fromCyl, cyl{p: p}, item, indexWhereever, uint32(count), 0)
-				if rv != enums.RET_NOERROR {
-					p.SendCancelMessage(rv)
-					return false
-				}
-				itemPos, itemStack = g.itemPosition(moved)
-			}
-			if path, ok := g.getPathTo(&p.Creature, walkPos, -1); ok {
-				g.postTask(func() { g.PlayerAutoWalk(pid, path) })
-				p.setNextWalkActionTask(&walkTask{delay: time.Duration(p.stepDuration()) * time.Millisecond,
-					fn: func() { g.playerMoveItem(pid, itemPos, spriteID, itemStack, toPos, count) }})
-				return true
-			}
-			p.SendCancelMessage(enums.RET_THEREISNOWAY)
-			return false
+			return g.walkToHangItem(p, move, spriteID, fromStack, fromTile, toTile, count, antiPushDelayMS, antiPushCharged)
 		}
 	}
 	if !throwAnywhere {
@@ -740,7 +733,7 @@ func (g *Game) playerMoveItem(pid uint32, fromPos position.Position, spriteID ui
 			return false
 		}
 	}
-	return g.tryPlayerItemMove(p, pid, move, fromTile, toTile, count)
+	return g.tryPlayerItemMove(p, pid, move, fromTile, toTile, count, antiPushDelayMS)
 }
 
 type playerItemMove struct {
@@ -765,7 +758,7 @@ func (g *Game) resolvePlayerItemMove(p *Player, fromPos position.Position, sprit
 	return playerItemMove{fromPos: fromPos, toPos: toPos, from: from, to: to, item: item, toIndex: toIndex}
 }
 
-func (g *Game) tryPlayerItemMove(p *Player, pid uint32, move playerItemMove, fromTile, toTile *Tile, count uint8) bool {
+func (g *Game) tryPlayerItemMove(p *Player, pid uint32, move playerItemMove, fromTile, toTile *Tile, count uint8, antiPushDelayMS int64) bool {
 	item, fromCyl, toCyl := move.item, move.from, move.to
 	actorTile := p.tile
 	originalParent, _ := itemCyl(item)
@@ -784,7 +777,14 @@ func (g *Game) tryPlayerItemMove(p *Player, pid uint32, move playerItemMove, fro
 		p.SendCancelMessage(enums.RET_NOTPOSSIBLE)
 		return false
 	}
+	var beforeCount uint16
+	if antiPushDelayMS > 0 {
+		beforeCount = item.ItemCount()
+	}
 	rv, _ := g.internalMoveItem(&p.Creature, fromCyl, toCyl, item, move.toIndex, uint32(count), 0)
+	if antiPushDelayMS > 0 {
+		g.chargeAntiPush(p, item, currentParent, beforeCount, antiPushDelayMS)
+	}
 	if rv == enums.RET_NOERROR {
 		return true
 	}

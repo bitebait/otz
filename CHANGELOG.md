@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Set `antiPushDelay` in milliseconds to limit how often players can move items between ground tiles or between an inventory slot and the tile under them. The setting is off by default and can be reloaded.
 - When the daily global save continues after house rent charges finish without error, with the ordered world save and the rent service enabled, monster XML is prepared off the game queue. The current catalog stays in use until that reload is applied. On shutdown, a file read already in progress can return, and preparation checks cancellation before the next file.
 - A full reload reads and parses each monster XML file once, then applies those documents again after spells reload.
 - World saves skip unchanged house ownership, access lists, and items after a successful save.

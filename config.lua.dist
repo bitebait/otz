@@ -400,6 +400,10 @@ adminEncryptionData = ""
 -- deletePlayersWithMonsterName = true
 -- inviteExhaustMs = 2000
 
+-- Delay in milliseconds between player item moves on the ground or between a
+-- slot and the tile under the player. Zero disables it.
+antiPushDelay = 0
+
 -- OpenTibia tile limits. Set the matching values above, or enable these.
 -- tileLimit = 64
 -- protectionTileLimit = 64

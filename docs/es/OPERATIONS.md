@@ -14,11 +14,14 @@ Los ajustes de `deploy/config.production.lua` no cambian tu mapa, tu base de dat
 | Account Manager | `accountManager`, `accountManagerMaxAccountsPerIP`, `accountManagerWindowSeconds` | El perfil mantiene activo el Account Manager del juego (`accountManager = true`). Por defecto permite crear hasta 5 cuentas por IP cada hora. |
 | Nombres y apariencia | `reservedNamePatterns`, `forbiddenNames`, `deletePlayersWithMonsterName`, `enforceOutfitColorMax`, `inviteExhaustMs` | Protege nombres reservados, rechaza nombres de monstruos, rechaza colores de outfit inválidos y limita la frecuencia de invitaciones de party. |
 | Ítems por tile | `tileLimit`, `protectionTileLimit`, `houseTileLimit` | Limita los ítems por tile, también en zona de protección y en casas. |
+| Movimiento de ítems | `antiPushDelay = 0` | Un entero positivo en milisegundos limita la frecuencia con la que cada jugador puede mover ítems entre casillas distintas o entre una ranura del inventario y la casilla que ocupa. |
 | Contraseñas | `encryptionType = "bcrypt"`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | Guarda las contraseñas nuevas con `bcrypt` y actualiza las antiguas cuando el jugador entra. |
 | Observabilidad | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | El perfil de producción activa las métricas en loopback por defecto. También puedes registrar las llamadas Lua y los ciclos del juego que tarden demasiado. |
 | PROXY protocol | `proxyProtocol`, `proxyTrustedCIDRs` | Bloque comentado: actívalo solo detrás de un proxy de confianza. |
 
 El modo espectador de Cast está activado por defecto. Con `displayPlayersLogging = true`, la consola del servidor escribe las líneas de entrada y salida de los jugadores. Las opciones adicionales de Cast, AutoLoot, el filtro de publicidad y otras opciones de juego están comentadas en `config.lua.dist`.
+
+Al recargar `config.lua`, el nuevo intervalo se aplica al siguiente traslado efectivo. Con cero, el límite se desactiva de inmediato. Si se vuelve a activar antes de que venza un intervalo anterior, se conserva su plazo original.
 
 ### Contraseñas
 

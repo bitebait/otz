@@ -14,11 +14,14 @@ The production settings in `deploy/config.production.lua` do not change your map
 | Account Manager | `accountManager`, `accountManagerMaxAccountsPerIP`, `accountManagerWindowSeconds` | The profile keeps the in-game Account Manager on (`accountManager = true`), with a default limit of 5 new accounts per IP per hour. |
 | Names and appearance | `reservedNamePatterns`, `forbiddenNames`, `deletePlayersWithMonsterName`, `enforceOutfitColorMax`, `inviteExhaustMs` | Protects reserved names, rejects monster names and invalid outfit colors, and limits how often party invitations can be sent. |
 | Items per tile | `tileLimit`, `protectionTileLimit`, `houseTileLimit` | Caps the items on a tile, including protection zones and houses. |
+| Item movement | `antiPushDelay = 0` | A positive integer in milliseconds limits how often each player can move items between different ground tiles or between an inventory slot and the tile under them. |
 | Passwords | `encryptionType = "bcrypt"`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | Stores new passwords with `bcrypt` and upgrades old ones when the player logs in. |
 | Observability | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | The production profile enables metrics on loopback by default. Slow Lua callbacks and game ticks can be logged. |
 | PROXY protocol | `proxyProtocol`, `proxyTrustedCIDRs` | Commented block: enable it only behind a trusted proxy. |
 
 Cast spectator mode is enabled by default. When `displayPlayersLogging = true`, player login and logout lines are written to the server console. Optional Cast settings, AutoLoot, chat filtering, and other optional gameplay settings are commented out in `config.lua.dist`.
+
+Reloading `config.lua` applies the new delay to the next successful transfer. Zero disables the check immediately. If you reenable it before a prior cooldown expires, that cooldown keeps its original end time.
 
 ### Passwords
 

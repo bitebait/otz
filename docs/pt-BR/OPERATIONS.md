@@ -14,11 +14,14 @@ Os ajustes de `deploy/config.production.lua` não alteram seu mapa, seu banco ne
 | Account Manager | `accountManager`, `accountManagerMaxAccountsPerIP`, `accountManagerWindowSeconds` | O perfil mantém o Account Manager do jogo ligado (`accountManager = true`), com limite padrão de 5 novas contas por IP a cada hora. |
 | Nomes e aparência | `reservedNamePatterns`, `forbiddenNames`, `deletePlayersWithMonsterName`, `enforceOutfitColorMax`, `inviteExhaustMs` | Protege nomes reservados, recusa nomes de monstros, rejeita cores de outfit inválidas e limita a frequência de convites de party. |
 | Itens por tile | `tileLimit`, `protectionTileLimit`, `houseTileLimit` | Limita os itens por tile, inclusive em zona de proteção e em casas. |
+| Movimento de itens | `antiPushDelay = 0` | Um inteiro positivo em milissegundos limita a frequência com que cada jogador pode mover itens entre tiles distintos ou entre um slot do inventário e o tile em que está. |
 | Senhas | `encryptionType = "bcrypt"`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | Grava senhas novas com `bcrypt` e atualiza as antigas quando o jogador entra. |
 | Observabilidade | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | O perfil de produção ativa as métricas em loopback por padrão. Você também pode registrar chamadas Lua e ciclos do jogo que demorarem demais. |
 | PROXY protocol | `proxyProtocol`, `proxyTrustedCIDRs` | Bloco comentado: ative só atrás de um proxy confiável. |
 
 O modo espectador do Cast vem ligado por padrão. Com `displayPlayersLogging = true`, o console do servidor escreve as linhas de login e logout dos jogadores. As opções extras do Cast, o AutoLoot, o filtro de anúncios e outras opções de jogo ficam comentados no `config.lua.dist`.
+
+Ao recarregar o `config.lua`, o novo intervalo vale a partir da próxima transferência efetiva. Zero desativa o limite na hora. Se você reativar o limite antes de um intervalo anterior vencer, ele mantém o prazo original.
 
 ### Senhas
 

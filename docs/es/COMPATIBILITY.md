@@ -50,6 +50,8 @@ Conservando las reglas de juego esperadas de TFS 0.4, OTZ corrige fallos heredad
 | **Comandos `/attr` y `/reload`** | En compilaciones GCC, `/attr destination x y z` guardaba `z, y, x`, `rates` y `execute` salían invertidos, `uid` aceptaba rangos inválidos y `balance` negativo desbordaba; `/reload mods` y `/reload all` fallaban. | Usa el orden natural en `/attr`, valida `uid` en `1000..65535`, limita `balance` negativo a `0` y admite `/reload mods` y `/reload all`. |
 | **Logs y acentos en clientes 8.60** | Los logs de talkactions fallaban en silencio si faltaba `logs/talkactions/`; los textos en UTF-8 rompían acentos en clientes oficiales 8.60. | Crea `logs/talkactions/` automáticamente y convierte textos y nombres a Latin-1 con `clientEncoding = "latin1"` sin dañar bytes heredados. |
 
+Por defecto, el movimiento de ítems conserva las reglas originales. El [intervalo opcional entre movimientos](OPERATIONS.md) solo afecta a los ítems que mueve un jugador en el suelo o entre una ranura y la casilla que ocupa. Quedan exentos los contenedores, las casas, los intercambios activos, el personal con permisos de movimiento y las acciones de NPC o scripts.
+
 ## OTX2 y TFS 0.3.7
 
 - **TFS 0.3.7:** las pruebas automatizadas cubren las [funciones opcionales](MIGRATION.md#funciones-nativas-y-opcionales) (como Cast y opciones de fields para monstruos); queda pendiente probar un datapack completo de 0.3.7.

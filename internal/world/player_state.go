@@ -112,6 +112,7 @@ type Player struct {
 	shop              *shopWindow
 	shopClosing       bool
 	trade             playerTrade
+	antiPushUntilMS   int64
 	transferContainer *Item
 
 	rec                             *persist.PlayerRecord // The loaded record is the base for saves so untouched fields survive a round trip.

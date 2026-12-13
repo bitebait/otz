@@ -94,7 +94,7 @@ func readAutoLoot(g *globalReader) (AutoLootOptions, error) {
 		}
 	}
 	if s.UseMaxAbsorbAll {
-		maxAbsorb, err := autoLootInteger(g, "maxAbsorbPercent", 100, 0, 100)
+		maxAbsorb, err := strictGlobalInteger(g, "maxAbsorbPercent", 100, 0, 100)
 		if err != nil {
 			return s, err
 		}
@@ -104,15 +104,15 @@ func readAutoLoot(g *globalReader) (AutoLootOptions, error) {
 		return s, nil
 	}
 
-	s.MaxItems, err = autoLootInteger(g, "autoLootMaxItems", 10, 0, 40)
+	s.MaxItems, err = strictGlobalInteger(g, "autoLootMaxItems", 10, 0, 40)
 	if err != nil {
 		return s, err
 	}
-	s.MaxItemsPremium, err = autoLootInteger(g, "autoLootMaxItemsPremium", 20, s.MaxItems, 40)
+	s.MaxItemsPremium, err = strictGlobalInteger(g, "autoLootMaxItemsPremium", 20, s.MaxItems, 40)
 	if err != nil {
 		return s, err
 	}
-	key, err := autoLootInteger(g, "autoLootStorageKey", 9000000, 1, math.MaxInt32)
+	key, err := strictGlobalInteger(g, "autoLootStorageKey", 9000000, 1, math.MaxInt32)
 	if err != nil {
 		return s, err
 	}
@@ -136,7 +136,7 @@ func readAutoLoot(g *globalReader) (AutoLootOptions, error) {
 	return s, nil
 }
 
-func autoLootInteger(g *globalReader, name string, fallback, min, max int) (int, error) {
+func strictGlobalInteger(g *globalReader, name string, fallback, min, max int) (int, error) {
 	value := g.get(name)
 	if value == lua.LNil {
 		value = lua.LNumber(fallback)

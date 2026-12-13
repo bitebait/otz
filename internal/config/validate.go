@@ -30,6 +30,7 @@ func Validate(cfg *Config) []KeyDiagnostic {
 		"antiAdvertisingList":            true,
 		"antiAdvertisingNormalize":       true,
 		"antiAdvertisingShadowMute":      true,
+		"antiPushDelay":                  true,
 		"castChatIntervalMs":             true,
 		"castExpBonusPercent":            true,
 		"castMaxViewers":                 true,

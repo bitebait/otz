@@ -81,6 +81,7 @@ type Config struct {
 	obs            Observability
 	autoLoot       AutoLootOptions
 	chatCast       ChatCast
+	gameplayOptIn  GameplayOptIn
 	worldShield    WorldShield
 	clientEncoding ClientEncoding
 	loaded         bool
@@ -232,6 +233,11 @@ func (c *Config) run(path string, reload bool) error {
 		return &LoadError{Path: path, Err: err}
 	}
 	c.worldShield = worldShield
+	gameplayOptIn, err := readGameplayOptIn(g)
+	if err != nil {
+		return &LoadError{Path: path, Err: err}
+	}
+	c.gameplayOptIn = gameplayOptIn
 	clientEncoding, err := readClientEncoding(g)
 	if err != nil {
 		return &LoadError{Path: path, Err: err}
