@@ -20,12 +20,13 @@ import (
 const DefaultTimeout = 5 * time.Second
 
 type wire struct {
-	nc      net.Conn
-	reader  *bufio.Reader
-	timeout time.Duration
-	key     [4]uint32
-	xtea    bool // XTEA applies in both directions.
-	sum     bool // Login and game frames carry an Adler checksum. Status frames omit it.
+	nc        net.Conn
+	reader    *bufio.Reader
+	timeout   time.Duration
+	key       [4]uint32
+	xtea      bool   // XTEA applies in both directions.
+	sum       bool   // Login and game frames carry an Adler checksum. Status frames omit it.
+	frameWire uint16 // Length of the frame just read, including its length prefix. Cleared on the next read.
 }
 
 func dial(addr string, timeout time.Duration) (*wire, error) {
@@ -135,6 +136,12 @@ var ErrChecksum = errors.New("testclient: server Adler checksum does not match")
 // ErrTruncatedFrame is a frame shorter than its declared size.
 var ErrTruncatedFrame = errors.New("testclient: truncated frame")
 
+func (w *wire) takeFrameWire() uint16 {
+	n := w.frameWire
+	w.frameWire = 0
+	return n
+}
+
 func (w *wire) readFrame() ([]byte, error) {
 	return w.readFrameWithin(w.timeout)
 }
@@ -147,6 +154,7 @@ func (w *wire) input() *bufio.Reader {
 }
 
 func (w *wire) readFrameWithin(timeout time.Duration) ([]byte, error) {
+	w.frameWire = 0
 	_ = w.nc.SetReadDeadline(time.Now().Add(timeout))
 	r := w.input()
 	// Keep partial bytes in the buffer when a polling deadline expires.
@@ -174,6 +182,9 @@ func (w *wire) readFrameWithin(timeout time.Duration) ([]byte, error) {
 	body := m.BodyBuffer()[:n]
 	copy(body, frame[headerSize:])
 	_, _ = r.Discard(len(frame))
+	if wireLen := headerSize + n; wireLen > 0 && wireLen <= 65535 {
+		w.frameWire = uint16(wireLen)
+	}
 	m.SetReceived(n)
 	if w.sum {
 		if n < 4 || m.PeekU32() != netmsg.AdlerChecksum(body[4:]) {

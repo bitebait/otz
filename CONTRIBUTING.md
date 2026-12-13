@@ -49,6 +49,7 @@ walks a character, restarts the server, and checks the saved position.
 - Keep tests deterministic. Inject clocks and randomness as needed and avoid sleeps, external network access, and execution-order dependencies. If a test requires the reference checkout and it is unavailable, skip that test with a brief reason.
 - Add a regression test for every bug fix and check neighboring cases that exercise the same mechanism. Use `t.Helper`, `t.Cleanup`, and `t.TempDir` where appropriate. Keep fixtures minimal and store them in `testdata/`.
 - Run tests for the affected packages and packages that import them, both normally and with `-tags tfsassert`. Run tests that exercise goroutines or timers with `-race -count=20`. Include the commands and results in the pull request. Get approval before removing a test and verify that package coverage is at least as high afterward.
+- `otz-loadgen queue-profile` checks a loopback fixture for a slow client, a partial write, or a burst of large map frames. It prints one JSON result and does not open the metrics port.
 
 For example, run the configuration package tests in both modes from the repository root.
 

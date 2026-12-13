@@ -61,7 +61,7 @@ See the full summary table of inherited fixes in [Compatibility — Inherited TF
 - **Startup checks and full diagnostics:** on startup, OTZ checks the configuration and paths, opens the database, and can initialize the default SQLite database. Run `--check` for the full read-only diagnostics, including Lua syntax, SQL tables used by scripts, and 8.60 text encoding. It reports independent datapack errors with file names and line numbers or byte offsets when available.
   On an interactive Linux terminal, `--check --fix-case` previews datapack filename case changes and asks before applying each one.
 - **Security and admission controls:** local-only Admin and Manager protocols, plus optional `bcrypt` passwords with automatic login upgrade, trusted PROXY protocol v1/v2, and per-IP/session connection and packet limits. A failed RSA handshake closes the connection, and repeat warnings for the same address are logged at most once a minute (see [Operate](docs/en/OPERATIONS.md)).
-- **Day-to-day operation:** clean shutdown with full world save, `/healthz` and Prometheus `/metrics` (opt-in, on loopback by default in the production profile), slow-script and slow-tick logs, plus ready-to-use Docker Compose, hardened `systemd`, and an online backup script. World save counts and duration by save type and outcome are available in `/metrics`.
+- **Day-to-day operation:** clean shutdown with full world save, `/healthz` and Prometheus `/metrics` (opt-in, on loopback by default in the production profile), slow-script and slow-tick logs, plus ready-to-use Docker Compose, hardened `systemd`, and an online backup script. `otz-loadgen queue-profile` checks a loopback fixture and prints one JSON result. World save counts and duration by save type and outcome are available in `/metrics`.
 
 <img src="docs/assets/otz-cli.png" alt="OTZ startup preview with SQLite" width="520">
 
@@ -69,7 +69,7 @@ See the full summary table of inherited fixes in [Compatibility — Inherited TF
 
 - [Install](docs/en/INSTALL.md): release packages, building from source, MySQL/MariaDB, and external account website (AAC) example.
 - [Migrate](docs/en/MIGRATION.md): testing an existing TFS 0.4 or OTX2 server on a copy, text storage keys, opt-in features, and AAC setup.
-- [Operate](docs/en/OPERATIONS.md): Docker Compose, systemd, connection limits, optional item movement cooldown (`antiPushDelay`), logs, backups, monitoring, and the [daily global save](docs/en/OPERATIONS.md#daily-global-save).
+- [Operate](docs/en/OPERATIONS.md): Docker Compose, systemd, connection limits, optional item movement cooldown (`antiPushDelay`), logs, backups, monitoring, loopback queue checks, and the [daily global save](docs/en/OPERATIONS.md#daily-global-save).
 - [Compatibility](docs/en/COMPATIBILITY.md): tested revisions, inherited TFS 0.4 fixes table, AACs, text encoding, and known limits.
 - [Contribute](CONTRIBUTING.md): architecture, tests, local benchmarks, and pull requests. Report security issues privately via [SECURITY.md](SECURITY.md).
 

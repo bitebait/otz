@@ -61,7 +61,7 @@ Veja o resumo completo de todas as correções herdadas em [Compatibilidade — 
 - **Checagens na inicialização e diagnóstico completo:** ao iniciar, o OTZ confere a configuração e os caminhos, abre o banco e pode criar o banco SQLite padrão. Use `--check` para o diagnóstico completo em modo somente leitura, que inclui sintaxe Lua, tabelas SQL usadas pelos scripts e codificação de texto do protocolo 8.60. Mostra os problemas do datapack com o arquivo e, quando disponível, a linha ou a posição em bytes.
   No terminal interativo do Linux, `--check --fix-case` mostra os ajustes de maiúsculas e minúsculas nos nomes dos arquivos do datapack e pede confirmação para cada um.
 - **Segurança e admissão:** Admin e Manager restritos ao acesso local, além de senhas opcionais com `bcrypt` e atualização automática no login, suporte a PROXY protocol v1/v2 para proxies confiáveis e limites de conexão e pacotes por IP/sessão. Uma falha de RSA fecha a conexão, e avisos repetidos do mesmo endereço entram no log no máximo uma vez por minuto (veja [Operação](docs/pt-BR/OPERATIONS.md)).
-- **Operação no dia a dia:** encerramento limpo com salvamento completo do mundo, `/healthz` e `/metrics` (Prometheus), opcionais e restritos a loopback por padrão no perfil de produção, logs de scripts e ticks lentos, além de Docker Compose, unidade `systemd` isolada e script de backup online. O `/metrics` informa a contagem e a duração dos salvamentos do mundo por tipo e resultado.
+- **Operação no dia a dia:** encerramento limpo com salvamento completo do mundo, `/healthz` e `/metrics` (Prometheus), opcionais e restritos a loopback por padrão no perfil de produção, logs de scripts e ticks lentos, além de Docker Compose, unidade `systemd` isolada e script de backup online. `otz-loadgen queue-profile` confere um endereço de loopback e escreve um JSON. O `/metrics` informa a contagem e a duração dos salvamentos do mundo por tipo e resultado.
 
 <img src="docs/assets/otz-cli.png" alt="Prévia da inicialização do OTZ com SQLite" width="520">
 
@@ -69,7 +69,7 @@ Veja o resumo completo de todas as correções herdadas em [Compatibilidade — 
 
 - [Instalação](docs/pt-BR/INSTALL.md): pacotes prontos, compilação a partir do código-fonte, MySQL/MariaDB e exemplo de site de contas (AAC).
 - [Migração](docs/pt-BR/MIGRATION.md): como testar um servidor TFS 0.4 ou OTX2 numa cópia, chaves de texto no storage, recursos opcionais e sites de contas (AAC).
-- [Operação](docs/pt-BR/OPERATIONS.md): Docker Compose, systemd, limites de conexão, intervalo opcional para mover itens (`antiPushDelay`), logs, backups, monitoramento e o [save global diário](docs/pt-BR/OPERATIONS.md#save-global-diário).
+- [Operação](docs/pt-BR/OPERATIONS.md): Docker Compose, systemd, limites de conexão, intervalo opcional para mover itens (`antiPushDelay`), logs, backups, monitoramento, conferências de fila em loopback e o [save global diário](docs/pt-BR/OPERATIONS.md#save-global-diário).
 - [Compatibilidade](docs/pt-BR/COMPATIBILITY.md): revisões testadas, tabela de correções herdadas do TFS 0.4, AACs, codificação de texto e limites atuais.
 - [Contribuir](CONTRIBUTING.md): arquitetura, testes, medições locais e pull requests. Relate falhas de segurança em privado via [SECURITY.md](SECURITY.md).
 

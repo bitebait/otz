@@ -294,6 +294,12 @@ func loadgenListen(t *testing.T, netw *servertest.Network, mode string, a accoun
 						realistic.enter(o, gameEntries.Add(1))
 					}
 				})
+				switch mode {
+				case "queue-pace":
+					put(c, func(o *netmsg.OutputMessage) { o.PutU8(0x1E) })
+				case "queue-rush":
+					put(c, func(o *netmsg.OutputMessage) { fixtureRelocate(o, pos, targetName) })
+				}
 				if mode == "ramp-eof" {
 					c.Close()
 				}

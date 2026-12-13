@@ -61,7 +61,7 @@ Consulta el resumen completo de todas las correcciones heredadas en [Compatibili
 - **Comprobaciones de arranque y diagnóstico completo:** al arrancar, OTZ comprueba la configuración y las rutas, abre la base de datos y puede crear la base SQLite predeterminada. Usa `--check` para un diagnóstico completo en modo de solo lectura que incluye la sintaxis de Lua, las tablas SQL usadas por los scripts y la codificación de texto de 8.60. Muestra los problemas del datapack con el archivo y, cuando se conocen, la línea o la posición en bytes.
   En una terminal interactiva de Linux, `--check --fix-case` muestra los cambios de mayúsculas y minúsculas en los nombres de archivo del datapack y pide confirmación para cada uno.
 - **Seguridad y admisión:** Admin y Manager limitados a acceso local, además de contraseñas opcionales con `bcrypt` y actualización automática al entrar, soporte de PROXY protocol v1/v2 solo desde proxies de confianza y límites de conexiones y paquetes por IP/sesión. Un fallo de RSA cierra la conexión, y los avisos repetidos de la misma dirección se anotan en el log como máximo una vez por minuto (ver [Operación](docs/es/OPERATIONS.md)).
-- **Operación diaria:** apagado limpio con guardado completo del mundo, `/healthz` y `/metrics` (Prometheus), opcionales y limitados a loopback por defecto en el perfil de producción, registros de scripts y ticks lentos, además de Docker Compose, servicio `systemd` aislado y script de copia de seguridad en línea. En `/metrics` puedes consultar el número de guardados del mundo y su duración por tipo y resultado.
+- **Operación diaria:** apagado limpio con guardado completo del mundo, `/healthz` y `/metrics` (Prometheus), opcionales y limitados a loopback por defecto en el perfil de producción, registros de scripts y ticks lentos, además de Docker Compose, servicio `systemd` aislado y script de copia de seguridad en línea. `otz-loadgen queue-profile` comprueba una dirección de loopback y escribe un JSON. En `/metrics` puedes consultar el número de guardados del mundo y su duración por tipo y resultado.
 
 <img src="docs/assets/otz-cli.png" alt="Vista previa del arranque de OTZ con SQLite" width="520">
 
@@ -69,7 +69,7 @@ Consulta el resumen completo de todas las correcciones heredadas en [Compatibili
 
 - [Instalación](docs/es/INSTALL.md): paquetes listos para usar, compilación desde el código fuente, MySQL/MariaDB y ejemplo de sitio de cuentas (AAC).
 - [Migración](docs/es/MIGRATION.md): pruebas en una copia de tu servidor TFS 0.4 u OTX2, claves de texto del almacenamiento, funciones opcionales e integración con AAC.
-- [Operación](docs/es/OPERATIONS.md): Docker Compose, systemd, límites de conexión, intervalo opcional para mover ítems (`antiPushDelay`), logs, copias de seguridad, monitorización y el [guardado global diario](docs/es/OPERATIONS.md#guardado-global-diario).
+- [Operación](docs/es/OPERATIONS.md): Docker Compose, systemd, límites de conexión, intervalo opcional para mover ítems (`antiPushDelay`), logs, copias de seguridad, monitorización, comprobaciones de cola en loopback y el [guardado global diario](docs/es/OPERATIONS.md#guardado-global-diario).
 - [Compatibilidad](docs/es/COMPATIBILITY.md): revisiones probadas, tabla de correcciones heredadas de TFS 0.4, sitios de cuentas, codificación de texto y límites conocidos.
 - [Contribuir](CONTRIBUTING.md): arquitectura, pruebas, mediciones locales y pull requests. Para informar de vulnerabilidades en privado, usa [SECURITY.md](SECURITY.md).
 

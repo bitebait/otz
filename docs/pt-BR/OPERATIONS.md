@@ -221,6 +221,8 @@ Com `metricsListen` ativado, cada consulta publica as métricas de varredura do 
 - `tfs_go_sched_latencies_seconds` mede quanto tempo as goroutines prontas para rodar esperam até serem executadas. O Go fornece contagens acumuladas por faixa e o total para estimar percentis.
 - `tfs_dispatch_task_duration_seconds` mede a duração das tarefas da fila do jogo, incluindo o trabalho de fim de tarefa. O tempo de espera na fila fica de fora. As faixas cumulativas começam em 0,1 ms e permitem estimar percentis abaixo de 1 ms. O histograma fica ativo quando `metricsListen` está configurado, mesmo com `slowTickThresholdMs = 0`.
 
+`otz-loadgen queue-profile` confere, num endereço de loopback, um cliente lento, uma escrita parcial ou uma rajada de quadros grandes de mapa. O resultado sai em JSON e o comando não abre a porta de métricas.
+
 `deploy/grafana-dashboard.json` traz um painel de exemplo para o Grafana. `slowScriptThresholdMs` e `slowTickThresholdMs` registram no log scripts Lua e ciclos do jogo que passem do limite em milissegundos.
 
 No Docker Compose, a porta de métricas não é publicada. Numa instalação nativa, consulte as métricas de fora da VPS por um túnel SSH (`ssh -L 9090:127.0.0.1:9090 usuario@vps`) em vez de abrir a porta.

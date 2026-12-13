@@ -25,6 +25,10 @@ type GameParams struct {
 	LocalIP                      net.IP // Optional loopback source address.
 	NoPong                       bool   // Suppress pong replies to exercise the server timeout.
 	Timeout                      time.Duration
+	// OnFrameRead, when set, runs after a frame decodes.
+	// wireBytes is this read's length prefix plus its payload.
+	// events is valid only for the call and must not be retained.
+	OnFrameRead func(wireBytes uint16, events []Event)
 }
 
 // Game is owned by one goroutine.
@@ -48,10 +52,16 @@ func DialGame(addr string, p GameParams) (*Game, error) {
 // SessionConn is a session on a connection the caller already owns.
 // One goroutine reads and writes it.
 func SessionConn(conn net.Conn, timeout time.Duration) *Game {
-	if timeout <= 0 {
-		timeout = DefaultTimeout
+	return SessionWith(conn, GameParams{Timeout: timeout})
+}
+
+// SessionWith is a session on a connection the caller already owns.
+// One goroutine reads and writes it. A non-positive timeout uses DefaultTimeout.
+func SessionWith(conn net.Conn, p GameParams) *Game {
+	if p.Timeout <= 0 {
+		p.Timeout = DefaultTimeout
 	}
-	return &Game{w: &wire{nc: conn, timeout: timeout}, V: newView()}
+	return &Game{w: &wire{nc: conn, timeout: p.Timeout}, p: p, V: newView()}
 }
 
 // DialGameContext uses ctx through the login write. The returned session uses p.Timeout.
@@ -178,6 +188,9 @@ func (g *Game) readSocket(timeout time.Duration) ([]Event, error) {
 	}
 	if err != nil {
 		return evs, err
+	}
+	if g.p.OnFrameRead != nil {
+		g.p.OnFrameRead(g.w.takeFrameWire(), evs)
 	}
 	for _, e := range evs {
 		if e.Op == 0x1E && !g.p.NoPong {

@@ -221,6 +221,8 @@ With `metricsListen` enabled, each scrape reports the Go runtime's GC scan gauge
 - `tfs_go_sched_latencies_seconds` measures how long runnable goroutines wait before running. Go exposes cumulative buckets and a count for estimating percentiles.
 - `tfs_dispatch_task_duration_seconds` measures dispatcher tasks and their end-of-task callbacks, excluding time waiting in the queue. Its cumulative buckets start at 0.1 ms and can be used to estimate percentiles below 1 ms. The histogram is collected whenever `metricsListen` is set, even with `slowTickThresholdMs = 0`.
 
+`otz-loadgen queue-profile` checks a loopback fixture for a slow client, a partial write, or a burst of large map frames. The check prints one JSON result and does not open the metrics port.
+
 `deploy/grafana-dashboard.json` provides an example Grafana dashboard. `slowScriptThresholdMs` and `slowTickThresholdMs` write to the log the Lua callbacks and game ticks that exceed the limit in milliseconds.
 
 In Docker Compose, the metrics port is not published. On a native install, read the metrics from outside the VPS through an SSH tunnel (`ssh -L 9090:127.0.0.1:9090 user@vps`) instead of opening the port.
