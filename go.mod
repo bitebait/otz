@@ -22,5 +22,5 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-// gopher-lua v1.1.2 with Lua 5.1 number-to-string formatting patch (third_party/gopher-lua/PATCHES.md).
+// Local gopher-lua fork with Lua 5.1 compatibility and runtime optimizations. See third_party/gopher-lua/PATCHES.md.
 replace github.com/yuin/gopher-lua => ./third_party/gopher-lua
