@@ -205,6 +205,53 @@ jobs:
             exit 1
           fi
 
+          check_revision() {
+            local index=$1 raw platforms platform manifest config revision
+            if ! raw=$(docker buildx imagetools inspect --raw "$IMAGE_NAME@$index"); then
+              echo "Unable to read the image index $index." >&2
+              return 1
+            fi
+            if ! platforms=$(python3 -I -c '
+          import json, sys
+          try:
+              found = {}
+              for entry in json.load(sys.stdin)["manifests"]:
+                  platform = entry.get("platform") or {}
+                  key = "%s/%s" % (platform.get("os"), platform.get("architecture"))
+                  if key in ("linux/amd64", "linux/arm64"):
+                      if key in found:
+                          raise ValueError("duplicate " + key)
+                      found[key] = entry["digest"]
+              if len(found) != 2:
+                  raise ValueError("expected linux/amd64 and linux/arm64, found " + ", ".join(sorted(found)))
+          except Exception as err:
+              sys.exit("Invalid image index: %s" % err)
+          for key in sorted(found):
+              print(key, found[key])
+          ' <<<"$raw"); then
+              return 1
+            fi
+            while read -r platform manifest; do
+              if ! config=$(docker buildx imagetools inspect --format '{{json .Image}}' "$IMAGE_NAME@$manifest"); then
+                echo "Unable to read the $platform image $manifest." >&2
+                return 1
+              fi
+              if ! revision=$(python3 -I -c '
+          import json, sys
+          try:
+              print(json.load(sys.stdin)["config"]["Labels"]["org.opencontainers.image.revision"])
+          except Exception as err:
+              sys.exit("Invalid image configuration: %r" % err)
+          ' <<<"$config"); then
+                return 1
+              fi
+              if [[ -z "$revision" || "$revision" != "$GITHUB_SHA" ]]; then
+                echo "The $platform image $manifest was built from '${revision}', not $GITHUB_SHA." >&2
+                return 1
+              fi
+            done <<<"$platforms"
+          }
+
           digests=()
           for tag in "$RELEASE_TAG" "$IMAGE_VERSION"; do
             if found=$(docker buildx imagetools inspect "$IMAGE_NAME:$tag" --format '{{.Manifest.Digest}}' 2>&1); then
@@ -220,6 +267,9 @@ jobs:
           if [[ -z "${digests[0]}" && -z "${digests[1]}" ]]; then
             echo 'reused=false' >> "$GITHUB_OUTPUT"
           elif [[ -n "${digests[0]}" && "${digests[0]}" == "${digests[1]}" ]]; then
+            if ! check_revision "${digests[0]}"; then
+              exit 1
+            fi
             echo "Resuming $RELEASE_TAG with the image already pushed as ${digests[0]}."
             printf 'reused=true\ndigest=%s\n' "${digests[0]}" >> "$GITHUB_OUTPUT"
           else

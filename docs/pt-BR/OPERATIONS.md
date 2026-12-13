@@ -104,7 +104,7 @@ Os arquivos de configuração e o datapack personalizados precisam ser legíveis
 
 ### Escolher a imagem do OTZ
 
-Cada versão publica uma imagem atestada para `linux/amd64` e `linux/arm64` em `ghcr.io/bitebait/otz`, com as tags `vX.Y.Z` e `X.Y.Z` (betas e release candidates mantêm o sufixo). A `latest` passa para a tag estável mais recente do Git assim que a imagem é enviada, antes de você publicar o rascunho da release. As tags de versão nunca são regravadas: uma execução para uma tag que já tem release falha, e uma execução interrompida continua com a imagem já enviada.
+Cada versão publica uma imagem atestada para `linux/amd64` e `linux/arm64` em `ghcr.io/bitebait/otz`, com as tags `vX.Y.Z` e `X.Y.Z` (betas e release candidates mantêm o sufixo). A `latest` passa só para a tag estável mais recente do Git, depois de atestar a imagem e de confirmar que as duas tags de versão apontam para esse digest, e antes de você publicar o rascunho da release. As tags de versão nunca são regravadas: uma execução para uma tag que já tem release falha. Uma execução interrompida continua só se as duas tags de versão apontarem para o mesmo digest e as duas arquiteturas tiverem sido construídas a partir do commit dessa execução.
 
 - **Padrão:** `docker compose build otz` constrói `otz:local` a partir deste repositório e `docker compose up -d` a inicia. Se `OTZ_IMAGE` estiver definida, a imagem local recebe esse nome.
 - **Imagem publicada:** defina `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (ou um digest, `ghcr.io/bitebait/otz@sha256:...`) no `.env`, rode `docker compose pull otz` e depois `docker compose up -d --no-build`. Em produção, fixe uma versão ou um digest em vez de `latest`.
