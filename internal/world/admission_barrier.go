@@ -414,16 +414,69 @@ func (g *Game) invalidateGrant(id grantIdentity) {
 	}
 }
 
-// OpenAdmissionTicket records one accepted connection. The id is unique for this boot.
+// OpenAdmissionTicket records one accepted connection that already has a client.
+// The id is unique for this boot.
 func (g *Game) OpenAdmissionTicket(client SessionClient, service AdmissionService, private bool) (uint64, error) {
 	g.assertOnQueue("OpenAdmissionTicket")
 	if client == nil || !g.barrierOn() || service > AdmissionGame {
 		return 0, fmt.Errorf("admission ticket: %w", errAdmissionControl)
 	}
-	b := g.barrier
-	if b.byClient[client] != nil {
+	if g.barrier.byClient[client] != nil {
 		return 0, fmt.Errorf("admission ticket already exists: %w", errAdmissionControl)
 	}
+	return g.admitTicket(client, service, private).id, nil
+}
+
+// OpenUnboundAdmissionTicket records one accepted connection before a session exists.
+// It uses the same epoch and grant rules as OpenAdmissionTicket, stays unclassified,
+// and is indexed only by id until BindAdmissionClient attaches the client.
+func (g *Game) OpenUnboundAdmissionTicket(private bool) (uint64, error) {
+	g.assertOnQueue("OpenUnboundAdmissionTicket")
+	if !g.barrierOn() {
+		return 0, fmt.Errorf("admission ticket: %w", errAdmissionControl)
+	}
+	return g.admitTicket(nil, AdmissionUnclassified, private).id, nil
+}
+
+// BindAdmissionClient attaches the session that owns an open ticket.
+// The same pair may bind again. A nil client, a dead id, or another client fails.
+func (g *Game) BindAdmissionClient(id uint64, client SessionClient) error {
+	g.assertOnQueue("BindAdmissionClient")
+	if client == nil {
+		return fmt.Errorf("admission ticket %d: %w", id, errAdmissionControl)
+	}
+	ticket, err := g.liveTicket(id)
+	if err != nil {
+		return err
+	}
+	if ticket.client == client {
+		g.barrier.byClient[client] = ticket
+		return nil
+	}
+	if ticket.client != nil || g.barrier.byClient[client] != nil {
+		return fmt.Errorf("admission ticket %d: %w", id, errAdmissionControl)
+	}
+	ticket.client = client
+	g.barrier.byClient[client] = ticket
+	return nil
+}
+
+// AdmissionTicketCurrent reports whether this id may still attempt a login.
+// A ticket with no client is current while its epoch or grant remains valid.
+func (g *Game) AdmissionTicketCurrent(id uint64) bool {
+	g.assertOnQueue("AdmissionTicketCurrent")
+	return g.ticketCurrent(g.ticketForID(id))
+}
+
+// AdmissionTicketPublished reports the published flag stored for this id.
+func (g *Game) AdmissionTicketPublished(id uint64) bool {
+	g.assertOnQueue("AdmissionTicketPublished")
+	ticket := g.ticketForID(id)
+	return ticket != nil && ticket.published
+}
+
+func (g *Game) admitTicket(client SessionClient, service AdmissionService, private bool) *admissionTicket {
+	b := g.barrier
 	b.nextID++
 	ticket := &admissionTicket{
 		id: b.nextID, client: client, service: service, private: private,
@@ -438,9 +491,11 @@ func (g *Game) OpenAdmissionTicket(client SessionClient, service AdmissionServic
 		ticket.revoked = true
 	}
 	b.tickets[ticket.id] = ticket
-	b.byClient[client] = ticket
+	if client != nil {
+		b.byClient[client] = ticket
+	}
 	g.recomputeDrains()
-	return ticket.id, nil
+	return ticket
 }
 
 // ClassifyAdmissionTicket narrows a connection that was accepted before protocol selection.
