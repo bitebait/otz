@@ -55,8 +55,9 @@ type AdmissionDecision struct {
 	Err         error
 }
 
-// AdmissionOutcome is the last effect of one ticket.
-// Persistent requires a committed save. Indeterminate keeps the drain failed.
+// AdmissionOutcome is the effect of one ticket.
+// The zero value declares no effect. Persistent work counts only with Committed set.
+// Indeterminate keeps the drain failed and outranks any earlier effect.
 type AdmissionOutcome struct {
 	Committed     bool
 	Indeterminate bool
@@ -94,13 +95,29 @@ func (m *Manager) EnableAdmissionControl(path string, gate AdmissionGate) error 
 
 // ExpireAdmission closes the private listeners when this grant is still current
 // and both deadlines have passed. A newer grant is left in place.
+// A call made from AdmissionGate.Apply does not wait on the command lock that
+// Apply's caller still holds. The expiry continues on a tracked goroutine and
+// only then revokes the same grant.
 func (m *Manager) ExpireAdmission(boot string, epoch, lease uint64, deadline time.Time) {
 	a := m.admission()
 	if a == nil || boot == "" || lease == 0 || deadline.IsZero() {
 		return
 	}
+	if a.cmdMu.TryLock() {
+		defer a.cmdMu.Unlock()
+		a.expire(boot, epoch, lease, deadline)
+		return
+	}
+	m.goTracked(func() { a.expireWaiting(boot, epoch, lease, deadline) })
+}
+
+func (a *admissionCtrl) expireWaiting(boot string, epoch, lease uint64, deadline time.Time) {
 	a.cmdMu.Lock()
 	defer a.cmdMu.Unlock()
+	a.expire(boot, epoch, lease, deadline)
+}
+
+func (a *admissionCtrl) expire(boot string, epoch, lease uint64, deadline time.Time) {
 	id := grantKey{boot: boot, epoch: epoch, lease: lease}
 	a.mu.Lock()
 	current := a.grant
@@ -113,8 +130,9 @@ func (m *Manager) ExpireAdmission(boot string, epoch, lease uint64, deadline tim
 	_ = a.gate.Apply(AdmissionCommand{Op: "revoke", Boot: boot, Epoch: epoch, Lease: lease})
 }
 
-// FinishAdmission records the ticket's final effect once.
-// The connection finish uses a committed outcome when the protocol did not.
+// FinishAdmission reports the attempt's effect.
+// A later call still reaches the fence when it outranks the effect already sent.
+// Closing the stream does not count as a committed effect.
 func (c *Conn) FinishAdmission(outcome AdmissionOutcome) {
 	if c == nil || c.m == nil {
 		return
@@ -246,7 +264,7 @@ func (m *Manager) closeAdmission() {
 
 func (m *Manager) finishAdmission(c *Conn) {
 	if a := m.admission(); a != nil {
-		a.finish(c, AdmissionOutcome{Committed: true})
+		a.finish(c, AdmissionOutcome{})
 	}
 }
 
@@ -586,7 +604,7 @@ func (a *admissionCtrl) peerAllowed(c net.Conn) bool {
 func (a *admissionCtrl) ingressTarget(class AdmissionClass) (*port, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.grant.lease == 0 || (!a.deadline.IsZero() && !a.now().Before(a.deadline)) {
+	if !a.grantOpen() {
 		return nil, false
 	}
 	switch class {
@@ -665,23 +683,27 @@ func (a *admissionCtrl) abortUnpublished() {
 }
 
 func (a *admissionCtrl) track(c *Conn, private bool, class AdmissionClass) bool {
+	var identity grantKey
+	if private {
+		key, ok := a.currentGrant()
+		if !ok {
+			return false
+		}
+		identity = key
+	}
 	id, err := a.gate.OpenTicket(private)
 	if err != nil || id == 0 {
 		a.m.log.Printf("[Warning - admission] opening a ticket: %v\n", err)
 		return false
 	}
-	var identity grantKey
-	if private {
-		key, ok := a.currentGrant()
-		if !ok {
-			_ = a.gate.Finish(id, AdmissionOutcome{Committed: true})
-			return false
-		}
-		identity = key
-	}
-	live := &liveAdmit{id: id, class: class, private: private, identity: identity}
 	a.mu.Lock()
-	a.byConn[c] = live
+	if private && (a.grant != identity || !a.grantOpen()) {
+		a.mu.Unlock()
+		_ = a.gate.Finish(id, AdmissionOutcome{})
+		return false
+	}
+	a.byConn[c] = &liveAdmit{id: id, class: class, private: private, identity: identity}
+	c.admissionID = id
 	if private {
 		set := a.streams[identity]
 		if set == nil {
@@ -694,10 +716,15 @@ func (a *admissionCtrl) track(c *Conn, private bool, class AdmissionClass) bool 
 	return true
 }
 
+// grantOpen reports the current private grant. The caller holds a.mu.
+func (a *admissionCtrl) grantOpen() bool {
+	return a.grant.lease != 0 && (a.deadline.IsZero() || a.now().Before(a.deadline))
+}
+
 func (a *admissionCtrl) currentGrant() (grantKey, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.grant.lease == 0 || (!a.deadline.IsZero() && !a.now().Before(a.deadline)) {
+	if !a.grantOpen() {
 		return grantKey{}, false
 	}
 	return a.grant, true
@@ -737,23 +764,34 @@ func (a *admissionCtrl) allow(c *Conn, svc *Service) bool {
 			return false
 		}
 	}
-	a.classify(c, class)
+	if err := a.classify(c, class); err != nil && fencedClass(class) {
+		return false
+	}
 	return true
 }
 
-func (a *admissionCtrl) classify(c *Conn, class AdmissionClass) {
+func (a *admissionCtrl) classify(c *Conn, class AdmissionClass) error {
 	a.mu.Lock()
 	live := a.byConn[c]
 	if live == nil || live.done {
 		a.mu.Unlock()
-		return
+		if fencedClass(class) {
+			return errAdmissionControl
+		}
+		return nil
 	}
 	live.class = class
 	id := live.id
 	a.mu.Unlock()
-	if err := a.gate.Classify(id, class); err != nil {
-		a.m.log.Printf("[Warning - admission] classify ticket %d: %s\n", id, err.Error())
+	err := a.gate.Classify(id, class)
+	if err == nil {
+		return nil
 	}
+	a.m.log.Printf("[Warning - admission] classify ticket %d: %s\n", id, err.Error())
+	if fencedClass(class) {
+		return err
+	}
+	return nil
 }
 
 func (a *admissionCtrl) current(c *Conn) bool {
@@ -771,22 +809,53 @@ func (a *admissionCtrl) current(c *Conn) bool {
 }
 
 func (a *admissionCtrl) finish(c *Conn, outcome AdmissionOutcome) {
+	if c == nil {
+		return
+	}
 	a.mu.Lock()
-	live := a.byConn[c]
-	if live == nil || live.done {
+	if live := a.byConn[c]; live != nil && !live.done {
+		live.done = true
+		if c.admissionID == 0 {
+			c.admissionID = live.id
+		}
+		identity := live.identity
+		delete(a.byConn, c)
+		if set := a.streams[identity]; set != nil {
+			delete(set, c)
+			if len(set) == 0 {
+				delete(a.streams, identity)
+			}
+		}
+	}
+	id := c.admissionID
+	if id == 0 {
 		a.mu.Unlock()
 		return
 	}
-	live.done = true
-	id := live.id
-	identity := live.identity
-	delete(a.byConn, c)
-	if set := a.streams[identity]; set != nil {
-		delete(set, c)
+	rank := admissionRank(outcome)
+	if c.admissionSent && rank <= c.admissionRank {
+		a.mu.Unlock()
+		return
 	}
+	c.admissionSent = true
+	c.admissionRank = rank
 	a.mu.Unlock()
 	if err := a.gate.Finish(id, outcome); err != nil {
 		a.m.log.Printf("[Warning - admission] finishing ticket %d: %s\n", id, err.Error())
+	}
+}
+
+// admissionRank orders effects. A higher rank replaces a lower one.
+func admissionRank(outcome AdmissionOutcome) uint32 {
+	switch {
+	case outcome.Indeterminate:
+		return 3
+	case outcome.Persistent && !outcome.Committed:
+		return 2
+	case outcome.Committed:
+		return 1
+	default:
+		return 0
 	}
 }
 
@@ -795,6 +864,7 @@ type privateConn struct {
 	remote net.Addr
 }
 
+// RemoteAddr reports the loopback address the private path advertises.
 func (c *privateConn) RemoteAddr() net.Addr { return c.remote }
 
 func (a *admissionCtrl) listenControl(path string) error {

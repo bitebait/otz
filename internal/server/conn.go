@@ -84,6 +84,13 @@ type Conn struct {
 	// serviceID is zero until a service is selected. closeReason is the first decision.
 	serviceID   atomic.Uint32
 	closeReason atomic.Uint32
+
+	// The fence ticket outlives removal from the controller map so a later effect
+	// can still be reported. Rank is monotonic: a worse result replaces silence or
+	// a declared commit, and silence never replaces a result.
+	admissionID   uint64
+	admissionRank uint32
+	admissionSent bool
 }
 
 func newConn(m *Manager, nc net.Conn, p *port) *Conn {

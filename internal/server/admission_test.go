@@ -431,22 +431,27 @@ type fenceTicket struct {
 }
 
 type fenceGate struct {
-	mu        sync.Mutex
-	boot      string
-	epoch     uint64
-	state     string
-	lease     uint64
-	public    string
-	probe     string
-	tickets   map[uint64]*fenceTicket
-	next      uint64
-	cleanup   func(string, uint64, uint64)
-	grants    int
-	applied   int
-	listeners int
-	finishes  []uint64
-	finished  chan uint64
-	confirmed chan grantKey
+	mu          sync.Mutex
+	boot        string
+	epoch       uint64
+	state       string
+	lease       uint64
+	public      string
+	probe       string
+	tickets     map[uint64]*fenceTicket
+	next        uint64
+	cleanup     func(string, uint64, uint64)
+	grants      int
+	applied     int
+	listeners   int
+	finishes    []uint64
+	finished    chan uint64
+	confirmed   chan grantKey
+	classifyErr error
+	onOpen      func()
+	onApply     func(AdmissionCommand)
+	outcomes    []AdmissionOutcome
+	failed      bool
 }
 
 func newFence(boot string) *fenceGate {
@@ -466,6 +471,12 @@ func (g *fenceGate) decision(ok bool) AdmissionDecision {
 }
 
 func (g *fenceGate) Apply(cmd AdmissionCommand) AdmissionDecision {
+	g.mu.Lock()
+	hook := g.onApply
+	g.mu.Unlock()
+	if hook != nil {
+		hook(cmd)
+	}
 	g.mu.Lock()
 	g.applied++
 	switch cmd.Op {
@@ -545,7 +556,6 @@ func (g *fenceGate) Apply(cmd AdmissionCommand) AdmissionDecision {
 
 func (g *fenceGate) OpenTicket(private bool) (uint64, error) {
 	g.mu.Lock()
-	defer g.mu.Unlock()
 	g.next++
 	ticket := &fenceTicket{id: g.next, private: private}
 	if private {
@@ -554,27 +564,39 @@ func (g *fenceGate) OpenTicket(private bool) (uint64, error) {
 		ticket.revoked = true
 	}
 	g.tickets[ticket.id] = ticket
+	hook := g.onOpen
+	g.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	return ticket.id, nil
 }
 
 func (g *fenceGate) Classify(id uint64, class AdmissionClass) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.classifyErr != nil {
+		return g.classifyErr
+	}
 	if g.tickets[id] == nil {
 		return errAdmissionControl
 	}
 	return nil
 }
 
-func (g *fenceGate) Finish(id uint64, _ AdmissionOutcome) error {
+func (g *fenceGate) Finish(id uint64, outcome AdmissionOutcome) error {
 	g.mu.Lock()
 	ticket := g.tickets[id]
-	if ticket == nil || ticket.finished {
+	if ticket == nil {
 		g.mu.Unlock()
 		return nil
 	}
 	ticket.finished = true
+	g.outcomes = append(g.outcomes, outcome)
 	g.finishes = append(g.finishes, id)
+	if outcome.Indeterminate || (outcome.Persistent && !outcome.Committed) {
+		g.failed = true
+	}
 	g.mu.Unlock()
 	select {
 	case g.finished <- id:
