@@ -31,7 +31,7 @@ type failWriteConn struct {
 }
 
 func (c *failWriteConn) SetReadDeadline(at time.Time) error {
-	wait := at.Sub(time.Now())
+	wait := time.Until(at)
 	c.mu.Lock()
 	if c.reads != nil {
 		*c.reads = append(*c.reads, wait)
