@@ -10,6 +10,7 @@ config.lua
 *.log
 *.out
 *.prof
+*.sock
 *.test
 *.s3db
 *.s3db-shm
