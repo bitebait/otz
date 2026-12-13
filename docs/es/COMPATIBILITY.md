@@ -8,7 +8,7 @@ OTZ implementa `1.499` de los `1.500` elementos registrados de `r3777`. Entre el
 
 ## Datapacks de TFS 0.4
 
-Las pruebas 8.60 de extremo a extremo validaron datapacks y mods originales en cuatro revisiones — cubriendo comprobación de configuración, arranque, acceso, movimiento, chat, combate, hechizos, diálogo con NPC, comandos, registro de muertes y persistencia tras reinicio limpio sin modificar los archivos del datapack, salvo el ajuste de `r3749` indicado abajo.
+Las pruebas de extremo a extremo en 8.60 validaron los datapacks y mods originales de cuatro revisiones. Se comprobó la configuración, el arranque, el acceso, el movimiento, el chat, el combate, los hechizos, el diálogo con NPC, los comandos, el registro de muertes y la persistencia tras un reinicio limpio. Los archivos del datapack se usaron tal cual, salvo el ajuste de `r3749` descrito más abajo.
 
 | Revisión | SQLite | MySQL 8 Strict / MariaDB 11 | Notas |
 |---|---|---|---|

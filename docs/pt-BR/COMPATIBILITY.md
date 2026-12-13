@@ -8,7 +8,7 @@ O OTZ implementa `1.499` dos `1.500` itens mapeados do `r3777`. A lista inclui `
 
 ## Datapacks do TFS 0.4
 
-O OTZ foi testado de ponta a ponta em 8.60 com datapacks e mods originais de quatro revisões — cobrindo checagem de configuração, inicialização, login, movimentação, chat, combate, magias, diálogos com NPCs, comandos, registro de mortes e persistência após reinício limpo sem alterar os arquivos do datapack, exceto o ajuste do `r3749` abaixo.
+O OTZ foi testado de ponta a ponta em 8.60 com datapacks e mods originais de quatro revisões. A validação incluiu checagem de configuração, inicialização, login, movimentação, chat, combate, magias, diálogos com NPCs, comandos, registro de mortes e persistência após reinício limpo. Os arquivos do datapack foram usados sem alterações, com exceção do ajuste do `r3749` descrito abaixo.
 
 | Revisão | SQLite | MySQL 8 Strict / MariaDB 11 | Notas |
 |---|---|---|---|

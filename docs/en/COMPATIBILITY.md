@@ -8,7 +8,7 @@ OTZ implements `1,499` of the `1,500` tracked `r3777` items, including `77` inco
 
 ## TFS 0.4 datapacks
 
-Automated 8.60 end-to-end runs validated original datapacks and mods across four revisions — covering configuration checks, startup, login, movement, chat, combat, spells, NPC dialogue, chat commands, monster death records, and persistence across clean restarts without changing datapack files, except the `r3749` fix noted below.
+Automated 8.60 end-to-end tests validated original datapacks and mods across four revisions. They covered configuration checks, startup, login, movement, chat, combat, spells, NPC dialogue, chat commands, monster death records, and persistence across clean restarts. The tests used unchanged datapack files except for the `r3749` fix below.
 
 | Revision | SQLite | MySQL 8 Strict / MariaDB 11 | Notes |
 |---|---|---|---|
