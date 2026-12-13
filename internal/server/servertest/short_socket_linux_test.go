@@ -14,42 +14,56 @@ import (
 )
 
 func TestShortSocketDirUsesTheEnvironmentWhenItFits(t *testing.T) {
-	parent := filepath.Join("/tmp", "otz-env-sock")
-	if err := os.MkdirAll(parent, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(parent) })
+	// The process temporary directory can be longer than a pathname socket.
+	// A short unique directory still fits, and two runs do not share it.
+	t.Setenv("GOTMPDIR", "/tmp")
+	parent := t.TempDir()
 	t.Setenv("TMPDIR", parent)
 
-	dir := ShortSocketDir(t)
-	rel, err := filepath.Rel(parent, dir)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		t.Fatalf("dir = %s, want a child of %s", dir, parent)
+	first := ShortSocketDir(t)
+	second := ShortSocketDir(t)
+	if first == second {
+		t.Fatalf("directories are not unique: %s", first)
 	}
-	fi, err := os.Lstat(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fi.Mode().Perm() != 0o700 {
-		t.Fatalf("mode = %o, want 0700", fi.Mode().Perm())
-	}
-	if got := len(filepath.Join(dir, unixSocketFile)); got > unixPathMax {
-		t.Fatalf("socket path length = %d", got)
+	for _, dir := range []string{first, second} {
+		rel, err := filepath.Rel(parent, dir)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+			t.Fatalf("dir = %s, want a child of %s", dir, parent)
+		}
+		if !strings.HasPrefix(filepath.Base(dir), "o") {
+			t.Fatalf("name = %s, want prefix o", filepath.Base(dir))
+		}
+		fi, err := os.Lstat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0o700 {
+			t.Fatalf("mode = %o, want 0700", fi.Mode().Perm())
+		}
+		if got := len(filepath.Join(dir, unixSocketFile)); got > unixPathMax {
+			t.Fatalf("socket path length = %d", got)
+		}
 	}
 }
 
 func TestShortSocketDirFallsBackWhenTheEnvironmentIsTooLong(t *testing.T) {
-	long := filepath.Join("/tmp", strings.Repeat("e", 90))
+	long := filepath.Join(t.TempDir(), strings.Repeat("e", 90))
 	if err := os.MkdirAll(long, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(long) })
 	t.Setenv("TMPDIR", long)
 
 	dir := ShortSocketDir(t)
 	rel, err := filepath.Rel(long, dir)
 	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
 		t.Fatalf("long temp was used: %s", dir)
+	}
+	entries, err := os.ReadDir(long)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("long candidate left behind: %d", len(entries))
 	}
 	if got := len(filepath.Join(dir, unixSocketFile)); got > unixPathMax {
 		t.Fatalf("socket path length = %d", got)

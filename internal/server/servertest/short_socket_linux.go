@@ -6,10 +6,8 @@ package servertest
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
 )
 
@@ -19,23 +17,27 @@ const unixPathMax = 107
 // unixSocketFile is the longest final component callers append under the directory.
 const unixSocketFile = "control.sock"
 
-var shortSocketSeq atomic.Uint64
-
 // ShortSocketDir creates a mode 0700 directory for a pathname Unix socket and
 // removes it when the test ends. The process temporary directory is used when
 // a socket named control.sock still fits. A shorter directory is used when it
 // does not.
 func ShortSocketDir(t *testing.T) string {
 	t.Helper()
-	name := fmt.Sprintf("otz-%d-%d", os.Getpid(), shortSocketSeq.Add(1))
 	var last error
 	for _, parent := range socketParents() {
-		dir := filepath.Join(parent, name)
-		if len(filepath.Join(dir, unixSocketFile)) > unixPathMax {
+		// "o" keeps the directory name short enough for sockaddr_un.
+		// MkdirTemp makes the name unique without a shared counter.
+		dir, err := os.MkdirTemp(parent, "o")
+		if err != nil {
+			last = err
 			continue
 		}
-		if err := os.Mkdir(dir, 0o700); err != nil {
-			last = err
+		if len(filepath.Join(dir, unixSocketFile)) > unixPathMax {
+			if err := os.RemoveAll(dir); err != nil {
+				last = err
+			} else {
+				last = errors.New("path does not fit in sockaddr_un")
+			}
 			continue
 		}
 		t.Cleanup(func() { _ = os.RemoveAll(dir) })
