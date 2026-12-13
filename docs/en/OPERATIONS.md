@@ -234,7 +234,9 @@ In Docker Compose, the metrics port is not published. On a native install, read 
 
 `SIGTERM` and `Ctrl+C` let OTZ drain accepted tasks and save players, houses, and the world before exiting with code `0` on success or `1` if saving fails. Wait for the process to exit and confirm a successful save in the log before copying the database.
 
-During the daily global save, OTZ reads monster files while players keep using the current monster catalog. The world stays closing until that reload is applied, and those files are the ones read before the reload runs. Shutdown stops a read that has not been applied yet.
+### Daily global save
+
+When the daily global save continues after house rent succeeds, with the ordered world save and the rent service enabled, OTZ reads monster files while players keep the catalog already in use. That catalog stays in place until the reload is applied, and the world stays closing until then. On shutdown, a file read already in progress can finish. The next file is not opened.
 
 ## Security reports
 

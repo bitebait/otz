@@ -234,7 +234,9 @@ No Docker Compose, a porta de métricas não é publicada. Numa instalação nat
 
 Com `SIGTERM` ou `Ctrl+C`, o OTZ conclui as tarefas aceitas e salva jogadores, casas e o mundo antes de sair com código `0` em caso de sucesso ou `1` se o salvamento falhar. Espere o processo terminar e confirme no log que o salvamento foi concluído antes de copiar o banco.
 
-Durante o save global diário, o OTZ lê os arquivos de monstros enquanto os jogadores continuam usando o catálogo atual. O mundo permanece em fechamento até essa recarga ser aplicada, e esses arquivos são os lidos antes da recarga. O desligamento interrompe uma leitura que ainda não foi aplicada.
+### Save global diário
+
+Quando o save global diário continua depois de um aluguel de casas bem-sucedido, com o save ordenado do mundo e o serviço de aluguel ativos, o OTZ lê os arquivos de monstros enquanto os jogadores seguem com o catálogo que já têm. Esse catálogo continua valendo até a recarga ser aplicada, e o mundo permanece em fechamento até lá. Se o desligamento começa durante uma leitura, essa leitura pode terminar. O arquivo seguinte não é aberto.
 
 ## Relatos de segurança
 

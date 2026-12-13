@@ -67,7 +67,7 @@ See the full summary table of inherited fixes in [Compatibility — Inherited TF
 
 - [Install](docs/en/INSTALL.md): release packages, building from source, MySQL/MariaDB, and external account website (AAC) example.
 - [Migrate](docs/en/MIGRATION.md): testing an existing TFS 0.4 or OTX2 server on a copy, text storage keys, opt-in features, and AAC setup.
-- [Operate](docs/en/OPERATIONS.md): Docker Compose, systemd, connection limits, backups, and monitoring.
+- [Operate](docs/en/OPERATIONS.md): Docker Compose, systemd, connection limits, backups, monitoring, and the [daily global save](docs/en/OPERATIONS.md#daily-global-save).
 - [Compatibility](docs/en/COMPATIBILITY.md): tested revisions, inherited TFS 0.4 fixes table, AACs, text encoding, and known limits.
 - [Contribute](CONTRIBUTING.md): architecture, tests, local benchmarks, and pull requests. Report security issues privately via [SECURITY.md](SECURITY.md).
 

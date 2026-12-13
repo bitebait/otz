@@ -11,6 +11,7 @@ import (
 	"maps"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/bitebait/otz/internal/datapack"
@@ -361,45 +362,61 @@ func TestPreparedGlobalSaveStaysClosedAfterFailedCommit(t *testing.T) {
 }
 
 func TestPreparedGlobalSaveCancelsWhenShutdownStarts(t *testing.T) {
-	h := newPreparedSave(t, persist.WorldSaveCommitted)
-	entered, release := h.holdIndex()
-	readDone := make(chan struct{})
-	wait := h.source.block
-	h.source.block = func() {
-		wait()
-		close(readDone)
-	}
-	if !h.q.Post(func() { h.g.finishGlobalSave() }) {
-		t.Fatal("queue rejected the global save")
-	}
-	h.waitTask()
-	select {
-	case <-entered:
-	case <-time.After(10 * time.Second):
-		t.Fatal("monster index was not read")
-	}
-	var hadCancel, cancelLeft bool
-	h.onQueue(func() {
-		hadCancel = h.g.saves.monsterPrepCancel != nil
-		h.g.BeginShutdownPersistence(func(error) {})
-		cancelLeft = h.g.saves.monsterPrepCancel != nil
+	synctest.Test(t, func(t *testing.T) {
+		h := newPreparedSave(t, persist.WorldSaveCommitted)
+		entered, release := h.holdIndex()
+		if !h.q.Post(func() { h.g.finishGlobalSave() }) {
+			t.Fatal("queue rejected the global save")
+		}
+		h.waitTask()
+		select {
+		case <-entered:
+		case <-time.After(10 * time.Second):
+			t.Fatal("monster index was not read")
+		}
+		shutdownDone := make(chan struct{})
+		var hadCancel, cancelLeft bool
+		if !h.q.Post(func() {
+			hadCancel = h.g.saves.monsterPrepCancel != nil
+			h.g.BeginShutdownPersistence(func(error) {})
+			cancelLeft = h.g.saves.monsterPrepCancel != nil
+			close(shutdownDone)
+		}) {
+			t.Fatal("queue rejected shutdown")
+		}
+		<-shutdownDone
+		release()
+		synctest.Wait()
+		if h.source.readCounts()[h.source.index] == 0 {
+			t.Fatal("monster index read did not return")
+		}
+		func() {
+			for {
+				select {
+				case <-h.after:
+				default:
+					return
+				}
+			}
+		}()
+		var shutdown, initial bool
+		if !h.q.Post(func() {
+			shutdown = h.g.curState() == GAMESTATE_SHUTDOWN
+			initial = h.g.Monsters == h.sentinel
+		}) {
+			t.Fatal("queue rejected the probe")
+		}
+		h.waitTask()
+		if !shutdown || !initial {
+			t.Fatalf("shutdown=%v initialCatalog=%v", shutdown, initial)
+		}
+		if !hadCancel || cancelLeft || h.g.curState() != GAMESTATE_SHUTDOWN {
+			t.Fatalf("hadCancel=%v left=%v state=%v", hadCancel, cancelLeft, h.g.curState())
+		}
+		if h.g.Monsters != h.sentinel || h.source.readCounts()[h.source.monsterPath("shared.xml")] != 0 {
+			t.Fatalf("catalog=%p reads=%v", h.g.Monsters, h.source.readCounts())
+		}
 	})
-	release()
-	select {
-	case <-readDone:
-	case <-time.After(10 * time.Second):
-		t.Fatal("monster index read did not return")
-	}
-	if !h.q.Post(func() {}) {
-		t.Fatal("queue rejected the probe")
-	}
-	h.waitTask()
-	if !hadCancel || cancelLeft || h.g.curState() != GAMESTATE_SHUTDOWN {
-		t.Fatalf("hadCancel=%v left=%v state=%v", hadCancel, cancelLeft, h.g.curState())
-	}
-	if h.g.Monsters != h.sentinel || h.source.readCounts()[h.source.monsterPath("shared.xml")] != 0 {
-		t.Fatalf("catalog=%p reads=%v", h.g.Monsters, h.source.readCounts())
-	}
 }
 
 type panicMonsters struct {
@@ -417,11 +434,18 @@ func TestPreparedGlobalSaveClearsHoldAfterReloadPanic(t *testing.T) {
 	if h.g.monsterXML != nil {
 		t.Fatal("monster reload hold survived a panic")
 	}
+	var rent, failed, hold bool
 	var isolated int
 	h.onQueue(func() {
+		rent = h.g.saves.globalRent
+		failed = h.g.saves.globalRentFailed
+		hold = h.g.monsterXML != nil
 		h.g.reloadInfo(RELOAD_MONSTERS, 0)
 		isolated = h.source.isolated
 	})
+	if rent || failed || hold {
+		t.Fatalf("rent=%v failed=%v hold=%v", rent, failed, hold)
+	}
 	if isolated != 1 || h.g.monsterXML != nil {
 		t.Fatalf("isolated=%d hold=%v", isolated, h.g.monsterXML != nil)
 	}

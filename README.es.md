@@ -67,7 +67,7 @@ Consulta el resumen completo de todas las correcciones heredadas en [Compatibili
 
 - [Instalación](docs/es/INSTALL.md): paquetes listos para usar, compilación desde el código fuente, MySQL/MariaDB y ejemplo de sitio de cuentas (AAC).
 - [Migración](docs/es/MIGRATION.md): pruebas en una copia de tu servidor TFS 0.4 u OTX2, claves de texto del almacenamiento, funciones opcionales e integración con AAC.
-- [Operación](docs/es/OPERATIONS.md): Docker Compose, systemd, límites de conexión, copias de seguridad y monitorización.
+- [Operación](docs/es/OPERATIONS.md): Docker Compose, systemd, límites de conexión, copias de seguridad, monitorización y el [guardado global diario](docs/es/OPERATIONS.md#guardado-global-diario).
 - [Compatibilidad](docs/es/COMPATIBILITY.md): revisiones probadas, tabla de correcciones heredadas de TFS 0.4, sitios de cuentas, codificación de texto y límites conocidos.
 - [Contribuir](CONTRIBUTING.md): arquitectura, pruebas, mediciones locales y pull requests. Para informar de vulnerabilidades en privado, usa [SECURITY.md](SECURITY.md).
 
