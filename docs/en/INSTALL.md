@@ -34,7 +34,7 @@ cd otz
 | Linux or macOS | `./build.sh` or `make build` with Make installed | `./otz` |
 | Windows | `.\build.bat` | `.\otz.exe` |
 
-Both scripts show build progress and compile with CGO disabled. Double-clicking `build.bat` keeps the window open until you press a key. If Windows policy blocks the PowerShell/CIM check that keeps the window open, run `.\build.bat` from a terminal to see the build result.
+Both scripts show build progress and compile with CGO disabled. Double-clicking `build.bat` keeps the window open until you press a key. If Windows policy blocks the PowerShell/CIM check that keeps the window open, run `.\build.bat` from a terminal to see the build result. Set `VERSION` (for example `VERSION=0.2.0 ./build.sh`, or `set VERSION=0.2.0` before `.\build.bat`) to embed a release version in `--version`. Builds default to `dev`.
 
 Windows builds include the OTZ icon, even with a direct `go build ./cmd/otz` from the source root. The Linux and macOS packages include the logo at `docs/assets/otz-mark.svg`.
 
