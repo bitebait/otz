@@ -13,7 +13,7 @@ import (
 	"github.com/bitebait/otz/internal/tools"
 )
 
-func TestCacheXMLLoader(t *testing.T) {
+func TestXMLLoaderCachesEachPathPerReload(t *testing.T) {
 	doc := &tools.XMLDoc{Root: &tools.XMLNode{Name: "monster"}}
 	readErr := errors.New("missing monster")
 	reads := map[string]int{}
@@ -25,21 +25,30 @@ func TestCacheXMLLoader(t *testing.T) {
 		return doc, nil
 	}
 	cached := CacheXMLLoader(read)
+	cases := []struct {
+		name    string
+		path    string
+		wantDoc *tools.XMLDoc
+		wantErr error
+	}{
+		{name: "document", path: "monster.xml", wantDoc: doc},
+		{name: "error", path: "missing.xml", wantErr: readErr},
+	}
 
 	t.Run("concurrent reads", func(t *testing.T) {
 		for range 4 {
-			t.Run("document", func(t *testing.T) {
-				t.Parallel()
-				if got, err := cached.Read("monster.xml"); got != doc || err != nil {
-					t.Errorf("cached document = %v, %v", got, err)
-				}
-			})
-			t.Run("error", func(t *testing.T) {
-				t.Parallel()
-				if got, err := cached.Read("missing.xml"); got != nil || err != readErr {
-					t.Errorf("cached error = %v, %v", got, err)
-				}
-			})
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					got, err := cached.Read(tc.path)
+					if got != tc.wantDoc {
+						t.Errorf("document for %q = %v, want %v", tc.path, got, tc.wantDoc)
+					}
+					if err != tc.wantErr {
+						t.Errorf("error for %q = %v, want %v", tc.path, err, tc.wantErr)
+					}
+				})
+			}
 		}
 	})
 	if reads["monster.xml"] != 1 || reads["missing.xml"] != 1 {
