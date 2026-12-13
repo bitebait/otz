@@ -104,9 +104,9 @@ Custom configuration and datapack files must be readable by the container's UID 
 
 ### Choose the OTZ image
 
-Each release publishes an attested `linux/amd64` and `linux/arm64` image at `ghcr.io/bitebait/otz`, tagged `vX.Y.Z` and `X.Y.Z` (betas and release candidates keep their suffix). `latest` always points to the newest stable release.
+Each release publishes an attested `linux/amd64` and `linux/arm64` image at `ghcr.io/bitebait/otz`, tagged `vX.Y.Z` and `X.Y.Z` (betas and release candidates keep their suffix). `latest` moves to the newest stable Git tag as soon as the image is pushed, before you publish the draft release. Version tags are never rewritten: a run for a tag that already has a release fails, and an interrupted run resumes with the image already pushed.
 
-- **Default:** `docker compose build otz` builds `otz:local` from this checkout, then `docker compose up -d` starts it.
+- **Default:** `docker compose build otz` builds `otz:local` from this checkout, then `docker compose up -d` starts it. If `OTZ_IMAGE` is set, the local build takes that name.
 - **Published image:** set `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (or a digest, `ghcr.io/bitebait/otz@sha256:...`) in `.env`, then run `docker compose pull otz` and `docker compose up -d --no-build`. Pin a version or digest in production instead of `latest`.
 
 ### What the compose file already does

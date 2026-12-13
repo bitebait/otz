@@ -192,6 +192,41 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Guard the image tags against rewrites
+        id: guard
+        if: env.PUBLISH == 'true'
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          releases=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          if grep -Fxq "$RELEASE_TAG" <<<"$releases"; then
+            echo "A release for $RELEASE_TAG already exists. Use a new version instead of rerunning it." >&2
+            exit 1
+          fi
+
+          digests=()
+          for tag in "$RELEASE_TAG" "$IMAGE_VERSION"; do
+            if found=$(docker buildx imagetools inspect "$IMAGE_NAME:$tag" --format '{{.Manifest.Digest}}' 2>&1); then
+              digests+=("$found")
+            elif grep -qiE 'not found|manifest unknown|404' <<<"$found"; then
+              digests+=("")
+            else
+              echo "Unable to inspect $IMAGE_NAME:$tag: $found" >&2
+              exit 1
+            fi
+          done
+
+          if [[ -z "${digests[0]}" && -z "${digests[1]}" ]]; then
+            echo 'reused=false' >> "$GITHUB_OUTPUT"
+          elif [[ -n "${digests[0]}" && "${digests[0]}" == "${digests[1]}" ]]; then
+            echo "Resuming $RELEASE_TAG with the image already pushed as ${digests[0]}."
+            printf 'reused=true\ndigest=%s\n' "${digests[0]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "$IMAGE_NAME:$RELEASE_TAG and :$IMAGE_VERSION are missing or point to different images. Fix the tags by hand before releasing." >&2
+            exit 1
+          fi
+
       - name: Prepare the image tags and labels
         id: meta
         if: env.PUBLISH == 'true'
@@ -213,7 +248,7 @@ jobs:
 
       - name: Build and push the multi-architecture image
         id: push
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && steps.guard.outputs.reused != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -229,13 +264,13 @@ jobs:
         if: env.PUBLISH == 'true'
         with:
           subject-name: ${{ env.IMAGE_NAME }}
-          subject-digest: ${{ steps.push.outputs.digest }}
+          subject-digest: ${{ steps.push.outputs.digest || steps.guard.outputs.digest }}
           push-to-registry: true
 
       - name: Tag latest on the newest stable release
         if: env.PUBLISH == 'true'
         env:
-          DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.push.outputs.digest || steps.guard.outputs.digest }}
         run: |
           for tag in "$RELEASE_TAG" "$IMAGE_VERSION"; do
             found=$(docker buildx imagetools inspect "$IMAGE_NAME:$tag" --format '{{.Manifest.Digest}}')

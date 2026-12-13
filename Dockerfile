@@ -10,7 +10,7 @@ COPY Makefile ./
 COPY cmd ./cmd
 COPY internal ./internal
 ARG OTZ_VERSION=dev
-ARG TARGETOS
+ARG TARGETOS=linux
 ARG TARGETARCH
 RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" make build-stripped BIN=/out/otz VERSION="$OTZ_VERSION" \
     && install -d -o 65532 -g 65532 /out/state /out/state/logs
