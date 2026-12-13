@@ -22,7 +22,12 @@ func queuedBytes(c net.Conn) int {
 		if q, ok := c.(peerQueue); ok {
 			return q.Queued()
 		}
-		if n, ok := socketQueued(c); ok {
+		n, raw, err := socketQueued(c)
+		if raw {
+			// The socket was reached. A failed probe contributes no bytes.
+			if err != nil {
+				return 0
+			}
 			return n
 		}
 		layer, ok := c.(connLayer)

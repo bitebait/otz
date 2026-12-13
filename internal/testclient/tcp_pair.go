@@ -3,7 +3,6 @@
 package testclient
 
 import (
-	"context"
 	"net"
 	"runtime"
 	"time"
@@ -57,9 +56,7 @@ func PairTCP(t Report) (client, server net.Conn) {
 // The probe does not consume them. The wait fails two seconds after it starts.
 func WaitRecvQueue(t Report, c net.Conn, n int) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	deadline, _ := ctx.Deadline()
+	deadline := time.Now().Add(2 * time.Second)
 	for {
 		got, err := PeekQueued(c)
 		if err != nil {

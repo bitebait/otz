@@ -186,11 +186,24 @@ func TestBufferedCountsKernelBytesAfterReadDeadline(t *testing.T) {
 	if got != len(payload) {
 		t.Fatalf("queued = %d, want %d", got, len(payload))
 	}
+	if err := client.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	buf := make([]byte, len(payload))
 	if _, err := io.ReadFull(client, buf); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(buf, payload) {
 		t.Fatalf("payload = %v, want %v", buf, payload)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	closed, err := testclient.PeekQueued(client)
+	if err == nil {
+		t.Fatalf("closed queue = %d, want an error", closed)
+	}
+	if errors.Is(err, testclient.ErrPeekUnsupported) {
+		t.Fatal(err)
 	}
 }

@@ -6,4 +6,4 @@ package testclient
 
 import "net"
 
-func socketQueued(net.Conn) (int, bool) { return 0, false }
+func socketQueued(net.Conn) (int, bool, error) { return 0, false, nil }
