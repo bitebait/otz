@@ -65,6 +65,7 @@ Features from TFS 0.3.7 and OTX2 and OTZ's own controls stay off until you add t
 | Abbreviated damage and absorption cap | `modifyDamageInK`, `useMaxAbsorbAll`, `maxAbsorbPercent` | Off. |
 | Monsters walking over fields | `monsterWalkFields` | Off. Enable only if your datapack expects this behavior. |
 | Monsters crossing fields (OTX2 style) | `monstersCanWalkInFields` | Off by default. Lets monsters step on a field when ignoring field damage (if allowed by their field flags or after taking a hit); OTX2 sets this to `true`. |
+| Item movement delay | `antiPushDelay` | Off (`0`). A positive value, in milliseconds, limits how often each player can move items between different ground tiles or between an inventory slot and the tile under them. |
 | Password format | `encryptionType`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | `plain` in `config.lua.dist`. Change it only after your website supports the format. |
 | Account Manager and protections | `accountManager`, `accountManagerMaxAccountsPerIP`, `accountManagerWindowSeconds`, `maxPacketsPerSecond`, `maxConnectionsPerIP`, `proxyProtocol` | Account Manager is on in `config.lua.dist` and `deploy/config.production.lua`. Registration limits and network controls are configured separately (see [Operations](OPERATIONS.md#production-profile)). |
 | Extra tables | Tables that your scripts or website query | `--check` scans literal SQL in recognized Lua `db` calls for missing tables. It can miss table names built at runtime. Add any required tables from your datapack's own schema. |
