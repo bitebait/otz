@@ -36,7 +36,7 @@ OTZ toma TFS 0.4 `r3777` como referencia de comportamiento y API, con `1.499` de
 
 OTZ lee `pickupable`, `text` y `date` de las definiciones de objetos de `r3884`. Si el objeto no tiene texto o fecha propios, hereda los de su tipo. Si borras el texto de un objeto editable, seguirá vacío al guardar y volver a cargar.
 
-El modo espectador Cast viene activado en `config.lua.dist` (`enableCast = true`), mientras que las funciones adicionales de TFS 0.3.7 y OTX2 (como AutoLoot o reglas de fields para monstruos) permanecen opcionales en `config.lua`. Consulta los detalles por revisión, notas para scripts personalizados y alcance actual en [Compatibilidad](docs/es/COMPATIBILITY.md).
+El modo espectador Cast viene activado en `config.lua.dist` (`enableCast = true`). Con `displayPlayersLogging = true`, la consola del servidor escribe las líneas de entrada y salida de los jugadores. Las funciones adicionales de TFS 0.3.7 y OTX2 (como AutoLoot o reglas de fields para monstruos) permanecen opcionales en `config.lua`. Consulta los detalles por revisión, notas para scripts personalizados y alcance actual en [Compatibilidad](docs/es/COMPATIBILITY.md).
 
 ## Principales correcciones heredadas de TFS 0.4
 

@@ -18,7 +18,7 @@ The production settings in `deploy/config.production.lua` do not change your map
 | Observability | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | The production profile enables metrics on loopback by default. Slow Lua callbacks and game ticks can be logged. |
 | PROXY protocol | `proxyProtocol`, `proxyTrustedCIDRs` | Commented block: enable it only behind a trusted proxy. |
 
-Cast spectator mode is enabled by default. Optional Cast settings, AutoLoot, chat filtering, and other optional gameplay settings are commented out in `config.lua.dist`.
+Cast spectator mode is enabled by default. When `displayPlayersLogging = true`, player login and logout lines are written to the server console. Optional Cast settings, AutoLoot, chat filtering, and other optional gameplay settings are commented out in `config.lua.dist`.
 
 ### Passwords
 

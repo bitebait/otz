@@ -17,9 +17,27 @@ type sessionLogger struct {
 	dropped  atomic.Uint64
 }
 
-// SetOnlineRecordLogger configures the output for the record broadcast.
+// SetOnlineRecordLogger sets the console hook for session lines.
 func (g *Game) SetOnlineRecordLogger(output func(string)) {
-	g.saves.session.log.output = output
+	l := &g.saves.session.log
+	l.mu.Lock()
+	l.output = output
+	l.mu.Unlock()
+}
+
+func (l *sessionLogger) hook() func(string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.output
+}
+
+// emit reads the console hook under the lock. A nil hook uses the standard logger.
+func (l *sessionLogger) emit(line string) {
+	if output := l.hook(); output != nil {
+		output(line)
+		return
+	}
+	log.Printf("%s", line)
 }
 
 func (l *sessionLogger) start() {
@@ -77,19 +95,22 @@ func (l *sessionLogger) write(print func()) {
 }
 
 func (g *Game) logPlayerSession(name string, joined bool) {
-	g.saves.session.log.write(func() {
-		if joined {
-			log.Printf("%s has logged in.", name)
-		} else {
-			log.Printf("%s has logged out.", name)
-		}
-	})
+	line := name + " has logged out."
+	if joined {
+		line = name + " has logged in."
+	}
+	g.saves.session.log.write(func() { g.saves.session.log.emit(line) })
 }
 
 // LogOnlineRecord writes the record announcement to the console without waiting on output.
 func (g *Game) LogOnlineRecord(line string) {
 	l := &g.saves.session.log
-	if l.output != nil {
-		l.write(func() { l.output(line) })
+	if l.hook() == nil {
+		return
 	}
+	l.write(func() {
+		if output := l.hook(); output != nil {
+			output(line)
+		}
+	})
 }

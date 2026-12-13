@@ -18,7 +18,7 @@ Los ajustes de `deploy/config.production.lua` no cambian tu mapa, tu base de dat
 | Observabilidad | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | El perfil de producción activa las métricas en loopback por defecto. También puedes registrar las llamadas Lua y los ciclos del juego que tarden demasiado. |
 | PROXY protocol | `proxyProtocol`, `proxyTrustedCIDRs` | Bloque comentado: actívalo solo detrás de un proxy de confianza. |
 
-El modo espectador de Cast está activado por defecto. Las opciones adicionales de Cast, AutoLoot, el filtro de publicidad y otras opciones de juego están comentadas en `config.lua.dist`.
+El modo espectador de Cast está activado por defecto. Con `displayPlayersLogging = true`, la consola del servidor escribe las líneas de entrada y salida de los jugadores. Las opciones adicionales de Cast, AutoLoot, el filtro de publicidad y otras opciones de juego están comentadas en `config.lua.dist`.
 
 ### Contraseñas
 

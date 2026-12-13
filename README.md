@@ -36,7 +36,7 @@ OTZ uses TFS 0.4 `r3777` as its API and behavior reference, implementing `1,499`
 
 OTZ reads `pickupable`, `text`, and `date` from `r3884` item definitions. An item inherits its type's text and date when those fields are absent on the item, and text cleared on an editable item stays blank after saving and reloading.
 
-Cast spectator mode is enabled in `config.lua.dist` (`enableCast = true`), while additional TFS 0.3.7 and OTX2 features (such as AutoLoot and monster field rules) stay opt-in in `config.lua`. Details by revision, custom script notes, and current scope are in [Compatibility](docs/en/COMPATIBILITY.md).
+Cast spectator mode is enabled in `config.lua.dist` (`enableCast = true`). When `displayPlayersLogging = true`, player login and logout lines are written to the server console. Additional TFS 0.3.7 and OTX2 features (such as AutoLoot and monster field rules) stay opt-in in `config.lua`. Details by revision, custom script notes, and current scope are in [Compatibility](docs/en/COMPATIBILITY.md).
 
 ## Key fixes over TFS 0.4
 
