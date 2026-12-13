@@ -176,7 +176,7 @@ func TestRunfileIgnoresDisabledPaths(t *testing.T) {
 	for _, path := range []string{"", "0", "false", "no"} {
 		t.Run(strconv.Quote(path), func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			const keep = "preservar"
+			const keep = "preserve"
 			file := path
 			if file == "" {
 				file = "existing"
