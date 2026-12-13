@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On Linux, the opt-in `--admission-control-socket=/absolute/path` flag serves a Unix control socket in a `0700` directory, limited to the server's own user, with both admissions closed before the server accepts traffic. Without the flag nothing changes. Windows and macOS refuse the flag at startup, as does `--check`. See [Operate](docs/en/OPERATIONS.md#connection-limits-and-admission).
 - `otz-loadgen queue-profile` checks a loopback fixture for a slow client, a partial write, or a burst of large map frames and prints one JSON result on stdout. `queue-profile -h` prints usage on stderr and exits 0 with empty stdout. Invalid input exits 2 with the reason on stderr and empty stdout.
 - Docker Compose passes `GOGC` and `GOMEMLIMIT` to OTZ only when they are set, and `GOMEMLIMIT` takes precedence over the alias `OTZ_GOMEMLIMIT`. When `OTZ_GOMEMLIMIT` is unset, the former Compose default of `768MiB` no longer applies, so the automatic GC adjustment can run. `.env.example` still sets `OTZ_GOMEMLIMIT=768MiB`; comment it out to use the adjustment.
 - OTZ lowers `GOGC` once after startup, to no less than 60, when the live heap is above 768 MiB and neither `GOGC` nor `GOMEMLIMIT` is set in the environment, even to an empty value or `off`. A heap up to 768 MiB keeps the Go default, and so does a heap a few MiB above it, because the percentage is rounded to 100 (for example at 769 MiB). The adjustment never sets a memory limit.

@@ -222,6 +222,9 @@ func (s *Server) bindServices() error {
 	s.bindLogin(addClient, oldDeps)
 	addClient(game.Service(), cfg.Number(config.GamePort))
 	addClient(protologin.NewOldGameService(oldDeps), cfg.Number(config.LoginPort))
+	if err := s.enableAdmissionControl(sm); err != nil {
+		return err
+	}
 
 	ports := make([]string, 0, 8)
 	for _, p := range sm.Ports() {

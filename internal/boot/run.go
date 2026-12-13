@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
 	"slices"
@@ -215,6 +216,10 @@ func MainWithAfterStartupGC(args []string, stdin io.Reader, stdout io.Writer, af
 	stdout, restore := cliOutput(stdout, slices.Contains(args, "--no-color"))
 	defer restore()
 	cli := parseArgs(args, stdout)
+	if msg := admissionFlagProblem(runtime.GOOS, cli); msg != "" && cli.mode != cliExit {
+		_, _ = fmt.Fprintln(stdout, "ERROR", msg)
+		return 1
+	}
 	switch cli.mode {
 	case cliExit:
 		return 0
@@ -257,6 +262,8 @@ func MainWithAfterStartupGC(args []string, stdin io.Reader, stdout io.Writer, af
 		Stdin:         stdin,
 		Stdout:        stdout,
 		ForceLoopback: os.Getenv("TFS_FORCE_LOOPBACK") == "1",
+
+		AdmissionControlSocket: cli.admissionSocket,
 	})
 	if err != nil || s.runWithAfterStartupGC(context.Background(), afterStartupGC) != nil {
 		return 1

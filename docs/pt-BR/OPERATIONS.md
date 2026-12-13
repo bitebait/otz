@@ -45,6 +45,7 @@ Configure estes controles opcionais no `config.lua` ou no perfil de produção. 
 - Com `proxyProtocol` ativo, `proxyTrustedCIDRs` define quais proxies podem informar o IP do cliente usado nos limites de conexão e banimentos. Teste o login pelo proxy antes de abrir o servidor.
 - Limite tentativas de login e aplique a cota do Account Manager se permitir criação de contas dentro do jogo. Veja as opções em `deploy/config.production.lua` e as instruções sobre senhas. A cota rastreia no máximo 65.536 endereços ao mesmo tempo; enquanto essa tabela estiver cheia, endereços novos não criam contas até que as entradas antigas saiam da janela.
 - Se a descriptografia RSA falhar, essa conexão é fechada. O primeiro aviso de um endereço sai na hora. O mesmo erro nesse endereço entra no log no máximo uma vez por minuto, e um erro diferente ainda sai na hora.
+- Somente no Linux, `--admission-control-socket=/caminho/absoluto` abre um socket Unix de controle para as ferramentas de deploy. O diretório do socket precisa ter modo `0700` e só o próprio usuário do servidor pode se conectar. As duas admissões começam fechadas antes de o servidor aceitar tráfego, e a opção vem desativada por padrão. Windows e macOS recusam a opção na inicialização, e o `--check` também.
 
 ## Logs e console
 

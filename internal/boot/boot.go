@@ -40,6 +40,9 @@ type Options struct {
 	ForceLoopback bool
 	LoginServer   bool
 
+	// AdmissionControlSocket is the absolute path of the opt-in Unix control socket. Empty leaves it off.
+	AdmissionControlSocket string
+
 	// beforeLoadSpawns lets boot tests observe startup and substitute the spawn XML.
 	beforeLoadSpawns func(*Server, *otbm.Header)
 	listen           func(netip.AddrPort) (net.Listener, error)

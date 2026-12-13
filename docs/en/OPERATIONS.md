@@ -45,6 +45,7 @@ Configure these optional controls in `config.lua` or in the production profile. 
 - With `proxyProtocol` enabled, `proxyTrustedCIDRs` defines which proxies may supply the client IP used for connection limits and bans. Test login through the proxy before going live.
 - Use login throttling and the Account Manager quota when you allow in-game registration. See the settings in `deploy/config.production.lua` and the password guidance above. The quota tracks at most 65,536 addresses at once; while that table is full, new addresses cannot create accounts until older entries leave the window.
 - A failed RSA decryption closes that connection. The first warning for an address is written at once. The same failure for that address is then logged at most once a minute, and a different failure is still logged immediately.
+- On Linux only, `--admission-control-socket=/absolute/path` serves a Unix control socket for deploy tooling. The socket's directory must be mode `0700` and only the server's own user may connect. Both admissions start closed before the server accepts traffic, and the flag is off by default. Windows and macOS refuse it at startup, and so does `--check`.
 
 ## Logs and console
 

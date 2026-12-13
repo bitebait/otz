@@ -40,6 +40,12 @@ Network:
   --manager-port PORT     Set the manager listener port.
   --status-port PORT      Set the status listener port.
 
+Deploy control (Linux, opt-in):
+  --admission-control-socket=PATH
+                          Serve admission control on this absolute Unix
+                          socket path. Its directory must be mode 0700.
+                          Both admissions start closed. Off by default.
+
 Output & Runtime:
   --no-color              Disable ANSI colors.
   --runfile FILE          Write the server PID to a file while running.
@@ -78,6 +84,9 @@ type cliArgs struct {
 	mode       cliMode
 	sqliteFile string
 	fixCase    bool
+
+	admissionSocket string
+	admissionSet    bool
 }
 
 // ParseArgs mirrors argumentsHandler; missing values default to empty string.
@@ -108,13 +117,13 @@ func parseArgs(args []string, w io.Writer) cliArgs {
 		key, val, hasEquals := strings.Cut(args[i], "=")
 		switch key {
 		case "--config", "--init-sqlite", "--data-directory", "--ip",
-			"--login-port", "--game-port", "--admin-port", "--manager-port", "--status-port", "--runfile", "--log":
+			"--login-port", "--game-port", "--admin-port", "--manager-port", "--status-port", "--runfile", "--log", "--admission-control-socket":
 			if !hasEquals && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 				i++
 				val = args[i]
 			}
 		}
-		if hasEquals && key != "--init-sqlite" {
+		if hasEquals && key != "--init-sqlite" && key != "--admission-control-socket" {
 			val, _, _ = strings.Cut(val, "=") // argumentsHandler uses only the second field.
 		}
 		switch key {
@@ -145,6 +154,9 @@ func parseArgs(args []string, w io.Writer) cliArgs {
 			cli.Closed = true
 		case "--no-script":
 			cli.NoScript = true
+		case "--admission-control-socket":
+			cli.admissionSet = true
+			cli.admissionSocket = val
 		}
 	}
 	if cli.fixCase && cli.mode != cliCheck {
