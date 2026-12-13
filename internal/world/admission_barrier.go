@@ -38,8 +38,7 @@ const (
 	AdmissionDrainFailed  = "failed"
 )
 
-// AdmissionControl is one fence command. State ignores boot and the numeric fields.
-// Mutations require the instance boot and the current epoch.
+// AdmissionControl is one fence command. State ignores boot and numbers; mutations require this boot and epoch.
 type AdmissionControl struct {
 	Op          string
 	Boot        string
@@ -99,8 +98,7 @@ const (
 	ticketFailed
 )
 
-// An admission ticket stays until the queue publishes its last effect.
-// Closing the transport, or an empty admission queue, does not retire it.
+// An admission ticket stays until its last effect is published. Closing the transport, or an empty queue, does not retire it.
 type admissionTicket struct {
 	id                 uint64
 	client             SessionClient
@@ -144,8 +142,7 @@ type admissionBarrier struct {
 	draining     grantIdentity
 	grantCleanup bool
 	grantEvent   dispatch.EventID
-	// expireGrantTask keeps the timer closure so a fire that StopEvent could not
-	// remove still carries that same identity and deadline.
+	// expireGrantTask keeps the closure so a missed StopEvent still matches this deadline.
 	expireGrantTask func()
 	now             func() time.Time
 	onInvalid       func(boot string, epoch, lease uint64)
@@ -156,6 +153,8 @@ type admissionBarrier struct {
 	probeSessions   map[uint32]grantIdentity
 	listeners       map[grantIdentity]int
 	direct          map[uint32]*directReplacement
+	// publishedIDs retains the player after the ticket record is retired.
+	publishedIDs map[uint64]uint32
 }
 
 func (b *admissionBarrier) clock() time.Time {
@@ -167,8 +166,7 @@ func (b *admissionBarrier) clock() time.Time {
 
 func (g *Game) barrierOn() bool { return g != nil && g.barrier != nil }
 
-// EnableAdmissionBarrier turns on the optional fence. It starts closed.
-// now is the monotonic clock used for grant deadlines. Nil uses time.Now.
+// EnableAdmissionBarrier turns on the optional fence, closed. Nil now uses time.Now for grant deadlines.
 func (g *Game) EnableAdmissionBarrier(boot string, now func() time.Time) error {
 	g.assertOnQueue("EnableAdmissionBarrier")
 	if boot == "" {
@@ -187,6 +185,7 @@ func (g *Game) EnableAdmissionBarrier(boot string, now func() time.Time) error {
 		probeSessions: make(map[uint32]grantIdentity),
 		listeners:     make(map[grantIdentity]int),
 		direct:        make(map[uint32]*directReplacement),
+		publishedIDs:  make(map[uint64]uint32),
 	}
 	g.barrier = b
 	for _, p := range g.playerOrder {
@@ -197,8 +196,7 @@ func (g *Game) EnableAdmissionBarrier(boot string, now func() time.Time) error {
 	return nil
 }
 
-// SetAdmissionGrantCleanup records work that must run after a grant identity is invalidated.
-// The hook is called on the game queue and must only schedule cleanup.
+// SetAdmissionGrantCleanup schedules work after a grant identity is invalidated. It runs on the game queue.
 func (g *Game) SetAdmissionGrantCleanup(fn func(boot string, epoch, lease uint64)) {
 	g.assertOnQueue("SetAdmissionGrantCleanup")
 	if g.barrierOn() {
@@ -346,8 +344,7 @@ func (g *Game) expireGrant(id grantIdentity, deadline time.Time) {
 	if b == nil || b.grant != id {
 		return
 	}
-	// The scheduler clock can deliver this callback before the grant clock
-	// reaches the deadline. Rearm the remainder on that clock and keep the handle.
+	// The scheduler can fire before the grant clock. Rearm the remainder and keep the handle.
 	if remaining := deadline.Sub(b.clock()); remaining >= time.Millisecond && b.expireGrantTask != nil {
 		if event := g.addEvent(remaining, b.expireGrantTask); event != 0 {
 			b.grantEvent = event
@@ -414,8 +411,7 @@ func (g *Game) invalidateGrant(id grantIdentity) {
 	}
 }
 
-// OpenAdmissionTicket records one accepted connection that already has a client.
-// The id is unique for this boot.
+// OpenAdmissionTicket records one accepted connection that already has a client. The id is unique for this boot.
 func (g *Game) OpenAdmissionTicket(client SessionClient, service AdmissionService, private bool) (uint64, error) {
 	g.assertOnQueue("OpenAdmissionTicket")
 	if client == nil || !g.barrierOn() || service > AdmissionGame {
@@ -427,9 +423,7 @@ func (g *Game) OpenAdmissionTicket(client SessionClient, service AdmissionServic
 	return g.admitTicket(client, service, private).id, nil
 }
 
-// OpenUnboundAdmissionTicket records one accepted connection before a session exists.
-// It uses the same epoch and grant rules as OpenAdmissionTicket, stays unclassified,
-// and is indexed only by id until BindAdmissionClient attaches the client.
+// OpenUnboundAdmissionTicket records one connection before a client exists, with the same epoch and grant rules, unclassified until bind.
 func (g *Game) OpenUnboundAdmissionTicket(private bool) (uint64, error) {
 	g.assertOnQueue("OpenUnboundAdmissionTicket")
 	if !g.barrierOn() {
@@ -438,8 +432,7 @@ func (g *Game) OpenUnboundAdmissionTicket(private bool) (uint64, error) {
 	return g.admitTicket(nil, AdmissionUnclassified, private).id, nil
 }
 
-// BindAdmissionClient attaches the session that owns an open ticket.
-// The same pair may bind again. A nil client, a dead id, or another client fails.
+// BindAdmissionClient attaches the client for an open ticket. The same pair may bind again; a nil, dead, or other client fails.
 func (g *Game) BindAdmissionClient(id uint64, client SessionClient) error {
 	g.assertOnQueue("BindAdmissionClient")
 	if client == nil {
@@ -461,18 +454,23 @@ func (g *Game) BindAdmissionClient(id uint64, client SessionClient) error {
 	return nil
 }
 
-// AdmissionTicketCurrent reports whether this id may still attempt a login.
-// A ticket with no client is current while its epoch or grant remains valid.
+// AdmissionTicketCurrent reports whether this id may still attempt a login. A ticket with no client stays current while its epoch or grant is valid.
 func (g *Game) AdmissionTicketCurrent(id uint64) bool {
 	g.assertOnQueue("AdmissionTicketCurrent")
 	return g.ticketCurrent(g.ticketForID(id))
 }
 
-// AdmissionTicketPublished reports the published flag stored for this id.
+// AdmissionTicketPublished stays true after the ticket is retired, until that session leaves.
 func (g *Game) AdmissionTicketPublished(id uint64) bool {
 	g.assertOnQueue("AdmissionTicketPublished")
+	if g.barrierOn() {
+		if _, ok := g.barrier.publishedIDs[id]; ok {
+			return true
+		}
+	}
 	ticket := g.ticketForID(id)
-	return ticket != nil && ticket.published
+	// A player session is tracked in publishedIDs. This flag is only for a ticket with no player.
+	return ticket != nil && ticket.published && ticket.session == 0
 }
 
 func (g *Game) admitTicket(client SessionClient, service AdmissionService, private bool) *admissionTicket {
@@ -678,6 +676,7 @@ func (g *Game) markPublished(client SessionClient, p *Player) {
 	}
 	ticket.published = true
 	ticket.session = p.id
+	g.barrier.publishedIDs[ticket.id] = p.id
 	if ticket.private {
 		g.barrier.probeSessions[p.id] = ticket.identity
 		delete(g.barrier.established, p.id)
@@ -799,8 +798,7 @@ func (g *Game) settleTicket(ticket *admissionTicket) {
 		g.recomputeDrains()
 		return
 	}
-	// A published session with a live transport has finished its admission effects.
-	// A closed transport waits until removal publishes the compensatory exit.
+	// A live transport retires a published ticket. A closed transport waits until removal.
 	ready := ticket.finished || (ticket.published && !ticket.transportClosed) || (ticket.transportClosed && ticket.removed)
 	if !ready {
 		g.recomputeDrains()
@@ -820,6 +818,11 @@ func (g *Game) forgetBarrierSession(p *Player) {
 	}
 	delete(g.barrier.established, p.id)
 	delete(g.barrier.probeSessions, p.id)
+	for id, playerID := range g.barrier.publishedIDs {
+		if playerID == p.id {
+			delete(g.barrier.publishedIDs, id)
+		}
+	}
 	if ticket := g.ticketBySession(p.id); ticket != nil {
 		ticket.removed = true
 		g.settleTicket(ticket)
