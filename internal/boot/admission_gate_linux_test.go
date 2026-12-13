@@ -13,6 +13,8 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -56,7 +58,11 @@ func shortSocketDir(t *testing.T) string {
 	return dir
 }
 
-func newUnixRig(t *testing.T) *unixRig {
+func newUnixRig(t *testing.T) *unixRig { return newUnixRigWith(t, nil) }
+
+// newUnixRigWith is newUnixRig with the gate decorated by wrap. A nil wrap uses
+// the production enableAdmissionControl path unchanged.
+func newUnixRigWith(t *testing.T, wrap func(admissionGate) server.AdmissionGate) *unixRig {
 	t.Helper()
 	r := &unixRig{dir: shortSocketDir(t)}
 	r.control = filepath.Join(r.dir, "c.sock")
@@ -80,7 +86,20 @@ func newUnixRig(t *testing.T) *unixRig {
 	s := &Server{Queue: r.q, Game: r.g, opts: Options{AdmissionControlSocket: r.control}}
 	r.q.Initialize(func() {
 		r.g.Attach(r.q)
-		if err := s.enableAdmissionControl(r.sm); err != nil {
+		if wrap == nil {
+			if err := s.enableAdmissionControl(r.sm); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		boot, err := admissionBootID()
+		if err == nil {
+			err = r.g.EnableAdmissionBarrier(boot, nil)
+		}
+		if err == nil {
+			err = r.sm.EnableAdmissionControl(r.control, wrap(admissionGate{queue: r.q, game: r.g}))
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -304,6 +323,76 @@ func TestAdmissionGateStopOnQueueClosesUnixPair(t *testing.T) {
 		t.Fatal("Stop removed a socket it did not create")
 	}
 	waitClosed(t, waitDone, "manager wait group")
+}
+
+// ticketCounter reports the tickets the gate really opened.
+type ticketCounter struct {
+	admissionGate
+	opened atomic.Int32
+}
+
+func (c *ticketCounter) OpenTicket(private bool) (uint64, error) {
+	id, err := c.admissionGate.OpenTicket(private)
+	if err == nil && id != 0 {
+		c.opened.Add(1)
+	}
+	return id, err
+}
+
+// A private Accept goroutine that already posted its OpenTicket completion
+// must not hold Stop on the queue. Stop returns, and the Shutdown flush that
+// follows opens the ticket and lets the stream close.
+func TestAdmissionGateStopOnQueueReturnsWhileOpenTicketIsPosted(t *testing.T) {
+	var armed atomic.Bool
+	posted := make(chan struct{})
+	var once sync.Once
+	var counter *ticketCounter
+	r := newUnixRigWith(t, func(g admissionGate) server.AdmissionGate {
+		g.posted = func() {
+			if armed.Load() {
+				once.Do(func() { close(posted) })
+			}
+		}
+		counter = &ticketCounter{admissionGate: g}
+		return counter
+	})
+	r.grant(t, 1)
+
+	running, finished := make(chan struct{}), make(chan struct{})
+	var stopReturned bool
+	if !r.q.Post(func() {
+		defer close(finished)
+		close(running)
+		select {
+		case <-posted:
+		case <-time.After(servertest.FailureWait(t)):
+			return
+		}
+		r.sm.Stop()
+		stopReturned = true
+		r.q.Shutdown()
+	}) {
+		t.Fatal("queue refused the blocking task")
+	}
+	waitClosed(t, running, "blocking task")
+	armed.Store(true)
+	c, err := net.Dial("unix", filepath.Join(r.dir, "l.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	waitClosed(t, finished, "stop and flush")
+	if !stopReturned {
+		t.Fatal("the OpenTicket completion never reached the queue")
+	}
+	_ = c.SetReadDeadline(time.Now().Add(servertest.FailureWait(t)))
+	var buf [8]byte
+	if _, err := c.Read(buf[:]); err == nil {
+		t.Fatal("the stopped stream stayed open")
+	}
+	if got := counter.opened.Load(); got != 1 {
+		t.Fatalf("flush opened %d tickets, want 1", got)
+	}
 }
 
 // With the manager already stopping, a revoke on the queue runs the cleanup

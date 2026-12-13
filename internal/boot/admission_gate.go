@@ -52,6 +52,7 @@ func (g admissionGate) run(fn func()) bool {
 	return true
 }
 
+// Apply runs one control command on the queue and returns the fence status.
 func (g admissionGate) Apply(cmd server.AdmissionCommand) server.AdmissionDecision {
 	var st world.AdmissionStatus
 	if !g.run(func() {
@@ -69,6 +70,7 @@ func (g admissionGate) Apply(cmd server.AdmissionCommand) server.AdmissionDecisi
 	}
 }
 
+// OpenTicket opens an unbound ticket for a socket accepted before a client exists.
 func (g admissionGate) OpenTicket(private bool) (id uint64, err error) {
 	if !g.run(func() { id, err = g.game.OpenUnboundAdmissionTicket(private) }) {
 		return 0, errAdmissionQueueClosed
@@ -76,6 +78,7 @@ func (g admissionGate) OpenTicket(private bool) (id uint64, err error) {
 	return id, err
 }
 
+// Classify narrows a ticket to the service its first message selected.
 func (g admissionGate) Classify(id uint64, class server.AdmissionClass) (err error) {
 	if !g.run(func() { err = g.game.ClassifyAdmissionTicket(id, admissionService(class)) }) {
 		return errAdmissionQueueClosed
@@ -99,6 +102,7 @@ func admissionService(class server.AdmissionClass) world.AdmissionService {
 	}
 }
 
+// Finish settles a ticket with its save outcome; a worse later effect is an error.
 func (g admissionGate) Finish(id uint64, outcome server.AdmissionOutcome) (err error) {
 	result := persist.WorldSaveRolledBack
 	switch {
@@ -113,14 +117,17 @@ func (g admissionGate) Finish(id uint64, outcome server.AdmissionOutcome) (err e
 	return err
 }
 
+// Current reports whether the ticket may still attempt a login.
 func (g admissionGate) Current(id uint64) (ok bool) {
 	return g.run(func() { ok = g.game.AdmissionTicketCurrent(id) }) && ok
 }
 
+// Published reports whether the ticket stays published until its session leaves.
 func (g admissionGate) Published(id uint64) (ok bool) {
 	return g.run(func() { ok = g.game.AdmissionTicketPublished(id) }) && ok
 }
 
+// ConfirmCleanup records that the grant streams, listeners and paths are gone.
 func (g admissionGate) ConfirmCleanup(boot string, epoch, lease uint64) (err error) {
 	if !g.run(func() { err = g.game.ConfirmGrantCleanup(boot, epoch, lease) }) {
 		return errAdmissionQueueClosed
@@ -128,6 +135,7 @@ func (g admissionGate) ConfirmCleanup(boot string, epoch, lease uint64) (err err
 	return err
 }
 
+// NoteListeners stores the listener count of the current grant only.
 func (g admissionGate) NoteListeners(boot string, epoch, lease uint64, n int) (err error) {
 	if !g.run(func() { err = g.game.NoteGrantListeners(boot, epoch, lease, n) }) {
 		return errAdmissionQueueClosed
@@ -135,6 +143,7 @@ func (g admissionGate) NoteListeners(boot string, epoch, lease uint64, n int) (e
 	return err
 }
 
+// SetCleanup installs the hook that runs on the queue once a grant is invalidated.
 func (g admissionGate) SetCleanup(fn func(boot string, epoch, lease uint64)) {
 	g.run(func() { g.game.SetAdmissionGrantCleanup(fn) })
 }
