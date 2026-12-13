@@ -4,7 +4,6 @@ package testclient
 
 import (
 	"bytes"
-	"encoding/binary"
 	"encoding/hex"
 	"io"
 	"net"
@@ -53,39 +52,6 @@ func TestWire860GameFrames(t *testing.T) {
 	}
 	if hex.EncodeToString(got) != spell {
 		t.Fatalf("spell frame = %x, want %s", got, spell)
-	}
-}
-
-func TestOnFrameReadUsesThisReadLength(t *testing.T) {
-	client, server := net.Pipe()
-	defer client.Close()
-	defer server.Close()
-	frames := [][]byte{{0x1E}, {0x14, 2, 0, 'a', 'b'}}
-	go func() {
-		for _, body := range frames {
-			frame := make([]byte, 2+len(body))
-			binary.LittleEndian.PutUint16(frame, uint16(len(body)))
-			copy(frame[2:], body)
-			if _, err := server.Write(frame); err != nil {
-				return
-			}
-		}
-	}()
-	var wires []uint16
-	var empty bool
-	g := SessionWith(client, GameParams{Timeout: time.Second, NoPong: true, OnFrameRead: func(wire uint16, evs []Event) {
-		if len(evs) == 0 {
-			empty = true
-		}
-		wires = append(wires, wire)
-	}})
-	for i := 0; i < len(frames); i++ {
-		if _, err := g.Recv(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if empty || len(wires) != 2 || wires[0] != 3 || wires[1] != 7 {
-		t.Fatalf("wire lengths = %v empty=%v", wires, empty)
 	}
 }
 

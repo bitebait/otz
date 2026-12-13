@@ -3,6 +3,7 @@
 package server
 
 import (
+	"net"
 	"reflect"
 	"testing"
 	"time"
@@ -10,13 +11,24 @@ import (
 	"github.com/bitebait/otz/internal/netmsg"
 )
 
+// memoryConn is an in-memory connection with no reader and no writer.
+// Queue tests only count admission slots, so they never touch TCP.
+func memoryConn(t *testing.T) net.Conn {
+	t.Helper()
+	left, right := net.Pipe()
+	t.Cleanup(func() {
+		_ = left.Close()
+		_ = right.Close()
+	})
+	return left
+}
+
 func queuePair(t *testing.T, opts Options) (*Manager, *Conn) {
 	t.Helper()
 	if opts.WriteQueue == 0 {
 		opts.WriteQueue = 4
 	}
-	left, right := loopbackTCPPair(t)
-	_ = right
+	left := memoryConn(t)
 	m := NewManager(opts)
 	c := newConn(m, left, nil)
 	m.mu.Lock()
@@ -176,9 +188,7 @@ func TestWriteQueueSnapshotAge(t *testing.T) {
 func TestWriteQueueSnapshotBusyLockOmitsAll(t *testing.T) {
 	m, c := queuePair(t, Options{ObserveWriteQueue: true})
 	sendText(t, c, "held")
-	otherLeft, otherRight := loopbackTCPPair(t)
-	_ = otherRight
-	other := newConn(m, otherLeft, nil)
+	other := newConn(m, memoryConn(t), nil)
 	m.mu.Lock()
 	m.conns[other] = struct{}{}
 	m.mu.Unlock()
