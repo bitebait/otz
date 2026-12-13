@@ -153,7 +153,8 @@ func TestBrokenStreamCountsOneClose(t *testing.T) {
 		{name: "end of stream", closePeer: true},
 		{name: "reset", readErr: syscall.ECONNRESET, closePeer: true},
 		{name: "rejected length", payload: []byte{0, 0}},
-		{name: "failed write", payload: ping, writeErr: io.ErrClosedPipe, closePeer: true},
+		{name: "failed write", payload: ping, writeErr: io.ErrClosedPipe},
+		{name: "read timeout", readErr: &net.OpError{Op: "read", Err: syscall.ETIMEDOUT}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

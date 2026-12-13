@@ -807,7 +807,9 @@ func (e *engine) holdSession(game *testclient.Game, opened time.Time) {
 		if err == nil {
 			continue
 		}
-		if errors.Is(err, testclient.ErrReadTimeout) {
+		// A userspace read deadline is an idle socket. ETIMEDOUT is the transport
+		// giving up, so the following bytes are not the next frame.
+		if errors.Is(err, testclient.ErrReadTimeout) && !errors.Is(err, syscall.ETIMEDOUT) {
 			continue
 		}
 		// A payload error is returned only after the whole frame was discarded,
@@ -995,7 +997,7 @@ func isClosed(err error) bool {
 // Truncation, a rejected outer length and a transport failure leave the
 // stream unusable, so the caller stops instead of reading again.
 func payloadStillAligned(err error) bool {
-	if err == nil || errors.Is(err, testclient.ErrReadTimeout) {
+	if err == nil || (errors.Is(err, testclient.ErrReadTimeout) && !errors.Is(err, syscall.ETIMEDOUT)) {
 		return true
 	}
 	if errors.Is(err, testclient.ErrTruncatedFrame) || isClosed(err) || rejectedOuterSize(err) || errors.Is(err, io.ErrClosedPipe) {
