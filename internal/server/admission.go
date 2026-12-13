@@ -45,8 +45,8 @@ type AdmissionCommand struct {
 	OnlineKnown bool
 }
 
-// AdmissionDecision is the fence observed for that command. OK is false when success must not be reported.
-// PublicDrain is ordinary sessions. ProbeDrain is the private grant: pending, drained, or failed, and pending while a probe session, ticket, or cleanup remains.
+// AdmissionDecision fences a command. OK is false when success must not be reported. PublicDrain is ordinary sessions.
+// ProbeDrain (private grant): pending, drained, or failed; pending while a probe session, ticket, or cleanup remains.
 type AdmissionDecision struct {
 	V           uint8
 	Boot        string
