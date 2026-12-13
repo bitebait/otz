@@ -107,6 +107,8 @@ type Server struct {
 	metricsQueue   atomic.Pointer[dispatch.Queue]
 	metricsScripts atomic.Pointer[script.ScriptManager]
 	metricsGame    atomic.Pointer[world.Game]
+	// metricsServices is published once the connection manager exists.
+	metricsServices atomic.Pointer[server.Manager]
 
 	endGameFrame func()
 

@@ -601,7 +601,9 @@ func TestMetricsConnCloseFromInvalidFrame(t *testing.T) {
 		t.Fatalf("totals = %+v", mgr.CloseTotals())
 	}
 	res := httptest.NewRecorder()
-	writeMetrics(res, false, (&Server{Services: mgr}).metricsSnapshot())
+	published := &Server{}
+	published.metricsServices.Store(mgr)
+	writeMetrics(res, false, published.metricsSnapshot())
 	line := "tfs_conn_close_total{protocol=\"game\",reason=\"frame_invalid\"} 1\n"
 	if !strings.Contains(res.Body.String(), line) {
 		t.Fatalf("metrics =\n%s", res.Body.String())

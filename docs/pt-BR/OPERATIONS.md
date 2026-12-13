@@ -207,6 +207,14 @@ Os contadores de salvamento do mundo usam `type` (`full`, `shallow`) e `outcome`
 - `tfs_world_save_phase_runs_total` Execuções de cada fase do salvamento.
 - `tfs_world_save_phase_seconds_total` Segundos acumulados em cada fase do salvamento.
 
+Com `metricsListen` definido, três gauges descrevem os quadros de saída que aguardam uma escrita no socket, somados entre todas as conexões. O quadro que está sendo escrito não conta.
+
+- `tfs_conn_write_queue_frames` Quadros que ainda ocupam uma vaga na fila.
+- `tfs_conn_write_queue_bytes` Tamanho deles no fio, em bytes.
+- `tfs_conn_write_queue_oldest_age_seconds` Idade do quadro mais antigo na fila, em segundos.
+
+As três séries aparecem juntas depois que os serviços de rede sobem. Se alguma conexão não puder ser lida naquele instante, a leitura omite as três.
+
 Numa instalação nativa, consulte as métricas na própria máquina com `curl -fsS http://127.0.0.1:9090/metrics`. Compare `tfs_go_memory_managed_bytes` e `tfs_go_gc_heap_live_bytes` com o limite efetivo `tfs_go_gc_memory_limit_bytes`. Use a taxa de `tfs_go_gc_cycles_total` para comparar a frequência de coleta. `tfs_go_gc_pause_seconds` publica contagens acumuladas por faixa e o total para estimar percentis. O Go não fornece a soma das pausas desse histograma. No Compose, o coletor de métricas precisa compartilhar o espaço de rede do contêiner do OTZ para acessar a porta em loopback.
 
 A taxa de `tfs_go_cpu_gc_seconds_total` estima o tempo de CPU gasto na coleta de lixo. Divida a taxa de `tfs_go_cpu_gc_mark_assist_seconds_total` pela primeira para estimar a parcela gasta pelas goroutines que ajudam na fase de marcação.

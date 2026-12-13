@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/bitebait/otz/internal/dispatch"
+	"github.com/bitebait/otz/internal/server"
 	"github.com/bitebait/otz/internal/world"
 )
 
@@ -48,6 +49,8 @@ type metricsSnapshot struct {
 	RecoveredPanics                                                uint64
 	ConnCloses                                                     []connCloseSample
 	AdmissionPerIP, AdmissionMaxConns                              uint64
+	WriteQueue                                                     server.WriteQueueSnapshot
+	WriteQueueValid                                                bool
 	WorldSave                                                      world.WorldSaveMetricsSnapshot
 }
 
@@ -72,13 +75,14 @@ func startMetricsServer(addr netip.AddrPort, enablePprof bool, snapshot func() m
 
 func (s *Server) metricsSnapshot() metricsSnapshot {
 	var values metricsSnapshot
-	if s.Services != nil {
-		values.AdmissionPerIP, values.AdmissionMaxConns = s.Services.AdmissionRefusals()
-		for _, total := range s.Services.CloseTotals() {
+	if services := s.metricsServices.Load(); services != nil {
+		values.AdmissionPerIP, values.AdmissionMaxConns = services.AdmissionRefusals()
+		for _, total := range services.CloseTotals() {
 			values.ConnCloses = append(values.ConnCloses, connCloseSample{
 				Protocol: total.Protocol, Reason: total.Reason, Total: total.Total,
 			})
 		}
+		values.WriteQueue, values.WriteQueueValid = services.WriteQueueSnapshot()
 	}
 	if queue := s.metricsQueue.Load(); queue != nil {
 		tick := queue.TickMetrics()
@@ -233,10 +237,31 @@ func writeMetrics(w http.ResponseWriter, ready bool, snapshot metricsSnapshot) {
 	fmt.Fprintf(&out, "tfs_admission_refused_total{reason=%q} %d\n", "per_ip", snapshot.AdmissionPerIP)
 	fmt.Fprintf(&out, "tfs_admission_refused_total{reason=%q} %d\n", "max_conns", snapshot.AdmissionMaxConns)
 	appendRuntimeMetrics(&out)
+	writeWriteQueueMetrics(&out, &snapshot)
 	writeWorldSaveMetrics(&out, &snapshot.WorldSave)
 	var buffer [2048]byte
 	out.Write(appendDispatchTaskDuration(buffer[:0], snapshot.DispatchTaskDuration))
 	_, _ = w.Write([]byte(out.String()))
+}
+
+// writeWriteQueueMetrics emits the three gauges together or not at all,
+// because one unavailable sample makes the whole reading incomplete.
+func writeWriteQueueMetrics(out *strings.Builder, snapshot *metricsSnapshot) {
+	if !snapshot.WriteQueueValid {
+		return
+	}
+	queue := &snapshot.WriteQueue
+	var frames, bytes, age [32]byte
+	for _, gauge := range [...]struct {
+		name, help string
+		value      []byte
+	}{
+		{"tfs_conn_write_queue_frames", "Output frames that still occupy a write queue slot.", strconv.AppendUint(frames[:0], queue.Frames, 10)},
+		{"tfs_conn_write_queue_bytes", "Wire size in bytes of the output frames that still occupy a write queue slot.", strconv.AppendUint(bytes[:0], queue.Bytes, 10)},
+		{"tfs_conn_write_queue_oldest_age_seconds", "Age in seconds of the oldest output frame that still occupies a write queue slot.", appendNanosecondsAsSeconds(age[:0], queue.OldestAgeNanoseconds)},
+	} {
+		fmt.Fprintf(out, "# HELP %s %s\n# TYPE %s gauge\n%s %s\n", gauge.name, gauge.help, gauge.name, gauge.name, gauge.value)
+	}
 }
 
 func writeWorldSaveMetrics(out *strings.Builder, snapshot *world.WorldSaveMetricsSnapshot) {

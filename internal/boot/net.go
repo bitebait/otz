@@ -169,6 +169,7 @@ func (s *Server) bindServices() error {
 		WriteTimeout:          time.Duration(shield.WriteTimeoutMs) * time.Millisecond,
 		MaxPacketsPerSecond:   shield.MaxPacketsPerSecond,
 		MaxConnectionsPerIP:   shield.MaxConnectionsPerIP,
+		ObserveWriteQueue:     cfg.Observability().MetricsListen.IsValid(),
 		LimitsFunc: func() server.Limits {
 			if s.ConfigHolder != nil {
 				return loginLimits(s.ConfigHolder.Load())
@@ -195,6 +196,7 @@ func (s *Server) bindServices() error {
 	}
 	sm := server.NewManager(opts)
 	s.Services = sm
+	s.metricsServices.Store(sm)
 
 	oldDeps := protologin.OldDeps{Status: s.Status, RSA: s.RSA, Log: s.Logger}
 	game := protogame.New(protogame.Deps{

@@ -207,6 +207,14 @@ World save counters in `/metrics` use `type` (`full`, `shallow`) and `outcome` (
 - `tfs_world_save_phase_runs_total` Runs of each save phase.
 - `tfs_world_save_phase_seconds_total` Total seconds spent in each save phase.
 
+With `metricsListen` set, three gauges describe the output frames that wait for a socket write, summed over all connections. The frame being written is not counted.
+
+- `tfs_conn_write_queue_frames` Frames that still hold a queue slot.
+- `tfs_conn_write_queue_bytes` Their size on the wire, in bytes.
+- `tfs_conn_write_queue_oldest_age_seconds` Age of the oldest queued frame, in seconds.
+
+The three series appear together once the network services are up. A scrape leaves all three out when any connection cannot be read at that moment.
+
 For a native install, read the metrics on the host with `curl -fsS http://127.0.0.1:9090/metrics`. Compare `tfs_go_memory_managed_bytes` and `tfs_go_gc_heap_live_bytes` with the effective `tfs_go_gc_memory_limit_bytes`. Use the rate of `tfs_go_gc_cycles_total` to compare GC frequency. `tfs_go_gc_pause_seconds` exposes cumulative buckets and a count for estimating percentiles. The Go runtime supplies no pause sum for this histogram. With Compose, use a scraper that shares the OTZ container’s network namespace to reach the loopback listener.
 
 The rate of `tfs_go_cpu_gc_seconds_total` estimates CPU time spent on garbage collection. Divide the rate of `tfs_go_cpu_gc_mark_assist_seconds_total` by that rate to estimate the share of GC CPU time that goroutines spend assisting the mark phase.
