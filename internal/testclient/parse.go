@@ -453,13 +453,46 @@ func (v *View) remove(pos position.Position, stack int) (Thing, bool) {
 	return t, true
 }
 
+// selfMoveFollowup is the first opcode after the local player's 0x6D.
+// A floor change is written before any row. A diagonal step starts with
+// the north or south row. Zero means the position did not change.
+func selfMoveFollowup(old, next position.Position) byte {
+	switch {
+	case next.Z > old.Z:
+		return 0xBF
+	case next.Z < old.Z:
+		return 0xBE
+	case old.Y > next.Y:
+		return 0x65
+	case old.Y < next.Y:
+		return 0x67
+	case old.X < next.X:
+		return 0x66
+	case old.X > next.X:
+		return 0x68
+	default:
+		return 0
+	}
+}
+
 func (p *parser) move(e *Event) {
 	v := p.v
-	t, ok := v.remove(e.Old, e.Stack)
-	self := ok && t.Creature != 0 && t.Creature == v.Self
-	if !ok && e.Old == v.Pos { // On an unknown tile, only the local player can account for the movement.
-		self = true
-		t = Thing{Creature: v.Self}
+	// Peeking with nothing left sets Overrun and rejects a packet that ends on 0x6D.
+	selfFollows := p.m.Remaining() > 0 && p.m.PeekU8() == selfMoveFollowup(e.Old, e.Pos)
+	var (
+		t    Thing
+		ok   bool
+		self bool
+	)
+	if selfFollows {
+		t, ok, self = v.takeLocalPlayer(e.Old, e.Stack)
+	} else {
+		t, ok = v.remove(e.Old, e.Stack)
+		self = ok && t.Creature != 0 && t.Creature == v.Self
+		if !ok && e.Old == v.Pos { // On an unknown tile, only the local player can account for the movement.
+			self = true
+			t = Thing{Creature: v.Self}
+		}
 	}
 	if !ok && !self {
 		return
@@ -474,6 +507,29 @@ func (p *parser) move(e *Event) {
 		// not another step left over from a floor change earlier in the packet.
 		v.shiftPos = false
 	}
+}
+
+// takeLocalPlayer removes the local player from the tile they stepped off.
+// The named index can point at someone else after the stack drifts, whether
+// the tile is still full or has since dropped below the visible limit. When
+// the player is not on that tile, the named occupant stays put.
+func (v *View) takeLocalPlayer(pos position.Position, stack int) (Thing, bool, bool) {
+	list := v.Tiles[pos]
+	if v.Self == 0 {
+		t, ok := v.remove(pos, stack)
+		return t, ok, false
+	}
+	if stack >= 0 && stack < len(list) && list[stack].Creature == v.Self {
+		t, ok := v.remove(pos, stack)
+		return t, ok, ok
+	}
+	for i, thing := range list {
+		if thing.Creature == v.Self {
+			t, ok := v.remove(pos, i)
+			return t, ok, ok
+		}
+	}
+	return Thing{Creature: v.Self}, false, true
 }
 
 // Insert creatures after ground and top items, before other creatures.

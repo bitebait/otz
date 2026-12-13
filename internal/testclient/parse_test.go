@@ -357,3 +357,321 @@ func TestParsePayloadRejectsTruncatedWorldUpdatesAndInvalidTileMarkers(t *testin
 		}
 	}
 }
+
+// mapSkip is one map-row opcode plus a skip marker that covers every floor
+// of that row. The player's own tiles sit outside the row, so they stay.
+func mapSkip(op byte, z uint16) []byte {
+	w, h := 18, 1
+	if op == 0x66 || op == 0x68 {
+		w, h = 1, 14
+	}
+	floors := 8
+	if z > 7 {
+		floors = min(15, int(z)+2) - int(z) + 3
+	}
+	return []byte{op, byte(w*h*floors - 1), 0xFF}
+}
+
+func TestMoveFollowsPlayerWhenTheMapOpcodeFollows(t *testing.T) {
+	const (
+		self  uint32 = 42
+		other uint32 = 77
+	)
+	item := func(id uint16) Thing { return Thing{Item: &Item{ClientID: id}} }
+	cr := func(id uint32) Thing { return Thing{Creature: id} }
+	items := func(n int) []Thing {
+		out := make([]Thing, n)
+		for i := range out {
+			out[i] = item(uint16(0x200 + i))
+		}
+		return out
+	}
+	fullDrift := append(append([]Thing{item(1), cr(other)}, items(7)...), cr(self))
+	fullSelf := append([]Thing{item(1), cr(self)}, items(8)...)
+	fullOther := append([]Thing{item(1), cr(other)}, items(8)...)
+	shortDrift := []Thing{item(1), cr(other), cr(self)}
+	for _, tc := range []struct {
+		name      string
+		tile      []Thing
+		stack     int
+		z         uint16
+		dx, dy    int
+		dz        int
+		follow    byte
+		wantMoved bool
+		oldIDs    []uint32
+		newIDs    []uint32
+	}{
+		{
+			name:      "named slot is the player",
+			tile:      fullSelf,
+			stack:     1,
+			z:         7,
+			dx:        1,
+			wantMoved: true,
+			newIDs:    []uint32{self},
+		},
+		{
+			name:      "named slot is the player and the east row follows",
+			tile:      fullSelf,
+			stack:     1,
+			z:         7,
+			dx:        1,
+			follow:    0x66,
+			wantMoved: true,
+			newIDs:    []uint32{self},
+		},
+		{
+			name:   "other creature leaves a full tile",
+			tile:   fullDrift,
+			stack:  1,
+			z:      7,
+			dx:     1,
+			oldIDs: []uint32{self},
+			newIDs: []uint32{other},
+		},
+		{
+			name:      "player leaves a full tile ahead of the east row",
+			tile:      fullDrift,
+			stack:     1,
+			z:         7,
+			dx:        1,
+			follow:    0x66,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:      "player leaves a full tile ahead of the north row",
+			tile:      fullDrift,
+			stack:     1,
+			z:         7,
+			dy:        -1,
+			follow:    0x65,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:      "player leaves a full tile ahead of the south row",
+			tile:      fullDrift,
+			stack:     1,
+			z:         7,
+			dy:        1,
+			follow:    0x67,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:      "player leaves a full tile ahead of the west row",
+			tile:      fullDrift,
+			stack:     1,
+			z:         7,
+			dx:        -1,
+			follow:    0x68,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:      "diagonal step starts with the north row",
+			tile:      fullDrift,
+			stack:     1,
+			z:         7,
+			dx:        1,
+			dy:        -1,
+			follow:    0x65,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:   "east row does not mark a north step",
+			tile:   fullDrift,
+			stack:  1,
+			z:      7,
+			dy:     -1,
+			follow: 0x66,
+			oldIDs: []uint32{self},
+			newIDs: []uint32{other},
+		},
+		{
+			name:      "player leaves a short drifted tile ahead of the east row",
+			tile:      shortDrift,
+			stack:     1,
+			z:         7,
+			dx:        1,
+			follow:    0x66,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:   "other creature leaves a short tile",
+			tile:   shortDrift,
+			stack:  1,
+			z:      7,
+			dx:     1,
+			oldIDs: []uint32{self},
+			newIDs: []uint32{other},
+		},
+		{
+			name:      "player is missing from the old tile and the east row follows",
+			tile:      fullOther,
+			stack:     1,
+			z:         7,
+			dx:        1,
+			follow:    0x66,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:   "player is missing and no map row follows",
+			tile:   fullOther,
+			stack:  1,
+			z:      7,
+			dx:     1,
+			newIDs: []uint32{other},
+		},
+		{
+			name:      "named index is past the end and the east row follows",
+			tile:      fullDrift,
+			stack:     15,
+			z:         7,
+			dx:        1,
+			follow:    0x66,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:      "named index is past the end and no map row follows",
+			tile:      fullDrift,
+			stack:     15,
+			z:         7,
+			dx:        1,
+			wantMoved: true,
+			oldIDs:    []uint32{other, self},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:      "player steps down ahead of the floor opcode",
+			tile:      fullDrift,
+			stack:     1,
+			z:         6,
+			dz:        1,
+			follow:    0xBF,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:      "player steps up ahead of the floor opcode",
+			tile:      fullDrift,
+			stack:     1,
+			z:         6,
+			dz:        -1,
+			follow:    0xBE,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:      "floor change wins over the east row",
+			tile:      fullDrift,
+			stack:     1,
+			z:         6,
+			dx:        1,
+			dz:        1,
+			follow:    0xBF,
+			wantMoved: true,
+			oldIDs:    []uint32{other},
+			newIDs:    []uint32{self},
+		},
+		{
+			name:   "east row does not mark a step down",
+			tile:   fullDrift,
+			stack:  1,
+			z:      6,
+			dx:     1,
+			dz:     1,
+			follow: 0x66,
+			oldIDs: []uint32{self},
+			newIDs: []uint32{other},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if len(tc.tile) >= tileStackLimit && len(tc.tile) != tileStackLimit {
+				t.Fatalf("full tile has %d things", len(tc.tile))
+			}
+			old := position.Position{X: 100, Y: 200, Z: tc.z}
+			next := position.Position{
+				X: uint16(int(old.X) + tc.dx),
+				Y: uint16(int(old.Y) + tc.dy),
+				Z: uint16(int(old.Z) + tc.dz),
+			}
+			wantPos := old
+			if tc.wantMoved {
+				wantPos = next
+			}
+			v := newView()
+			v.Self = self
+			v.Pos = old
+			v.Tiles[old] = append([]Thing(nil), tc.tile...)
+			for _, thing := range tc.tile {
+				if thing.Creature != 0 {
+					v.CreaturePos[thing.Creature] = old
+				}
+			}
+			pkt := cat([]byte{0x6D}, pos5(old.X, old.Y, byte(old.Z)), []byte{byte(tc.stack)}, pos5(next.X, next.Y, byte(next.Z)))
+			if tc.follow == 0xBE || tc.follow == 0xBF {
+				pkt = append(pkt, tc.follow)
+			} else if tc.follow != 0 {
+				pkt = cat(pkt, mapSkip(tc.follow, wantPos.Z))
+			}
+			evs, err := parsePayload(pkt, v, nil)
+			if err != nil || len(evs) == 0 || evs[0].Op != 0x6D || evs[0].Stack != tc.stack || evs[0].Old != old || evs[0].Pos != next {
+				t.Fatalf("event = %+v, err = %v", evs, err)
+			}
+			if tc.follow == 0 && len(evs) != 1 {
+				t.Fatalf("events = %d, want 1", len(evs))
+			}
+			if tc.follow != 0 && (len(evs) != 2 || evs[1].Op != tc.follow) {
+				t.Fatalf("follow = %+v, want %#x", evs, tc.follow)
+			}
+			if v.Pos != wantPos || v.moved != tc.wantMoved {
+				t.Fatalf("position = %v, moved = %v; want %v, moved %v", v.Pos, v.moved, wantPos, tc.wantMoved)
+			}
+			if tc.wantMoved && v.moveFrom != old {
+				t.Fatalf("moveFrom = %v, want %v", v.moveFrom, old)
+			}
+			if !slices.Equal(creatureIDs(v, old), tc.oldIDs) || !slices.Equal(creatureIDs(v, next), tc.newIDs) {
+				t.Fatalf("old creatures = %v, new creatures = %v", creatureIDs(v, old), creatureIDs(v, next))
+			}
+			at := map[uint32]position.Position{}
+			for _, id := range tc.oldIDs {
+				at[id] = old
+			}
+			for _, id := range tc.newIDs {
+				at[id] = next
+			}
+			for id, pos := range at {
+				if v.CreaturePos[id] != pos {
+					t.Errorf("creature %d at %v, want %v", id, v.CreaturePos[id], pos)
+				}
+			}
+		})
+	}
+}
+
+func creatureIDs(v *View, pos position.Position) []uint32 {
+	var out []uint32
+	for _, t := range v.Tiles[pos] {
+		if t.Creature != 0 {
+			out = append(out, t.Creature)
+		}
+	}
+	return out
+}
