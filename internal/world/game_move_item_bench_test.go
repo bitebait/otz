@@ -14,7 +14,7 @@ func BenchmarkPlayerMoveItemAntiPush(b *testing.B) {
 		{"on", "antiPushDelay = 500"},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			g, _ := newTestGame(b)
+			g := newAntiPushGame(b)
 			g.Config = testConfig(b, tc.config)
 			a, z := newTile(pos(110, 105, 7), true, nil), newTile(pos(111, 105, 7), true, nil)
 			ground := find(b, g, "walkable ground", func(it *items.ItemType) bool {

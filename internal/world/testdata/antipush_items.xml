@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<items>
+	<item id="1988" name="backpack">
+		<attribute key="slotType" value="backpack"/>
+	</item>
+	<item id="2195" name="boots">
+		<attribute key="slotType" value="feet"/>
+	</item>
+	<item id="2376" name="sword">
+		<attribute key="weaponType" value="sword"/>
+	</item>
+	<item id="2544" name="arrow">
+		<attribute key="weaponType" value="ammunition"/>
+	</item>
+	<item id="2589" name="locker">
+		<attribute key="type" value="depot"/>
+	</item>
+	<item id="2594" name="depot chest">
+		<attribute key="containerSize" value="30"/>
+	</item>
+</items>

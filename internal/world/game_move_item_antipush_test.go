@@ -4,7 +4,6 @@ package world
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -17,28 +16,21 @@ import (
 
 const antiPushTestConfig = "antiPushDelay = 500"
 
-func antiPushScenario(t *testing.T) (*scenario, map[string]*recClient) {
+func newAntiPushGame(t testing.TB) *Game {
 	t.Helper()
-	const itemXML = `<items>
-		<item id="1988" name="backpack"><attribute key="slotType" value="backpack"/></item>
-		<item id="2195" name="boots"><attribute key="slotType" value="feet"/></item>
-		<item id="2376" name="sword"><attribute key="weaponType" value="sword"/></item>
-		<item id="2544" name="arrow"><attribute key="weaponType" value="ammunition"/></item>
-		<item id="2589" name="locker"><attribute key="type" value="depot"/></item>
-		<item id="2594" name="depot chest"><attribute key="containerSize" value="30"/></item>
-	</items>`
-	xml := filepath.Join(t.TempDir(), "items.xml")
-	if err := os.WriteFile(xml, []byte(itemXML), 0600); err != nil {
-		t.Fatal(err)
-	}
 	itemDir := filepath.Join("..", "..", "data", "items")
-	catalog, _, err := items.Load(filepath.Join(itemDir, "items.otb"), xml, items.Options{
+	catalog, _, err := items.Load(filepath.Join(itemDir, "items.otb"), filepath.Join("testdata", "antipush_items.xml"), items.Options{
 		RandomizationPath: filepath.Join(itemDir, "randomization.xml"),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := NewGame(catalog, nil)
+	return NewGame(catalog, nil)
+}
+
+func antiPushScenario(t *testing.T) (*scenario, map[string]*recClient) {
+	t.Helper()
+	g := newAntiPushGame(t)
 	g.Config = testConfig(t, combatCfg+useCfg)
 	s := &scenario{t: t, g: g, scripts: &recScripts{}, q: dispatch.New(dispatch.Options{})}
 	s.ids.ground = find(t, g, "walkable ground", func(it *items.ItemType) bool {
