@@ -199,13 +199,67 @@ func TestOutputLogPathAndTruncate(t *testing.T) {
 		t.Fatalf("append = %q", got)
 	}
 
-	l = New(Options{LogsDir: dir + "logs/", OutputLog: "ab", Console: &bytes.Buffer{}, ConfigLoaded: true})
-	if err := l.Open(); err != nil {
-		t.Fatal(err)
+}
+
+// The outputLog rule is shared by the logger and the preflight check.
+func TestOutputLogPath(t *testing.T) {
+	for _, tc := range []struct {
+		name, value, want string
+		enabled           bool
+	}{
+		{"empty", "", "", false},
+		{"zero", "0", "", false},
+		{"false", "false", "", false},
+		{"no", "no", "", false},
+		{"one character", "x", "logs/x", true},
+		{"two characters", "ab", "logs/ab", true},
+		{"word yes", "yes", "logs/yes", true},
+		{"case is kept", "False", "logs/False", true},
+		{"spaces are kept", " 0", "logs/ 0", true},
+		{"relative", "out.log", "logs/out.log", true},
+		{"absolute", "/var/log/otz.log", "/var/log/otz.log", true},
+		{"drive path", "C:/otz.log", "C:/otz.log", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := OutputLogPath("logs/", tc.value)
+			if ok != tc.enabled || got != tc.want {
+				t.Fatalf("OutputLogPath(%q) = %q, %v; want %q, %v", tc.value, got, ok, tc.want, tc.enabled)
+			}
+		})
 	}
-	defer l.Close()
-	if l.files[LogFileOutput] != nil {
-		t.Fatal("outputLog of 2 characters should not open")
+}
+
+func TestOpenHonorsShortAndDisabledOutputLog(t *testing.T) {
+	for _, tc := range []struct {
+		name, value, file string
+		opens             bool
+	}{
+		{"short name", "ab", "ab", true},
+		{"one character", "x", "x", true},
+		{"yes", "yes", "yes", true},
+		{"zero", "0", "0", false},
+		{"false", "false", "false", false},
+		{"no", "no", "no", false},
+		{"empty", "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir() + "/"
+			l := New(Options{LogsDir: dir, OutputLog: tc.value, Console: &bytes.Buffer{}, Now: fixedNow, ConfigLoaded: true})
+			if err := l.Open(); err != nil {
+				t.Fatal(err)
+			}
+			l.Write([]byte("line\n"))
+			l.Close()
+			if tc.opens {
+				if got := read(t, dir+tc.file); got != "[05/03/2026 09:04:07] line\n" {
+					t.Fatalf("%s = %q", tc.file, got)
+				}
+			} else if tc.file != "" {
+				if _, err := os.Stat(dir + tc.file); err == nil {
+					t.Fatalf("%q must not be created", tc.file)
+				}
+			}
+		})
 	}
 }
 

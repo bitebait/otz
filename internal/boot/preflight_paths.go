@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/bitebait/otz/internal/config"
+	"github.com/bitebait/otz/internal/textlog"
 )
 
 type preflightPathFinding struct {
@@ -55,10 +56,7 @@ func (r *preflightReport) paths(cfg *config.Config, engine string) (map[string]e
 			}
 		}
 	}
-	if out := cfg.String(config.OutputLog); len(out) >= 3 {
-		if out[0] != '/' && out[1] != ':' {
-			out = logs + out
-		}
+	if out, ok := textlog.OutputLogPath(logs, cfg.String(config.OutputLog)); ok {
 		dir := filepath.Dir(out)
 		if dir != filepath.Clean(logs) || logDirErr == nil {
 			if err := preflightWritableFile(out, true); err != nil ||

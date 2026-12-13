@@ -79,6 +79,19 @@ func FormatLegacyDate(t time.Time) string {
 // CurrentTimeString formats the console clock as HH:MM:SS.
 func CurrentTimeString(t time.Time) string { return t.Format("15:04:05") }
 
+// OutputLogPath resolves the outputLog setting against logsDir. It reports false
+// when the value disables the file: empty, "0", "false" or "no".
+func OutputLogPath(logsDir, value string) (string, bool) {
+	switch value {
+	case "", "0", "false", "no":
+		return "", false
+	}
+	if value[0] == '/' || (len(value) >= 2 && value[1] == ':') {
+		return value, true
+	}
+	return logsDir + value, true
+}
+
 func (l *Logger) path(name string) string { return l.opts.LogsDir + name }
 
 // Open keeps successfully opened files usable if another file fails to open.
@@ -110,14 +123,9 @@ func (l *Logger) Open() error {
 		}
 		l.files[file] = f
 	}
-	out := l.opts.OutputLog
-	if len(out) < 3 {
-		out = ""
-	} else if out[0] != '/' && (len(out) < 2 || out[1] != ':') {
-		out = l.path(out)
-	}
+	out, hasOut := OutputLogPath(l.opts.LogsDir, l.opts.OutputLog)
 	open(LogFileAdmin, l.path("admin.log"), os.O_APPEND)
-	if out != "" {
+	if hasOut {
 		flag := os.O_APPEND
 		if l.opts.TruncateLog {
 			flag = os.O_TRUNC

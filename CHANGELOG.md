@@ -46,6 +46,7 @@
 - **Extended opcodes:** a client extended opcode (`0x32`) longer than 8192 bytes, or beyond 32 admissions per second with a burst of 64, is discarded before the game queue and the connection stays open. A short header or a length past the frame still closes the session. Fight modes (`0xA0`) are unchanged.
 - **Lua diagnostics:** missing Lua API logs now identify the source file, line, API name, and callback when known, with each Lua VM summarizing repeats and errors beyond 256 distinct keys that it suppresses in a 60-second window. The VM logs the summary on its next diagnostic after the window expires or at shutdown.
 - Console timestamps use `HH:MM:SS`, and log files and chat channel logs use `DD/MM/YYYY HH:MM:SS`. Item authorship dates keep their original format.
+- The `outputLog` setting accepts short file names, and `--check` applies the same rule. An empty value, `0`, `false` and `no` disable the output log. An installation that uses a file literally named `false` must rename it or give a path.
 
 ## v0.1.0 — 2026-12-08
 

@@ -654,3 +654,28 @@ func TestPreflightPacketThreshold(t *testing.T) {
 		}
 	}
 }
+
+// A short outputLog name is checked like any other. The disabled values are skipped.
+func TestPreflightOutputLogShortAndDisabledValues(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		warns bool
+	}{
+		{"ab", true}, {"x", true}, {"yes", true},
+		{"0", false}, {"false", false}, {"no", false},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			preflightFixture(t, "")
+			// A directory in place of the log file is not writable as a file.
+			if err := os.MkdirAll(filepath.Join("logs", tc.value), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			Main([]string{"--config", "entry.lua", "--check", "--runfile=server.pid", "--log=" + tc.value}, nil, &out)
+			got := strings.Contains(out.String(), "cannot establish write access to output log")
+			if got != tc.warns {
+				t.Fatalf("outputLog %q: warning = %v, want %v:\n%s", tc.value, got, tc.warns, out.String())
+			}
+		})
+	}
+}
