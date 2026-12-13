@@ -58,6 +58,10 @@
 - Startup lists of local addresses and bound ports use a comma and a space instead of tabs.
 - The shutdown messages read `Preparing to shut down the server...`, ending with `... done.` or `... failed.`.
 - The ready line reads `>> All systems ready, starting server...` and the map descriptions header has no trailing space. Scripts that match the old console wording must follow.
+- Client assertion log headers use the same zero-padded date and time as other server logs. Unknown-byte log entries use one timestamp and one line ending.
+- The startup summary counts mods that loaded, including disabled mods, and reports failed loads separately. Corrected diagnostics for missing raids, duplicate Lua object IDs, and invalid monster loot and spells.
+- Map cleanup logs use the singular for one marked item. Updated the wording of reload notices, house rent completion logs, and local FYI, Admin, and Manager diagnostics.
+- Item descriptions show the `|TIME|` token with zero-padded hours, minutes, and seconds. Corrected the wording of login and game connection refusals and the Account Manager character deletion error.
 
 ## v0.1.0 — 2026-12-08
 

@@ -1305,12 +1305,15 @@ func TestReasonsRendered(t *testing.T) {
 		"TestRemoveMoneyRefusedChangePreservesAllCoins",
 		"internal/script/luaapi_world.go:610-612",
 		"src/game.cpp:6072-6102,6239-6249,6274-6275",
-		"internal/world/game_state.go:496-503,509-513,533-538,584-599",
+		"internal/world/game_state.go:499-505,512-516,561-563,587-602",
 		"TestReloadAllUsesRegularPartsResult",
 		"| D351 | deviation (bug) | `house_data`<br>`tiles`<br>`tile_items`<br>`player_depotitems` |",
 		"src/iomapserialize.cpp:557-628,825-847",
 		"| D369 | deviation (robustness) | `account_viplist` |",
 		"| D370 | deviation (compatibility) | `getCreatureStorage`<br>`doCreatureSetStorage`<br>`getStorage`<br>`doSetStorage` |",
+		"Too many connection attempts from your IP address",
+		"forbidden connection attempt",
+		"oversized message",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("MATRIX is missing %q", want)
@@ -1341,7 +1344,7 @@ func TestReasonsRendered(t *testing.T) {
 			n[r.Kind]++
 		}
 	}
-	const wantDeviations = 377
+	const wantDeviations = 393
 	if n["deviation"] != wantDeviations || n["pending"] != 0 {
 		t.Errorf("got %d deviations and %d pending reasons, want %d and 0", n["deviation"], n["pending"], wantDeviations)
 	}
