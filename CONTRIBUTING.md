@@ -72,6 +72,8 @@ go test -p 2 -timeout=2m -run='^$' -bench='^BenchmarkDispatchTaskDurationEncoder
 
 Run the two captures on the revisions you want to compare. Use the same machine, Go version, and runtime settings, and keep other workloads off the machine during each capture.
 
+`make bench` also covers `internal/protogame`. Its map benchmarks, like `BenchmarkLoadRealMap` in `internal/otbm`, need a `reference/3777` checkout and skip without it. `make bench` does not run the `otbm` package. With that checkout, run `go test -run='^$' -bench=LoadRealMap -benchmem -count=5 ./internal/otbm` for map loading.
+
 For a server benchmark, start OTZ with a copy of your datapack and database on loopback. Set `metricsListen = "127.0.0.1:9090"` in the copy of `config.lua`. Create a test account and character for each session. In a local `accounts.csv` file, write the header `account,password,character` and add one row per character. Use the same roster and action seed for each run.
 
 ```sh

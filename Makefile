@@ -46,7 +46,7 @@ compat:
 	$(GO) run ./scripts/compat -out - | diff -u scripts/compat/MATRIX.md -
 
 bench:
-	$(GO) test -run="^$$" -bench=. -benchmem -count=$(BENCH_COUNT) ./internal/world ./internal/dispatch ./internal/otb ./internal/items ./internal/tools ./internal/db ./internal/persist ./internal/script ./internal/luavm ./internal/server ./internal/netmsg ./internal/protostatus
+	$(GO) test -run="^$$" -bench=. -benchmem -count=$(BENCH_COUNT) ./internal/world ./internal/dispatch ./internal/otb ./internal/items ./internal/tools ./internal/db ./internal/persist ./internal/script ./internal/luavm ./internal/server ./internal/netmsg ./internal/protostatus ./internal/protogame
 	$(GO) -C third_party/gopher-lua test -run="^$$" -bench=. -benchmem -count=$(BENCH_COUNT) ./...
 
 clean:
