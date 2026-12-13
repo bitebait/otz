@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/bitebait/otz/internal/enums"
 	"github.com/bitebait/otz/internal/items"
@@ -22,7 +23,17 @@ func TestUpdateTileAndUnknownOpcodes(t *testing.T) {
 	e, c := acceptedEnv(t, false)
 	c.sendOp(0xC9, 1, 0, 2, 0, 7)
 	e.none()
-	c.sendOp(0xF9)
+	botPath := filepath.Join(e.logs, "bots", "Hero.log")
+	if err := os.MkdirAll(filepath.Dir(botPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The earlier speech line keeps the legacy item date. Log lines use the padded clock.
+	const speech = "[3/1/2024 4:5:6] Hero: hello\n"
+	if err := os.WriteFile(botPath, []byte(speech), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.now = time.Date(2024, time.January, 3, 4, 5, 6, 0, time.UTC)
+	c.sendOp(0x01)
 	e.none()
 	c.sendOp(0x1E)
 	if got := e.next(); got != "Ping(5)" {
@@ -31,13 +42,37 @@ func TestUpdateTileAndUnknownOpcodes(t *testing.T) {
 	if got := e.post.take(); len(got) != 1 || got[0] != "post" {
 		t.Fatalf("with the option disabled, expected only the task of the ping: %v", got)
 	}
-	adm, _ := os.ReadFile(filepath.Join(e.logs, "admin.log"))
-	if !strings.Contains(string(adm), "(Notice - void ProtocolGame::parsePacket(NetworkMessage&)) PLAYER: Hero sent unknown byte: 0xf9\n") {
+	adm, err := os.ReadFile(filepath.Join(e.logs, "admin.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantAdmin = "[03/01/2024 04:05:06] (Notice - void ProtocolGame::parsePacket(NetworkMessage&)) PLAYER: Hero sent unknown byte: 0x01"
+	// The newline on both sides rejects a prefix and a last line that was not terminated.
+	if !strings.Contains("\n"+string(adm), "\n"+wantAdmin+"\n") {
 		t.Fatalf("admin.log = %q", adm)
 	}
-	bot, _ := os.ReadFile(filepath.Join(e.logs, "bots", "Hero.log"))
-	if !strings.Contains(string(bot), "Received byte 0xf9") || strings.Count(string(bot), "Received byte") != 1 {
+	if strings.Contains(string(adm), "sent unknown byte: 0x01\n\n") || strings.Contains(string(adm), "unknown byte: 0x1\n") {
+		t.Fatalf("admin.log = %q", adm)
+	}
+	bot, err := os.ReadFile(botPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bot), "Received byte 0x01") || strings.Count(string(bot), "Received byte") != 1 {
 		t.Fatalf("bots/Hero.log = %q", bot)
+	}
+	body := string(bot)
+	if !strings.HasPrefix(body, speech) {
+		t.Fatalf("speech record lost: %q", body)
+	}
+	extra := strings.TrimPrefix(body, speech)
+	if extra != "[03/01/2024 04:05:06] Received byte 0x01\n" {
+		t.Fatalf("bots/Hero.log record = %q", extra)
+	}
+	if strings.Count(extra, "\n") != 1 || !strings.HasSuffix(extra, "\n") ||
+		strings.Count(extra, "[") != 1 || strings.Count(extra, "Received byte 0x01") != 1 ||
+		strings.Contains(extra, "Received byte 0x1\n") {
+		t.Fatalf("bots/Hero.log record = %q", extra)
 	}
 }
 

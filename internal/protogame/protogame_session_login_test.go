@@ -1158,6 +1158,8 @@ type env struct {
 	net         *servertest.Network
 	addr        string
 	proxyHeader string
+	// now pins log timestamps. The zero time keeps the wall clock.
+	now time.Time
 }
 
 type envOpts struct {
@@ -1169,7 +1171,17 @@ func newEnv(t *testing.T, o envOpts) *env {
 	t.Helper()
 	logs := t.TempDir() + "/"
 	con := &syncBuf{}
-	lg := textlog.New(textlog.Options{LogsDir: logs, Console: con})
+	e := &env{}
+	lg := textlog.New(textlog.Options{
+		LogsDir: logs,
+		Console: con,
+		Now: func() time.Time {
+			if e.now.IsZero() {
+				return time.Now()
+			}
+			return e.now
+		},
+	})
 	if err := lg.Open(); err != nil {
 		t.Fatal(err)
 	}
@@ -1186,7 +1198,6 @@ func newEnv(t *testing.T, o envOpts) *env {
 	}
 
 	netw := servertest.New()
-	e := &env{}
 	q := dispatch.New(dispatch.Options{AfterTask: func() { e.srv.EndFrame() }})
 	*e = env{t: t, q: q, cmds: newFakeCmds(), store: newFakeStore(), log: lg, logs: logs, console: con,
 		status: world.NewStatusBoard(time.Now()), net: netw, proxyHeader: o.proxyHeader}

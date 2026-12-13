@@ -547,15 +547,15 @@ func (s *Session) parseUnknownByte(c *server.Conn, pid uint32, op uint8) {
 	}
 	if s.unknownBytes == unknownByteLimit {
 		c.Log().Log(parsePacketLogSource, textlog.LogTypeNotice,
-			s.charName+" disconnected after "+strconv.Itoa(unknownByteLimit)+" unknown bytes\n", "PLAYER")
+			s.charName+" disconnected after "+strconv.Itoa(unknownByteLimit)+" unknown bytes", "PLAYER")
 		closeInvalid(c)
 	}
 }
 
 func (s *Session) logUnknownByte(c *server.Conn, op uint8) {
-	hex := "0x" + strconv.FormatUint(uint64(op), 16)
+	hex := "0x" + string("0123456789abcdef"[op>>4]) + string("0123456789abcdef"[op&0x0f])
 	lg := c.Log()
 	lg.Log(parsePacketLogSource, textlog.LogTypeNotice,
-		s.charName+" sent unknown byte: "+hex+"\n", "PLAYER")
-	lg.EFile("bots/"+s.charName+".log", "["+textlog.FormatDate(s.d.Now())+"] Received byte "+hex, false)
+		s.charName+" sent unknown byte: "+hex, "PLAYER")
+	lg.EFile("bots/"+s.charName+".log", "Received byte "+hex, true)
 }
