@@ -48,6 +48,7 @@
 - Console timestamps use `HH:MM:SS`, and log files and chat channel logs use `DD/MM/YYYY HH:MM:SS`. Item authorship dates keep their original format.
 - The `outputLog` setting accepts short file names, and `--check` applies the same rule. An empty value, `0`, `false` and `no` disable the output log. An installation that uses a file literally named `false` must rename it or give a path.
 - Startup lists of local addresses and bound ports use a comma and a space instead of tabs.
+- The shutdown messages read `Preparing to shut down the server...`, ending with `... done.` or `... failed.`.
 
 ## v0.1.0 — 2026-12-08
 

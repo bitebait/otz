@@ -92,7 +92,7 @@ func TestRunWithoutServicesReturnsIndeterminateSave(t *testing.T) {
 		t.Fatal("Run did not return")
 	}
 	out := env.out.String()
-	if !strings.Contains(out, "Preparing to shutdown the server- failed.") || !strings.Contains(out, "> ERROR: ") {
+	if !strings.Contains(out, "Preparing to shut down the server... failed.") || !strings.Contains(out, "> ERROR: ") {
 		t.Errorf("the failed shutdown is not one whole line:\n%s", out)
 	}
 }

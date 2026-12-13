@@ -153,7 +153,7 @@ func (s *Server) shutdown() {
 	s.shuttingDown = true
 	s.metrics.markStopping()
 	s.Status.SetState(world.GAMESTATE_SHUTDOWN)
-	s.out.line("Preparing to shutdown the server...")
+	s.out.line("Preparing to shut down the server...")
 	s.Game.StopAdmissions()
 	s.Queue.Stop()
 	s.Queue.PostCompletion(func() {
@@ -168,11 +168,11 @@ func (s *Server) shutdown() {
 func (s *Server) shutdownComplete(start time.Time, err error) {
 	s.shutdownErr = err
 	if err != nil {
-		s.out.line("Preparing to shutdown the server- failed.")
+		s.out.line("Preparing to shut down the server... failed.")
 		s.out.line("> ERROR: " + s.shutdownErr.Error())
 	} else {
 		s.out.printf("Save completed in %s.\n", time.Since(start).Round(time.Millisecond))
-		s.out.line("Preparing to shutdown the server- done.")
+		s.out.line("Preparing to shut down the server... done.")
 	}
 	if s.manager != nil {
 		s.Game.SetPresenceObserver(nil)

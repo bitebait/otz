@@ -281,8 +281,8 @@ func TestSIGQUITReportsLogoutAndFinalSaveFailure(t *testing.T) {
 		t.Errorf("SIGQUIT rollback: %+v (%v)", row, err)
 	}
 	out := r.env.out.String()
-	requireInOrder(t, out, "> Saving server...", "Preparing to", "shutdown the server- failed.")
-	if strings.Contains(out, "shutdown the server- done.") || strings.Contains(out, "> SAVE: Complete") {
+	requireInOrder(t, out, "> Saving server...", "Preparing to", "shut down the server... failed.")
+	if strings.Contains(out, "shut down the server... done.") || strings.Contains(out, "> SAVE: Complete") {
 		t.Error("The SIGQUIT announced success despite the rollback")
 	}
 	if err := client.ExpectClosed(5 * time.Second); err != nil {
@@ -340,8 +340,8 @@ func TestSIGQUITRecoversInFinalFlush(t *testing.T) {
 		t.Errorf("line after final cut: %+v (%v)", row, err)
 	}
 	out := r.env.out.String()
-	requireInOrder(t, out, "> Saving server...", "Preparing to", "shutdown the server- done.")
-	if strings.Contains(out, "shutdown the server- failed.") {
+	requireInOrder(t, out, "> Saving server...", "Preparing to", "shut down the server... done.")
+	if strings.Contains(out, "shut down the server... failed.") {
 		t.Error("the final cut recovered the player, but the console announced failure")
 	}
 	if err := client.ExpectClosed(5 * time.Second); err != nil {
@@ -526,7 +526,7 @@ func TestRunStopsCleanOnSignal(t *testing.T) {
 				t.Fatalf("Run didn't come back after %v", sig)
 			}
 			out := env.out.String()
-			if !strings.Contains(out, "Preparing to shutdown the server- done.") {
+			if !strings.Contains(out, "Preparing to shut down the server... done.") {
 				t.Errorf("The summary of the stop was missing:\n%s", out)
 			}
 			requireInOrder(t, out, "Listening:", "Database: sqlite | Map:", "Go heap:", "server Online!",
@@ -569,7 +569,7 @@ func TestRunStopsCleanOnContext(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("Run didn't come back after cancellation")
 	}
-	if !strings.Contains(env.out.String(), "Preparing to shutdown the server- done.") {
+	if !strings.Contains(env.out.String(), "Preparing to shut down the server... done.") {
 		t.Fatal("cancellation did not pass the game shutdown")
 	}
 }
@@ -663,7 +663,7 @@ func TestSIGQUITSavesActivePlayer(t *testing.T) {
 				t.Fatal("Run didn't return after SIGQUIT")
 			}
 			if tc.fail {
-				if err == nil || !strings.Contains(err.Error(), "Alice") || !strings.Contains(env.out.String(), "server- failed.") {
+				if err == nil || !strings.Contains(err.Error(), "Alice") || !strings.Contains(env.out.String(), "server... failed.") {
 					t.Errorf("Save failure did not reach the result of the stop: %v", err)
 				}
 			} else if err != nil {
