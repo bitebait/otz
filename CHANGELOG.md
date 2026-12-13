@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Each release publishes an attested OTZ container image for `linux/amd64` and `linux/arm64` at `ghcr.io/bitebait/otz`, tagged `vX.Y.Z` and `X.Y.Z`; `latest` follows only the newest stable release. The release is created as a draft until you publish it. Docker Compose builds `otz:local` by default and runs a published image or digest when you set `OTZ_IMAGE`. See [Operate](docs/en/OPERATIONS.md#choose-the-otz-image).
 - Set `VERSION` when building with `build.sh` or `build.bat` to embed a release version.
 - Set `antiPushDelay` in milliseconds to limit how often players can move items between ground tiles or between an inventory slot and the tile under them. The setting is off by default and can be reloaded.
 - When the daily global save continues after house rent charges finish without error, with the ordered world save and the rent service enabled, monster XML is prepared off the game queue. The current catalog stays in use until that reload is applied. On shutdown, a file read already in progress can return, and preparation checks cancellation before the next file.

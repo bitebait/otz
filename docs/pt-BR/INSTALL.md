@@ -103,7 +103,7 @@ No MyAAC, **Create Character** copia da tabela `players` o modelo da vocação e
 
 4. Antes de abrir ao público: troque a senha ou remova a conta inicial `1`/`1` no banco, rode `./otz --check`, alinhe o intervalo de status do site ao `statusTimeout` (para evitar falso aviso de servidor offline), publique o site em HTTPS e mantenha a porta `3306` fechada ao público.
 
-Para conectar o site ao Docker Compose, veja o [guia de operação](OPERATIONS.md#usar-um-site-de-contas-externo-aac).
+Para conectar o site ao Docker Compose, veja o [guia de operação](OPERATIONS.md#usar-um-site-de-contas-externo-aac). A imagem do Docker é publicada para `linux/amd64` e `linux/arm64`; para fixar uma versão ou um digest publicado, veja [Escolher a imagem do OTZ](OPERATIONS.md#escolher-a-imagem-do-otz).
 
 ## Conferir a configuração
 

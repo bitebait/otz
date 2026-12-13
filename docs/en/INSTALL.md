@@ -103,7 +103,7 @@ MyAAC's **Create Character** copies a template from the `players` table for the 
 
 4. Before opening to players: change or remove the initial `1`/`1` account in the database, run `./otz --check`, keep the site's status polling interval at or above `statusTimeout` (to avoid false offline notices), serve the website over HTTPS, and keep port `3306` closed to the public.
 
-For Docker Compose setup, see the [operations guide](OPERATIONS.md#use-an-external-account-website-aac).
+For Docker Compose setup, see the [operations guide](OPERATIONS.md#use-an-external-account-website-aac). The Docker image is built for `linux/amd64` and `linux/arm64`; to pin a published version or digest, see [Choose the OTZ image](OPERATIONS.md#choose-the-otz-image).
 
 ## Check the configuration
 

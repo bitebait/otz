@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-FROM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS builder
 
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -10,7 +10,9 @@ COPY Makefile ./
 COPY cmd ./cmd
 COPY internal ./internal
 ARG OTZ_VERSION=dev
-RUN GOOS=linux make build-stripped BIN=/out/otz VERSION="$OTZ_VERSION" \
+ARG TARGETOS
+ARG TARGETARCH
+RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" make build-stripped BIN=/out/otz VERSION="$OTZ_VERSION" \
     && install -d -o 65532 -g 65532 /out/state /out/state/logs
 
 FROM scratch

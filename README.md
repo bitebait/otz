@@ -30,7 +30,7 @@ Run `./otz --help` for all options. Options with a value accept `--flag VALUE` a
 2. Point the copied `config.lua` at your copied database and run `./otz --check` (`.\otz.exe --check`). It checks config keys, paths, SQL tables used by scripts, Lua syntax, and text encoding, querying the database in read-only mode without opening server ports or modifying data.
 3. Fix any reported errors and start the copy with `./otz` (`.\otz.exe`) to verify login, saving, and restart before switching a live server.
 
-For a local Docker Compose test, run `bash deploy/docker-local.sh` from the repository root. See [local setup](docs/en/OPERATIONS.md#try-docker-compose-locally) or the [VPS deployment guide](docs/en/OPERATIONS.md#docker-compose-vps). For external account websites on MySQL or MariaDB, the [install guide](docs/en/INSTALL.md#use-with-an-external-account-website-aac) walks through the MyAAC setup tested end to end with Gesior Shop System. Selected account flows and schemas were checked for Gesior2012 and Znote AAC.
+For a local Docker Compose test, run `bash deploy/docker-local.sh` from the repository root. See [local setup](docs/en/OPERATIONS.md#try-docker-compose-locally) or the [VPS deployment guide](docs/en/OPERATIONS.md#docker-compose-vps). Release images for `linux/amd64` and `linux/arm64` are published at `ghcr.io/bitebait/otz` ([choose the image](docs/en/OPERATIONS.md#choose-the-otz-image)). For external account websites on MySQL or MariaDB, the [install guide](docs/en/INSTALL.md#use-with-an-external-account-website-aac) walks through the MyAAC setup tested end to end with Gesior Shop System. Selected account flows and schemas were checked for Gesior2012 and Znote AAC.
 
 ## Datapack compatibility
 

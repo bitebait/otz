@@ -103,7 +103,7 @@ En MyAAC, **Create Character** copia de la tabla `players` el modelo de la vocac
 
 4. Antes de abrir al público: cambia la contraseña o elimina la cuenta inicial `1`/`1` en la base, ejecuta `./otz --check`, alinea el intervalo de estado del sitio con `statusTimeout` (para evitar falsos avisos de servidor desconectado), sirve el sitio por HTTPS y mantén el puerto `3306` cerrado al público.
 
-Para conectar el sitio con Docker Compose, consulta la [guía de operación](OPERATIONS.md#usar-un-sitio-web-externo-para-las-cuentas-aac).
+Para conectar el sitio con Docker Compose, consulta la [guía de operación](OPERATIONS.md#usar-un-sitio-web-externo-para-las-cuentas-aac). La imagen de Docker se publica para `linux/amd64` y `linux/arm64`; para fijar una versión o un digest publicado, consulta [Elegir la imagen de OTZ](OPERATIONS.md#elegir-la-imagen-de-otz).
 
 ## Comprobar la configuración
 

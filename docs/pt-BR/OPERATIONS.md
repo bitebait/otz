@@ -102,6 +102,13 @@ No `.env`:
 
 Os arquivos de configuração e o datapack personalizados precisam ser legíveis pelo UID `65532` do container.
 
+### Escolher a imagem do OTZ
+
+Cada versão publica uma imagem atestada para `linux/amd64` e `linux/arm64` em `ghcr.io/bitebait/otz`, com as tags `vX.Y.Z` e `X.Y.Z` (betas e release candidates mantêm o sufixo). A `latest` aponta sempre para a versão estável mais recente.
+
+- **Padrão:** `docker compose build otz` constrói `otz:local` a partir deste repositório e `docker compose up -d` a inicia.
+- **Imagem publicada:** defina `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (ou um digest, `ghcr.io/bitebait/otz@sha256:...`) no `.env`, rode `docker compose pull otz` e depois `docker compose up -d --no-build`. Em produção, fixe uma versão ou um digest em vez de `latest`.
+
 ### O que o Compose configura
 
 - **OTZ** carrega a configuração base e depois o perfil indicado por `${OTZ_PRODUCTION_CONFIG:-./deploy/config.production.lua}`. Define o IP público, as portas e o banco (`mariadb:3306`) em `/etc/otz/config.lua`, monta `./data` e `./mods` só para leitura e grava o estado do servidor no volume `otz_state`.
