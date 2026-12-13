@@ -50,7 +50,7 @@ Mantendo as regras esperadas de jogo do TFS 0.4, o OTZ corrige defeitos herdados
 | **Comandos `/attr` e `/reload`** | No GCC, `/attr destination x y z` gravava `z, y, x`, `rates` e `execute` saíam trocados, `uid` aceitava faixa errada e `balance` negativo estourava; `/reload mods` e `/reload all` falhavam. | Usa a ordem natural em `/attr`, valida `uid` entre `1000` e `65535`, trava `balance` negativo em `0` e suporta `/reload mods` e `/reload all`. |
 | **Logs e acentos no cliente 8.60** | Logs de talkactions falhavam silenciosamente se a pasta `logs/talkactions/` não existisse; textos em UTF-8 quebravam acentos nos clientes oficiais 8.60. | Cria `logs/talkactions/` automaticamente e converte textos e nomes para Latin-1 com `clientEncoding = "latin1"` sem corromper bytes legados. |
 
-Por padrão, o movimento de itens segue as regras originais. O [intervalo opcional entre movimentos](OPERATIONS.md) só vale para itens que o jogador move no chão ou entre um slot e o tile em que está. Movimentos por contêineres, em casas, durante trocas ativas, por membros da equipe com privilégios de movimentação ou feitos por NPCs e scripts ficam de fora.
+Por padrão, o movimento de itens segue as regras originais. O [intervalo opcional entre movimentos](OPERATIONS.md) só vale para itens que o jogador move no chão ou entre um slot e o tile em que está. Colocar itens dentro de um contêiner ou tirá-los dele fica fora do limite. Mover o próprio contêiner entre tiles do chão inicia o intervalo. O limite também deixa de fora os movimentos em casas, durante trocas ativas e os feitos pela equipe com privilégios de movimentação, por NPCs ou por scripts.
 
 ## OTX2 e TFS 0.3.7
 

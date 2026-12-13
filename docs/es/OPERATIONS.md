@@ -21,7 +21,7 @@ Los ajustes de `deploy/config.production.lua` no cambian tu mapa, tu base de dat
 
 El modo espectador de Cast está activado por defecto. Con `displayPlayersLogging = true`, la consola del servidor escribe las líneas de entrada y salida de los jugadores. Las opciones adicionales de Cast, AutoLoot, el filtro de publicidad y otras opciones de juego están comentadas en `config.lua.dist`.
 
-Al recargar `config.lua`, el nuevo intervalo se aplica al siguiente traslado efectivo. Con cero, el límite se desactiva de inmediato. Si se vuelve a activar antes de que venza un intervalo anterior, se conserva su plazo original.
+Al recargar `config.lua`, el nuevo intervalo se aplica al siguiente traslado efectivo. Con cero, el límite se desactiva de inmediato. Si se vuelve a activar antes de que venza un intervalo anterior, se conserva su plazo original. Salir del juego y volver a entrar reinicia el intervalo del jugador.
 
 ### Contraseñas
 

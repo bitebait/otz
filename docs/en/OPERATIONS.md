@@ -21,7 +21,7 @@ The production settings in `deploy/config.production.lua` do not change your map
 
 Cast spectator mode is enabled by default. When `displayPlayersLogging = true`, player login and logout lines are written to the server console. Optional Cast settings, AutoLoot, chat filtering, and other optional gameplay settings are commented out in `config.lua.dist`.
 
-Reloading `config.lua` applies the new delay to the next successful transfer. Zero disables the check immediately. If you reenable it before a prior cooldown expires, that cooldown keeps its original end time.
+Reloading `config.lua` applies the new delay to the next successful transfer. Zero disables the check immediately. If you reenable it before a prior cooldown expires, that cooldown keeps its original end time. Logging out and back in resets the player’s cooldown.
 
 ### Passwords
 

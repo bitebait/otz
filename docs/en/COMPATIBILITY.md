@@ -50,7 +50,7 @@ While preserving expected TFS 0.4 gameplay, OTZ fixes defects inherited from the
 | **Admin commands (`/attr`, `/reload`)** | On GCC builds, `/attr destination x y z` saved `z, y, x`, `rates` and `execute` were reversed, `uid` accepted invalid ranges, and negative `balance` wrapped around; `/reload mods` and `/reload all` failed. | Uses expected argument order in `/attr`, validates `uid` in `1000..65535`, clamps negative balance to `0`, and supports `/reload mods` and `/reload all`. |
 | **Logs & 8.60 accents** | Talkaction logs failed silently when `logs/talkactions/` did not exist; UTF-8 text broke accents on official 8.60 clients. | Creates `logs/talkactions/` automatically and converts display text and names to Latin-1 with `clientEncoding = "latin1"` without corrupting legacy bytes. |
 
-Item movement keeps the original rules by default. The optional [item movement cooldown](OPERATIONS.md) applies only to player item moves on the ground or between a slot and the tile under them. Container moves, houses, active trades, staff with item-movement privileges, and moves made by NPCs or scripts are exempt.
+Item movement keeps the original rules by default. The optional [item movement cooldown](OPERATIONS.md) applies only to player item moves on the ground or between a slot and the tile under them. Moving items into or out of a container is exempt. Moving the container itself between ground tiles starts the cooldown. Moves involving houses or active trades, moves by staff with item-movement privileges, and moves by NPCs or scripts are also exempt.
 
 ## OTX2 and TFS 0.3.7
 
