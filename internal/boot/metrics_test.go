@@ -513,6 +513,29 @@ func TestMetricsConnCloseSamples(t *testing.T) {
 	}
 }
 
+func TestMetricsAdmissionRefusedSeries(t *testing.T) {
+	res := httptest.NewRecorder()
+	writeMetrics(res, true, metricsSnapshot{AdmissionPerIP: 5, AdmissionMaxConns: 1})
+	body := res.Body.String()
+	for _, line := range []string{
+		"tfs_admission_refused_total{reason=\"per_ip\"} 5\n",
+		"tfs_admission_refused_total{reason=\"max_conns\"} 1\n",
+	} {
+		if !strings.Contains(body, line) {
+			t.Fatalf("missing %q\n%s", line, body)
+		}
+	}
+	if strings.Count(body, "tfs_admission_refused_total{") != 2 {
+		t.Fatalf("series = %d\n%s", strings.Count(body, "tfs_admission_refused_total{"), body)
+	}
+	mgr := server.NewManager(server.Options{})
+	t.Cleanup(func() { mgr.Stop(); mgr.Wait() })
+	snap := (&Server{Services: mgr}).metricsSnapshot()
+	if snap.AdmissionPerIP != 0 || snap.AdmissionMaxConns != 0 {
+		t.Fatalf("copied per_ip=%d max_conns=%d, want 0", snap.AdmissionPerIP, snap.AdmissionMaxConns)
+	}
+}
+
 type metricsCloseProtocol struct{ connected chan<- *server.Conn }
 
 func (p metricsCloseProtocol) OnConnect(conn *server.Conn) {

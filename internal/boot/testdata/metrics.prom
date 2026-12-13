@@ -28,3 +28,7 @@ tfs_dispatch_slow_max_seconds 1.15
 tfs_dispatch_recovered_panics_total 2
 # HELP tfs_conn_close_total Decisions that closed a connection or dropped aged queued output, by protocol and reason.
 # TYPE tfs_conn_close_total counter
+# HELP tfs_admission_refused_total Connections refused by a connection ceiling, by reason.
+# TYPE tfs_admission_refused_total counter
+tfs_admission_refused_total{reason="per_ip"} 0
+tfs_admission_refused_total{reason="max_conns"} 0

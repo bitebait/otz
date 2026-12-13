@@ -47,6 +47,7 @@ type metricsSnapshot struct {
 	DispatchTaskDuration                                           dispatch.TaskDurationHistogram
 	RecoveredPanics                                                uint64
 	ConnCloses                                                     []connCloseSample
+	AdmissionPerIP, AdmissionMaxConns                              uint64
 	WorldSave                                                      world.WorldSaveMetricsSnapshot
 }
 
@@ -72,6 +73,7 @@ func startMetricsServer(addr netip.AddrPort, enablePprof bool, snapshot func() m
 func (s *Server) metricsSnapshot() metricsSnapshot {
 	var values metricsSnapshot
 	if s.Services != nil {
+		values.AdmissionPerIP, values.AdmissionMaxConns = s.Services.AdmissionRefusals()
 		for _, total := range s.Services.CloseTotals() {
 			values.ConnCloses = append(values.ConnCloses, connCloseSample{
 				Protocol: total.Protocol, Reason: total.Reason, Total: total.Total,
@@ -227,6 +229,9 @@ func writeMetrics(w http.ResponseWriter, ready bool, snapshot metricsSnapshot) {
 	for _, sample := range snapshot.ConnCloses {
 		fmt.Fprintf(&out, "tfs_conn_close_total{protocol=%q,reason=%q} %d\n", sample.Protocol, sample.Reason, sample.Total)
 	}
+	out.WriteString("# HELP tfs_admission_refused_total Connections refused by a connection ceiling, by reason.\n# TYPE tfs_admission_refused_total counter\n")
+	fmt.Fprintf(&out, "tfs_admission_refused_total{reason=%q} %d\n", "per_ip", snapshot.AdmissionPerIP)
+	fmt.Fprintf(&out, "tfs_admission_refused_total{reason=%q} %d\n", "max_conns", snapshot.AdmissionMaxConns)
 	appendRuntimeMetrics(&out)
 	writeWorldSaveMetrics(&out, &snapshot.WorldSave)
 	var buffer [2048]byte

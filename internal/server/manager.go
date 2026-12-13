@@ -140,6 +140,9 @@ type Manager struct {
 
 	closes [closeProtoCount][closeReasonCount]atomic.Uint64 // Counted outside the game queue. Aged output can increment without a socket close.
 
+	// Capacity refusals only. Shutdown leaves both totals unchanged.
+	admissionRefused [admissionRefusedCount]atomic.Uint64
+
 	limMu     sync.Mutex
 	limits    Limits
 	logins    map[uint32]*loginBlock
@@ -357,7 +360,11 @@ func (m *Manager) abortAll() {
 func (m *Manager) reserveConnection(nc net.Conn, proxy bool) *connectionReservation {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.stopping || (m.opts.MaxConns > 0 && len(m.conns)+len(m.preambles)+len(m.admissions) >= m.opts.MaxConns) {
+	overMax := m.opts.MaxConns > 0 && len(m.conns)+len(m.preambles)+len(m.admissions) >= m.opts.MaxConns
+	if m.stopping || overMax {
+		if overMax && !m.stopping {
+			m.admissionRefused[admissionRefusedMaxConns].Add(1)
+		}
 		return nil
 	}
 	if proxy && len(m.preambles) >= proxyPending {
@@ -436,6 +443,7 @@ func (m *Manager) createConnection(nc net.Conn, p *port, firstDeadline time.Time
 	}
 	if m.connsByIP != nil {
 		if m.connsByIP[ip] >= int(m.opts.MaxConnectionsPerIP) {
+			m.admissionRefused[admissionRefusedPerIP].Add(1)
 			return nil
 		}
 		m.connsByIP[ip]++
