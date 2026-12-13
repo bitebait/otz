@@ -618,7 +618,7 @@ func TestTooManyAttempts(t *testing.T) {
 	c := e.dial()
 	c.readPayload()
 	c.sendFirst(2, 860, false, "acc", "Hero", "secret")
-	c.expectDisconnect(0x14, "Too many connections attempts from your IP address, please try again later.")
+	c.expectDisconnect(0x14, "Too many connection attempts from your IP address, please try again later.")
 }
 
 func TestBannedAccountText(t *testing.T) {
@@ -1842,7 +1842,7 @@ func TestSendFYIBox(t *testing.T) {
 		[]byte{0x15}, le16(1018), []byte(long),
 	)...)
 	all := h.e.console.String()
-	if n := strings.Count(all, "[Warning - ProtocolGame::sendFYIBox] Trying to send an empty or too huge message."); n != 2 {
+	if n := strings.Count(all, "[Warning - ProtocolGame::sendFYIBox] Trying to send an empty or oversized message."); n != 2 {
 		t.Errorf("warnings in the log = %d, expected 2 (empty and 1019 bytes)\nlogs: %q", n, all)
 	}
 }

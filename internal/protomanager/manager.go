@@ -95,7 +95,7 @@ func (s *Server) Service() server.Service {
 
 func (s *Server) logForbidden(c *server.Conn) {
 	if s.d.Config.Load().Bool(config.ManagerLogs) {
-		c.Log().Log("Manager::allow", textlog.LogTypeEvent, "forbidden connection try", "MANAGER "+c.Addr().String())
+		c.Log().Log("Manager::allow", textlog.LogTypeEvent, "forbidden connection attempt", "MANAGER "+c.Addr().String())
 	}
 }
 

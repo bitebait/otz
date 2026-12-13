@@ -372,7 +372,7 @@ func TestAdminPortBindingAndConnectionRules(t *testing.T) {
 			case "status_external_destination":
 				a.eof()
 				log, err := os.ReadFile(filepath.Join(env.dir, "logs", "admin.log"))
-				if err != nil || !bytes.Contains(log, []byte("forbidden connection try")) {
+				if err != nil || !bytes.Contains(log, []byte("forbidden connection attempt")) {
 					t.Fatalf("Admin did not record the refusal by external destination: %v", err)
 				}
 			default:

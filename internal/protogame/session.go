@@ -164,7 +164,7 @@ func (s *Session) parseFirstPacket(c *server.Conn, msg *netmsg.NetworkMessage) b
 	m := c.Manager()
 	ip := c.IP()
 	if m.IsDisabled(ip, ProtocolID) {
-		s.disconnectClient(0x14, "Too many connections attempts from your IP address, please try again later.")
+		s.disconnectClient(0x14, "Too many connection attempts from your IP address, please try again later.")
 		return false
 	}
 	if d.Store.IsIPBanished(ip, persist.MaskAll) {

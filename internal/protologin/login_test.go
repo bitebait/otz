@@ -376,7 +376,7 @@ func TestTooManyAttemptsFromOtherProtocol(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		e.m.AddAttempt(loopbackIP, 0x0A, false)
 	}
-	wantDisc(t, e, pkt, "Too many connections attempts from your IP address, please try again later.")
+	wantDisc(t, e, pkt, "Too many connection attempts from your IP address, please try again later.")
 	e.m.SetLimits(server.Limits{LoginTries: 0})
 	if got := decodeLogin(t, dialSend(t, e, pkt)); got[0] != 0x14 {
 		t.Fatalf("with loginTries 0: %x", got)

@@ -388,12 +388,12 @@ func TestStartupAdmissionGatesLoginGameAndStatus860(t *testing.T) {
 // A strict reload applies the new limits at use time to attempts already recorded
 // for the same IP across login services. Replaying the login history over the wire
 // rejects the IP on the other protocol after a strict reload (0x14 "Too many
-// connections attempts..."). The control replays the same history without the
+// connection attempts..."). The control replays the same history without the
 // reload and accepts it. loginTries and loginsAmount are int32, with zero
 // disabling the limit. msToWholeSecs converts the configured millisecond timeouts
 // to whole seconds before applying the login limits.
 
-const tooMany = "Too many connections attempts from your IP address, please try again later."
+const tooMany = "Too many connection attempts from your IP address, please try again later."
 
 func TestConfigReloadAppliesLoginLimits860(t *testing.T) {
 	for _, tc := range []struct {

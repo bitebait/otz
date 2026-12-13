@@ -162,7 +162,7 @@ func TestManagerOutputReachesExternalDestination860(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if !strings.Contains(string(logData), "forbidden connection try") {
+				if !strings.Contains(string(logData), "forbidden connection attempt") {
 					t.Fatalf("Absent refusal of admin.log: %s", logData)
 				}
 				if strings.Contains(env.out.String(), "manager-secret-not-logged") || strings.Contains(string(logData), "manager-secret-not-logged") {

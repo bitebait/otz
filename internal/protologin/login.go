@@ -163,7 +163,7 @@ func (p *loginProto) parseFirstPacket(c *server.Conn, msg *netmsg.NetworkMessage
 	}
 	mgr := c.Manager()
 	if mgr.IsDisabled(clientIP, loginProtocolID) {
-		p.refuse(c, cfg, "Too many connections attempts from your IP address, please try again later.")
+		p.refuse(c, cfg, "Too many connection attempts from your IP address, please try again later.")
 		return
 	}
 	if d.Store.IsIPBanished(clientIP, persist.MaskAll) {

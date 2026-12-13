@@ -76,7 +76,7 @@ func (s *Server) Service() server.Service {
 }
 
 func (s *Server) logForbidden(c *server.Conn) {
-	s.log(c, "Admin::allow", "forbidden connection try")
+	s.log(c, "Admin::allow", "forbidden connection attempt")
 }
 
 func (s *Server) log(c *server.Conn, fn, message string) {

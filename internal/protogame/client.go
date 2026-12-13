@@ -404,7 +404,7 @@ func (s *Session) SendReLoginWindow() {
 func (s *Session) SendFYIBox(text string) {
 	text = netmsg.EncodeClientText(text, s.useLatin1())
 	if text == "" || len(text) > 1018 {
-		s.conn.Log().Printf("[Warning - ProtocolGame::sendFYIBox] Trying to send an empty or too huge message.\n")
+		s.conn.Log().Printf("[Warning - ProtocolGame::sendFYIBox] Trying to send an empty or oversized message.\n")
 		return
 	}
 	if m := s.out(); m != nil {
