@@ -162,6 +162,9 @@ type end struct {
 	writeDL     time.Time
 	readTimer   *time.Timer
 	writeTimer  *time.Timer
+	// expireEmpty ends an idle read instead of waiting out a future deadline.
+	// A past deadline still returns before queued bytes are copied.
+	expireEmpty bool
 }
 
 type conn struct {
@@ -210,6 +213,9 @@ func (c *conn) Read(p []byte) (int, error) {
 		}
 		if c.self.readClosed {
 			return 0, io.EOF
+		}
+		if c.self.expireEmpty {
+			return 0, opErr("read", os.ErrDeadlineExceeded)
 		}
 		c.p.cond.Wait()
 	}
@@ -277,6 +283,24 @@ func (c *conn) SetDeadline(t time.Time) error {
 	c.setReadLocked(t)
 	c.setWriteLocked(t)
 	return nil
+}
+
+// ExpireEmptyRead makes an idle read return a timeout instead of waiting
+// for its deadline. Bytes already queued are still copied while the deadline
+// is in the future. A deadline that has passed still returns before those
+// bytes are copied. c must be a connection this package returned.
+func ExpireEmptyRead(c net.Conn, on bool) bool {
+	pc, ok := c.(*conn)
+	if !ok || pc == nil {
+		return false
+	}
+	pc.p.mu.Lock()
+	pc.self.expireEmpty = on
+	if on {
+		pc.p.cond.Broadcast()
+	}
+	pc.p.mu.Unlock()
+	return true
 }
 
 // SetReadDeadline limits the next read. A zero time clears it.

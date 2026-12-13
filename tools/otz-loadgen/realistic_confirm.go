@@ -164,7 +164,13 @@ func (p *realPlayer) effectOnTarget(id uint32, at position.Position) bool {
 
 // bufferedFrameWait is the one read after the deadline.
 // A zero deadline returns before a frame already in the socket is copied.
-const bufferedFrameWait = 20 * time.Millisecond
+// readSlice is the longest read while the action deadline is still ahead.
+// logoutProbe is the one read after a logout write.
+const (
+	bufferedFrameWait = 20 * time.Millisecond
+	readSlice         = 100 * time.Millisecond
+	logoutProbe       = 25 * time.Millisecond
+)
 
 // doUntil records a refusal as soon as it arrives.
 // A session that can no longer receive is closed as no effect.
@@ -187,7 +193,7 @@ func (p *realPlayer) doUntil(name string, send func() error, receiver *realPlaye
 			drained = true
 			left = bufferedFrameWait
 		}
-		events := receiver.poll(min(left, 100*time.Millisecond), name)
+		events := receiver.poll(min(left, readSlice), name)
 		seen = rememberTokens(seen, events)
 		if success != nil {
 			for _, event := range events {
@@ -279,8 +285,8 @@ func (p *realPlayer) openChannel(id uint16) bool {
 		return false
 	}
 	wait := p.r.timeout
-	if wait > 100*time.Millisecond {
-		wait = 100 * time.Millisecond
+	if wait > readSlice {
+		wait = readSlice
 	}
 	drained := false
 	for p.canReceive() {
@@ -349,7 +355,7 @@ func (p *realPlayer) hunterLogout() bool {
 		}
 		p.hunterLogoutAt = now
 		p.logoutPending = true
-		wait = min(25*time.Millisecond, p.r.timeout)
+		wait = min(logoutProbe, p.r.timeout)
 	}
 	events, err := p.receiveEvents(wait)
 	if p.game != nil && !p.game.V.Removed {

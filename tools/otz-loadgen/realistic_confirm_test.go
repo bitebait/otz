@@ -11,6 +11,7 @@ import (
 	"github.com/bitebait/otz/internal/netmsg"
 	"github.com/bitebait/otz/internal/position"
 	"github.com/bitebait/otz/internal/server"
+	"github.com/bitebait/otz/internal/server/servertest"
 	"github.com/bitebait/otz/internal/testclient"
 )
 
@@ -40,11 +41,10 @@ func TestBlockedHitClosesOnTargetEffect(t *testing.T) {
 		name   string
 		effect enums.MagicEffect
 		closes bool
-		queued bool
 	}{
 		{name: "block hit", effect: enums.MAGIC_EFFECT_BLOCKHIT, closes: true},
 		{name: "poff", effect: enums.MAGIC_EFFECT_POFF, closes: true},
-		{name: "drawn blood", effect: enums.MAGIC_EFFECT_DRAW_BLOOD, closes: false, queued: true},
+		{name: "drawn blood", effect: enums.MAGIC_EFFECT_DRAW_BLOOD, closes: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,17 +56,9 @@ func TestBlockedHitClosesOnTargetEffect(t *testing.T) {
 				p.r.start = time.Now().Add(-time.Second)
 			}
 			at := p.game.V.CreaturePos[id]
-			effect := tc.effect
-			if tc.queued {
-				s.push(t, func(o *netmsg.OutputMessage) { putEffect(o, at, effect) })
-			} else {
-				s.reply = func(c *server.Conn, op byte) {
-					if op != 0xA1 {
-						return
-					}
-					put(c, func(o *netmsg.OutputMessage) { putEffect(o, at, effect) })
-				}
-			}
+			s.push(t, func(o *netmsg.OutputMessage) { putEffect(o, at, tc.effect) })
+			stopIdle(t, s)
+			waits := watchReads(p)
 			got := p.hit(id)
 			if tc.closes {
 				if got || p.r.result.Actions["attack"] != (actionCount{Sent: 1}) ||
@@ -74,6 +66,7 @@ func TestBlockedHitClosesOnTargetEffect(t *testing.T) {
 					len(p.r.result.DeadlineNotes) != 0 {
 					t.Fatalf("attack=%+v noeffect=%v reason=%v notes=%v", p.r.result.Actions["attack"], p.r.result.NoEffect, p.r.result.NoEffectReason, p.r.result.DeadlineNotes)
 				}
+				wantReads(t, waits, p.r.timeout, readSlice)
 				return
 			}
 			note := deadlineNote(t, p)
@@ -82,6 +75,7 @@ func TestBlockedHitClosesOnTargetEffect(t *testing.T) {
 				note.Action != "attack" || note.AtSeconds <= 0 || !hasOp(note.Ops, "attack") || !hasOp(note.Ops, "83") {
 				t.Fatalf("attack=%+v noeffect=%v deadline=%v note=%+v", p.r.result.Actions["attack"], p.r.result.NoEffect, p.r.result.DeadlineApt, note)
 			}
+			wantReads(t, waits, p.r.timeout, bufferedFrameWait)
 		})
 	}
 }
@@ -125,6 +119,46 @@ func hasOp(ops []string, want string) bool {
 	return false
 }
 
+func watchReads(p *realPlayer) *[]time.Duration {
+	w := make([]time.Duration, 0, 2)
+	p.recvWaits = &w
+	return &w
+}
+
+func stopIdle(t *testing.T, s *removalSession) {
+	t.Helper()
+	if !servertest.ExpireEmptyRead(s.pipe, true) {
+		t.Fatal("idle read was not armed")
+	}
+}
+
+func (s *removalSession) stageReply(t *testing.T, op byte) {
+	t.Helper()
+	s.syncReply(t, op)
+	stopIdle(t, s)
+}
+
+func wantReads(t *testing.T, got *[]time.Duration, timeout time.Duration, want ...time.Duration) {
+	t.Helper()
+	if got == nil {
+		t.Fatal("no reads recorded")
+	}
+	have := *got
+	if len(have) != len(want) {
+		t.Fatalf("reads=%v want=%v", have, want)
+	}
+	var sum time.Duration
+	for i := range want {
+		if have[i] != want[i] {
+			t.Fatalf("reads=%v want=%v", have, want)
+		}
+		sum += have[i]
+	}
+	if timeout > 0 && sum >= timeout {
+		t.Fatalf("reads %v reached %s", have, timeout)
+	}
+}
+
 func TestDrawBloodOnTheTargetStaysApt(t *testing.T) {
 	s := startRemovalSession(t)
 	p := s.p
@@ -133,11 +167,14 @@ func TestDrawBloodOnTheTargetStaysApt(t *testing.T) {
 	p.r.start = time.Now().Add(-time.Second)
 	at := p.game.V.CreaturePos[id]
 	s.push(t, func(o *netmsg.OutputMessage) { putEffect(o, at, enums.MAGIC_EFFECT_DRAW_BLOOD) })
+	stopIdle(t, s)
+	waits := watchReads(p)
 	if p.hit(id) ||
 		p.r.result.Actions["attack"] != (actionCount{Sent: 1}) ||
 		p.r.result.NoEffect["attack"] != 0 || p.r.result.DeadlineApt["attack"] != 1 {
 		t.Fatalf("attack=%+v noeffect=%v deadline=%v", p.r.result.Actions["attack"], p.r.result.NoEffect, p.r.result.DeadlineApt)
 	}
+	wantReads(t, waits, p.r.timeout, bufferedFrameWait)
 	note := deadlineNote(t, p)
 	if note.Character != p.account.character || note.Action != "attack" || note.AtSeconds <= 0 || !hasOp(note.Ops, "83") {
 		t.Fatalf("note=%+v", note)
@@ -160,10 +197,13 @@ func TestDamageLineWinsOverEffectInTheSameRead(t *testing.T) {
 			o.PutString("You deal 5 damage to a rat.")
 		})
 	}
+	s.stageReply(t, 0xA1)
+	waits := watchReads(p)
 	if !p.hit(id) || p.r.result.NoEffect["attack"] != 0 ||
 		p.r.result.Actions["attack"] != (actionCount{Sent: 1, Confirmed: 1}) {
 		t.Fatalf("attack=%+v noeffect=%v", p.r.result.Actions["attack"], p.r.result.NoEffect)
 	}
+	wantReads(t, waits, p.r.timeout, readSlice)
 }
 
 func TestProtectionZoneCancelClosesTheHit(t *testing.T) {
@@ -178,9 +218,12 @@ func TestProtectionZoneCancelClosesTheHit(t *testing.T) {
 			putCancel(o, "This action is not permitted in a protection zone.")
 		})
 	}
+	s.stageReply(t, 0xA1)
+	waits := watchReads(p)
 	if p.hit(id) || p.r.result.NoEffect["attack"] != 1 {
 		t.Fatalf("attack=%+v noeffect=%v", p.r.result.Actions["attack"], p.r.result.NoEffect)
 	}
+	wantReads(t, waits, p.r.timeout, readSlice)
 }
 
 func TestDeadTargetClosesWithoutTheDeadline(t *testing.T) {
@@ -188,9 +231,12 @@ func TestDeadTargetClosesWithoutTheDeadline(t *testing.T) {
 	p := s.p
 	id := armTarget(p)
 	p.game.V.Creatures[id].Health = 0
+	stopIdle(t, s)
+	waits := watchReads(p)
 	if p.hit(id) || p.r.result.NoEffect["attack"] != 1 || p.r.result.Actions["attack"].Confirmed != 0 {
 		t.Fatalf("attack=%+v noeffect=%v", p.r.result.Actions["attack"], p.r.result.NoEffect)
 	}
+	wantReads(t, waits, p.r.timeout, readSlice)
 }
 
 func TestCancelledWalkClosesOnCancelStep(t *testing.T) {
@@ -207,11 +253,14 @@ func TestCancelledWalkClosesOnCancelStep(t *testing.T) {
 			o.PutU8(byte(position.EAST))
 		})
 	}
+	s.stageReply(t, 0x65)
+	waits := watchReads(p)
 	p.walk()
 	if p.r.result.Actions["walk"] != (actionCount{Sent: 1}) || p.r.result.NoEffect["walk"] != 1 ||
 		p.r.result.NoEffectReason["walk"]["cancel_step"] != 1 {
 		t.Fatalf("walk=%+v noeffect=%v reason=%v", p.r.result.Actions["walk"], p.r.result.NoEffect, p.r.result.NoEffectReason)
 	}
+	wantReads(t, waits, p.r.timeout, readSlice)
 }
 
 func TestWalkDoneClassifiesTheStep(t *testing.T) {
@@ -361,7 +410,10 @@ func TestWalkOutcomesCloseWithoutTheDeadline(t *testing.T) {
 			p.r.timeout = tc.timeout
 			if tc.reply != nil {
 				s.reply = tc.reply(p)
+				s.syncReply(t, 0x65)
 			}
+			stopIdle(t, s)
+			waits := watchReads(p)
 			p.walk()
 			want := actionCount{Sent: 1}
 			if tc.confirmed {
@@ -370,6 +422,11 @@ func TestWalkOutcomesCloseWithoutTheDeadline(t *testing.T) {
 			if p.r.result.Actions["walk"] != want || p.r.result.NoEffect["walk"] != tc.noEffect || p.r.result.DeadlineApt["walk"] != tc.deadlineApt {
 				t.Fatalf("walk=%+v noeffect=%v deadline=%v", p.r.result.Actions["walk"], p.r.result.NoEffect, p.r.result.DeadlineApt)
 			}
+			probe := readSlice
+			if tc.timeout == 0 {
+				probe = bufferedFrameWait
+			}
+			wantReads(t, waits, tc.timeout, probe)
 		})
 	}
 }
@@ -403,6 +460,8 @@ func TestDescentAfterSameFloorStepConfirmsTheWalk(t *testing.T) {
 		o.PutU8(0x59)
 		o.PutU8(0xFF)
 	})
+	stopIdle(t, s)
+	waits := watchReads(p)
 	p.walk()
 	below := stair
 	below.Z++
@@ -410,6 +469,7 @@ func TestDescentAfterSameFloorStepConfirmsTheWalk(t *testing.T) {
 		p.r.result.NoEffect["walk"] != 0 || p.r.result.DeadlineApt["walk"] != 0 || p.game.V.Pos != below {
 		t.Fatalf("walk=%+v noeffect=%v deadline=%v pos=%v", p.r.result.Actions["walk"], p.r.result.NoEffect, p.r.result.DeadlineApt, p.game.V.Pos)
 	}
+	wantReads(t, waits, p.r.timeout, bufferedFrameWait)
 }
 
 func TestBufferedStepIsNotAnAptDeadline(t *testing.T) {
@@ -421,11 +481,14 @@ func TestBufferedStepIsNotAnAptDeadline(t *testing.T) {
 	dest := from
 	dest.X++
 	s.push(t, func(o *netmsg.OutputMessage) { putSelfStep(o, from, dest) })
+	stopIdle(t, s)
+	waits := watchReads(p)
 	p.walk()
 	if p.r.result.Actions["walk"] != (actionCount{Sent: 1, Confirmed: 1}) ||
 		p.r.result.NoEffect["walk"] != 0 || p.r.result.DeadlineApt["walk"] != 0 {
 		t.Fatalf("walk=%+v noeffect=%v deadline=%v", p.r.result.Actions["walk"], p.r.result.NoEffect, p.r.result.DeadlineApt)
 	}
+	wantReads(t, waits, p.r.timeout, bufferedFrameWait)
 }
 
 func TestQuietAttackDeadlineStaysApt(t *testing.T) {
@@ -434,11 +497,14 @@ func TestQuietAttackDeadlineStaysApt(t *testing.T) {
 	id := armTarget(p)
 	p.r.timeout = 0
 	p.r.start = time.Now().Add(-time.Second)
+	stopIdle(t, s)
+	waits := watchReads(p)
 	if p.hit(id) ||
 		p.r.result.Actions["attack"] != (actionCount{Sent: 1}) ||
 		p.r.result.NoEffect["attack"] != 0 || p.r.result.DeadlineApt["attack"] != 1 {
 		t.Fatalf("attack=%+v noeffect=%v deadline=%v", p.r.result.Actions["attack"], p.r.result.NoEffect, p.r.result.DeadlineApt)
 	}
+	wantReads(t, waits, p.r.timeout, bufferedFrameWait)
 	note := deadlineNote(t, p)
 	if note.Character != p.account.character || note.Action != "attack" || note.AtSeconds <= 0 || !hasOp(note.Ops, "attack") {
 		t.Fatalf("note=%+v", note)
@@ -458,10 +524,13 @@ func TestRefusedLogoutKeepsTheAttemptTime(t *testing.T) {
 			putCancel(o, "You may not logout during or immediately after a fight!")
 		})
 	}
+	s.stageReply(t, 0x14)
+	waits := watchReads(p)
 	if p.hunterLogout() || p.hunterLogoutAt.IsZero() ||
 		p.r.result.Actions["logout"] != (actionCount{Sent: 1}) || p.r.result.NoEffect["logout"] != 1 {
 		t.Fatalf("at=%v logout=%+v noeffect=%v", p.hunterLogoutAt, p.r.result.Actions["logout"], p.r.result.NoEffect)
 	}
+	wantReads(t, waits, p.r.timeout, logoutProbe)
 }
 
 func TestCancelTargetClosesTheHit(t *testing.T) {
@@ -477,10 +546,13 @@ func TestCancelTargetClosesTheHit(t *testing.T) {
 			o.PutU32(0)
 		})
 	}
+	s.stageReply(t, 0xA1)
+	waits := watchReads(p)
 	if p.hit(id) || p.r.result.NoEffect["attack"] != 1 ||
 		p.r.result.Actions["attack"] != (actionCount{Sent: 1}) {
 		t.Fatalf("attack=%+v noeffect=%v", p.r.result.Actions["attack"], p.r.result.NoEffect)
 	}
+	wantReads(t, waits, p.r.timeout, readSlice)
 }
 
 func TestStandOutsideMeleeClosesTheHit(t *testing.T) {
@@ -488,10 +560,13 @@ func TestStandOutsideMeleeClosesTheHit(t *testing.T) {
 	p := s.p
 	id := armTarget(p)
 	p.game.V.CreaturePos[id] = position.Position{X: 104, Y: 100, Z: 7}
+	stopIdle(t, s)
+	waits := watchReads(p)
 	if p.hit(id) || p.r.result.NoEffect["attack"] != 1 ||
 		p.r.result.Actions["attack"].Confirmed != 0 {
 		t.Fatalf("attack=%+v noeffect=%v", p.r.result.Actions["attack"], p.r.result.NoEffect)
 	}
+	wantReads(t, waits, p.r.timeout, readSlice)
 }
 
 func TestDamageLineWinsWhenTheTargetStepsAway(t *testing.T) {
@@ -509,10 +584,13 @@ func TestDamageLineWinsWhenTheTargetStepsAway(t *testing.T) {
 			o.PutString("You deal 5 damage to a rat.")
 		})
 	}
+	s.stageReply(t, 0xA1)
+	waits := watchReads(p)
 	if !p.hit(id) || p.r.result.NoEffect["attack"] != 0 ||
 		p.r.result.Actions["attack"] != (actionCount{Sent: 1, Confirmed: 1}) {
 		t.Fatalf("attack=%+v noeffect=%v", p.r.result.Actions["attack"], p.r.result.NoEffect)
 	}
+	wantReads(t, waits, p.r.timeout, readSlice)
 }
 
 func putShownChannel(o *netmsg.OutputMessage, op byte, id uint16, name string) {
@@ -527,28 +605,23 @@ func TestOpenChannelConfirmsOnChannelPacket(t *testing.T) {
 	s := startRemovalSession(t)
 	p := s.p
 	p.r.timeout = 2 * time.Second
-	s.reply = func(c *server.Conn, op byte) {
-		if op != 0x98 {
-			return
-		}
-		put(c, func(o *netmsg.OutputMessage) { putShownChannel(o, 0xAC, 5, "Game-Chat") })
-	}
+	s.push(t, func(o *netmsg.OutputMessage) { putShownChannel(o, 0xAC, 5, "Game-Chat") })
+	stopIdle(t, s)
+	waits := watchReads(p)
 	if !p.openChannel(5) || p.r.result.NoEffect["open_channel"] != 0 ||
 		p.r.result.Actions["open_channel"] != (actionCount{Sent: 1, Confirmed: 1}) || p.game.V.Channels[5] != "Game-Chat" {
 		t.Fatalf("open=%+v noeffect=%v channels=%v", p.r.result.Actions["open_channel"], p.r.result.NoEffect, p.game.V.Channels)
 	}
+	wantReads(t, waits, p.r.timeout, readSlice)
 }
 
 func TestRuleReportOpensTheChannel(t *testing.T) {
 	s := startRemovalSession(t)
 	p := s.p
 	p.r.timeout = 2 * time.Second
-	s.reply = func(c *server.Conn, op byte) {
-		if op != 0x98 {
-			return
-		}
-		put(c, func(o *netmsg.OutputMessage) { putShownChannel(o, 0xAE, 3, "") })
-	}
+	s.push(t, func(o *netmsg.OutputMessage) { putShownChannel(o, 0xAE, 3, "") })
+	stopIdle(t, s)
+	waits := watchReads(p)
 	if !p.openChannel(3) || p.r.result.NoEffect["open_channel"] != 0 ||
 		p.r.result.Actions["open_channel"] != (actionCount{Sent: 1, Confirmed: 1}) {
 		t.Fatalf("open=%+v noeffect=%v channels=%v", p.r.result.Actions["open_channel"], p.r.result.NoEffect, p.game.V.Channels)
@@ -556,6 +629,7 @@ func TestRuleReportOpensTheChannel(t *testing.T) {
 	if _, ok := p.game.V.Channels[3]; !ok {
 		t.Fatal("report window was not recorded")
 	}
+	wantReads(t, waits, p.r.timeout, readSlice)
 }
 
 func TestSilentChannelOpenIsNoEffect(t *testing.T) {
@@ -563,29 +637,78 @@ func TestSilentChannelOpenIsNoEffect(t *testing.T) {
 	p := s.p
 	// Nothing is queued. A zero timeout ends the read without a deadline.
 	p.r.timeout = 0
+	stopIdle(t, s)
+	waits := watchReads(p)
 	if p.openChannel(5) || p.r.result.NoEffect["open_channel"] != 1 ||
 		p.r.result.Actions["open_channel"] != (actionCount{Sent: 1}) {
 		t.Fatalf("open=%+v noeffect=%v", p.r.result.Actions["open_channel"], p.r.result.NoEffect)
 	}
+	wantReads(t, waits, p.r.timeout, 0)
+}
+
+func stageQueuedText(t *testing.T, s *removalSession, p *realPlayer) *[]time.Duration {
+	t.Helper()
+	p.r.timeout = 2 * time.Second
+	s.push(t, func(o *netmsg.OutputMessage) {
+		o.PutU8(0xB4)
+		o.PutU8(byte(enums.MSG_STATUS_SMALL))
+		o.PutString("queued")
+	})
+	stopIdle(t, s)
+	return watchReads(p)
 }
 
 func TestChannelOpenAfterAnotherPacketIsNoEffect(t *testing.T) {
 	s := startRemovalSession(t)
 	p := s.p
-	p.r.timeout = 2 * time.Second
-	s.reply = func(c *server.Conn, op byte) {
-		if op != 0x98 {
+	var staged bool
+	p.afterPoll = func(ev []testclient.Event) {
+		if staged || len(ev) == 0 {
 			return
 		}
-		put(c, func(o *netmsg.OutputMessage) {
+		staged = true
+		s.push(t, func(o *netmsg.OutputMessage) { putShownChannel(o, 0xAC, 5, "Game-Chat") })
+	}
+	waits := stageQueuedText(t, s, p)
+	if p.openChannel(5) || p.notice != "queued" || p.r.result.NoEffect["open_channel"] != 1 ||
+		p.r.result.Actions["open_channel"].Confirmed != 0 {
+		t.Fatalf("open=%+v noeffect=%v notice=%q", p.r.result.Actions["open_channel"], p.r.result.NoEffect, p.notice)
+	}
+	if _, ok := p.game.V.Channels[5]; ok {
+		t.Fatal("zero wait copied the next frame")
+	}
+	wantReads(t, waits, p.r.timeout, readSlice, 0)
+	evs, err := p.game.RecvFor(time.Second)
+	if err != nil || len(evs) != 1 || evs[0].Op != 0xAC || evs[0].Channel != 5 || p.game.V.Channels[5] != "Game-Chat" {
+		t.Fatalf("leftover=%+v err=%v channels=%v", evs, err, p.game.V.Channels)
+	}
+}
+
+func TestChannelOpenReadsQueuedEventsWithNoWait(t *testing.T) {
+	s := startRemovalSession(t)
+	p := s.p
+	var staged bool
+	p.afterPoll = func(ev []testclient.Event) {
+		if staged || len(ev) == 0 {
+			return
+		}
+		staged = true
+		p.game.Unread([]testclient.Event{{Op: 0xAC, Channel: 5, Name: "Game-Chat"}})
+		s.push(t, func(o *netmsg.OutputMessage) {
 			o.PutU8(0xB4)
 			o.PutU8(byte(enums.MSG_STATUS_CONSOLE_BLUE))
-			o.PutString("queued")
+			o.PutString("later")
 		})
 	}
-	if p.openChannel(5) || p.r.result.NoEffect["open_channel"] != 1 ||
-		p.r.result.Actions["open_channel"].Confirmed != 0 {
-		t.Fatalf("open=%+v noeffect=%v", p.r.result.Actions["open_channel"], p.r.result.NoEffect)
+	waits := stageQueuedText(t, s, p)
+	if !p.openChannel(5) || p.notice != "queued" || p.r.result.NoEffect["open_channel"] != 0 ||
+		p.r.result.Actions["open_channel"] != (actionCount{Sent: 1, Confirmed: 1}) {
+		t.Fatalf("open=%+v noeffect=%v notice=%q channels=%v", p.r.result.Actions["open_channel"], p.r.result.NoEffect, p.notice, p.game.V.Channels)
+	}
+	wantReads(t, waits, p.r.timeout, readSlice, 0)
+	evs, err := p.game.RecvFor(time.Second)
+	if err != nil || len(evs) != 1 || evs[0].Text != "later" {
+		t.Fatalf("leftover=%+v err=%v", evs, err)
 	}
 }
 
@@ -594,8 +717,11 @@ func TestRemovedPlayerDoesNotWaitForTheChannel(t *testing.T) {
 	p := s.p
 	p.r.timeout = 2 * time.Second
 	p.game.V.Removed = true
+	stopIdle(t, s)
+	waits := watchReads(p)
 	if p.openChannel(5) || p.r.result.NoEffect["open_channel"] != 1 ||
 		p.r.result.Actions["open_channel"] != (actionCount{Sent: 1}) {
 		t.Fatalf("open=%+v noeffect=%v", p.r.result.Actions["open_channel"], p.r.result.NoEffect)
 	}
+	wantReads(t, waits, p.r.timeout)
 }

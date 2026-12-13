@@ -64,6 +64,10 @@ type realPlayer struct {
 	depotReconcile *depotMove
 	depotStock     [2]depotSnapshot
 	gameStats      testclient.Stats
+	// recvWaits records each read deadline when a test sets it.
+	// afterPoll runs after those reads. Both stay nil on a live session.
+	recvWaits *[]time.Duration
+	afterPoll func([]testclient.Event)
 }
 
 func (r *realisticRun) group(ctx context.Context, players []*realPlayer) {
@@ -506,6 +510,9 @@ func (p *realPlayer) clearNotices() {
 func (p *realPlayer) poll(wait time.Duration, operation string) []testclient.Event {
 	p.servicePartner()
 	events, err := p.receiveEvents(wait)
+	if p.afterPoll != nil {
+		p.afterPoll(events)
+	}
 	if err != nil && !errors.Is(err, testclient.ErrReadTimeout) && !p.broken {
 		p.noteFault(operation, err)
 	}
@@ -513,6 +520,9 @@ func (p *realPlayer) poll(wait time.Duration, operation string) []testclient.Eve
 }
 
 func (p *realPlayer) receiveEvents(wait time.Duration) ([]testclient.Event, error) {
+	if p.recvWaits != nil {
+		*p.recvWaits = append(*p.recvWaits, wait)
+	}
 	events, err := p.game.RecvFor(wait)
 	p.game.Hist = nil
 	for _, event := range events {

@@ -81,6 +81,7 @@ type removalSession struct {
 	logout  chan struct{}
 	game    atomic.Pointer[server.Conn]
 	client  atomic.Pointer[failWriteConn]
+	pipe    net.Conn
 	server  *tapListener
 	reply   func(*server.Conn, byte)
 }
@@ -98,6 +99,22 @@ func (s *removalSession) push(t *testing.T, write func(*netmsg.OutputMessage)) {
 	if !c.Send(o) {
 		t.Fatal("frame was not queued")
 	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("frame was not written")
+	}
+}
+
+func (s *removalSession) syncReply(t *testing.T, op byte) {
+	t.Helper()
+	c := s.game.Load()
+	tap := s.server.conn.Load()
+	if c == nil || tap == nil || s.reply == nil {
+		t.Fatal("game connection is not up")
+	}
+	done := tap.arm()
+	s.reply(c, op)
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
@@ -215,6 +232,7 @@ func startRemovalSession(t *testing.T) *removalSession {
 		if err != nil || addr != gameAddr {
 			return c, err
 		}
+		s.pipe = c
 		w := &failWriteConn{Conn: c}
 		s.client.Store(w)
 		return w, nil
