@@ -402,7 +402,6 @@ jobs:
             esac
             package=("$extract_dir"/otz-*)
             [[ ${#package[@]} -eq 1 && -d "${package[0]}" ]] || { echo "$archive must contain one otz-* directory." >&2; exit 1; }
-            package=${package[0]}
             python3 -I -c '
           import os, re, sys
           root = sys.argv[1]
@@ -428,7 +427,7 @@ jobs:
           if not found:
               sys.exit("No Markdown files found in " + root)
           sys.exit(1 if broken else 0)
-          ' "$package"
+          ' "${package[0]}"
             rm -rf "$extract_dir"
           done
 

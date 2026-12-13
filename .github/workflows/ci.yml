@@ -195,6 +195,7 @@ jobs:
           go test ${{ matrix.flags }} -timeout=25m "${selected[@]}"
       - name: Check the Windows build script
         if: ${{ !cancelled() && steps.setup-go.outcome == 'success' && matrix.os == 'windows-latest' }}
+        shell: pwsh
         run: .\build.bat
       - name: Check the macOS build script
         if: ${{ !cancelled() && steps.setup-go.outcome == 'success' && matrix.os == 'macos-latest' }}
