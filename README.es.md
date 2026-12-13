@@ -22,6 +22,8 @@ Necesitas un cliente 8.60. Para compilar desde el código fuente, instala Git y 
 
 Si prefieres otro nombre de archivo SQLite, copia `config.lua.dist` a `config.lua`, ajusta `sqlFile` y ejecuta `./otz --init-sqlite local.s3db` (`.\otz.exe --init-sqlite local.s3db`).
 
+Ejecuta `./otz --help` para ver todas las opciones. Las opciones con valor admiten `--opción VALOR` y `--opción=VALOR`. Los colores y el idioma de las sugerencias de `--check` están en [Operación](docs/es/OPERATIONS.md#opciones-de-línea-de-comandos).
+
 ### 2. Probar en un servidor TFS 0.4 ya existente
 
 1. Trabaja siempre sobre una copia de `data/`, `mods/`, `config.lua` y tu base de datos. No importes `schemas/*.sql` encima de una base con datos ni ejecutes `--init-sqlite` sobre esa copia.

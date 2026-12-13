@@ -11,6 +11,7 @@
 - Player login and logout lines are written to the server console when displayPlayersLogging is enabled.
 - OTClientv8 8.60 can read Cast join, leave, and viewer rename notices and guild war score notices in red, with no sender prefix.
 - `--check` reports independent item and map problems with source locations and keeps checking other datapack resources after a load failure. Content diagnostics from item and map inspection use the `datapack` group. Unreadable resources and a missing map remain in the `paths` group. When `items.xml` is missing or unreadable and `items.otb` is valid, the check reports `WARN datapack` and continues with the OTB catalog.
+- Command-line options with values accept `--flag VALUE` and `--flag=VALUE`. `--help` groups options by purpose and lists the environment variables that affect output.
 - Run `bash deploy/docker-local.sh` to start OTZ and MariaDB for a local test. Login and game ports are published on loopback, and the database is kept between runs.
 - Prometheus metrics track world save counts, phase runs, and phase duration by save type and outcome.
 - Lua creature and global storage accept text keys alongside numeric keys. Player and global text keys survive world saves and reloads. Existing integer schemas keep numeric keys in their original tables and use auxiliary tables for text. See [Migration](docs/en/MIGRATION.md#database-settings).

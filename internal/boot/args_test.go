@@ -3,7 +3,9 @@
 package boot
 
 import (
+	"fmt"
 	"io"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -49,33 +51,137 @@ func TestParseArgsHandlesOverridesAndHelp(t *testing.T) {
 	if _, ok := ParseArgs([]string{"--help"}, &out); ok || !strings.HasPrefix(out.String(), "Usage:\n  otz [options]\n") {
 		t.Errorf("--help: ok=%v out=%q", ok, out.String())
 	}
-	const checkHelp = "  --check                  Read-only: config, paths, DB, Lua, and datapack.\n" +
-		"  --check --fix-case       Preview and confirm datapack case (Linux TTY).\n" +
-		"  --init-sqlite [FILE]      Create a SQLite database from schemas/sqlite.sql.\n"
-	if strings.ContainsRune(out.String(), '\t') || !strings.Contains(out.String(), checkHelp) {
-		t.Errorf("--help has misaligned --check guidance:\n%s", &out)
+	outText := out.String()
+	if strings.ContainsRune(outText, '\t') {
+		t.Error("--help contains a tab")
 	}
-	for line := range strings.SplitSeq(out.String(), "\n") {
+	requireInOrder(t, outText, "Usage:", "Modes:", "Configuration:", "Network:",
+		"Output & Runtime:", "Environment:", "First run:", "Examples:")
+	requireInOrder(t, outText,
+		"Defaults to sqlFile or theforgottenserver.s3db.",
+		"NO_COLOR disables ANSI colors when set to a non-empty value.",
+		"LC_ALL > LC_MESSAGES > LANG (EN/ES/PT-BR, default EN).",
+		"both --flag VALUE and --flag=VALUE")
+	for _, opt := range []struct{ label, description string }{
+		{"-h, --help", "Show this help."},
+		{"-v, --version", "Show version, build, platform, and compatibility."},
+		{"--check", "Read-only: config, paths, DB, Lua, and datapack."},
+		{"--check --fix-case", "Preview and confirm datapack case (Linux TTY)."},
+		{"--init-sqlite [FILE]", "Create a SQLite database from schemas/sqlite.sql."},
+		{"--config FILE", "Load a configuration file (default: config.lua)."},
+		{"--data-directory DIR", "Load game data from a different directory."},
+		{"--closed", "Start with player logins disabled."},
+		{"--no-script", "Skip loading the main script systems."},
+		{"--ip ADDRESS", "Set the server address advertised to clients."},
+		{"--login-port PORT", "Set the login listener port."},
+		{"--game-port PORT", "Set the game listener port."},
+		{"--admin-port PORT", "Set the admin listener port."},
+		{"--manager-port PORT", "Set the manager listener port."},
+		{"--status-port PORT", "Set the status listener port."},
+		{"--no-color", "Disable ANSI colors."},
+		{"--runfile FILE", "Write the server PID to a file while running."},
+		{"--log FILE", "Write server output to a file."},
+	} {
+		t.Run(opt.label, func(t *testing.T) {
+			// The description must share its line with the option and start in column 27.
+			if line := fmt.Sprintf("\n  %-24s%s\n", opt.label, opt.description); !strings.Contains(outText, line) {
+				t.Errorf("--help lacks %q", strings.TrimSpace(line))
+			}
+		})
+	}
+	// An independent literal keeps the mode lines contiguous, in order, and aligned.
+	const modeHelp = "  --check                 Read-only: config, paths, DB, Lua, and datapack.\n" +
+		"  --check --fix-case      Preview and confirm datapack case (Linux TTY).\n" +
+		"  --init-sqlite [FILE]    Create a SQLite database from schemas/sqlite.sql.\n"
+	if !strings.Contains(outText, modeHelp) {
+		t.Errorf("--help lacks the contiguous mode lines:\n%s", modeHelp)
+	}
+	option := regexp.MustCompile(`^  -.*? {2,}(\S)`)
+	var options int
+	for line := range strings.SplitSeq(outText, "\n") {
 		if len(line) > 78 || strings.ContainsFunc(line, func(r rune) bool { return r < ' ' || r > '~' }) {
 			t.Errorf("--help line is not printable ASCII within 78 columns: %q", line)
 		}
+		if strings.HasPrefix(line, "  -") {
+			options++
+			if indices := option.FindStringSubmatchIndex(line); indices == nil || indices[2] != 26 {
+				t.Errorf("--help option description does not start in column 27: %q", line)
+			}
+		}
+	}
+	if options != 18 {
+		t.Errorf("--help has %d option lines, want 18", options)
+	}
+}
+
+func TestParseArgsValueForms(t *testing.T) {
+	for _, tc := range []struct {
+		name, value      string
+		separate, equals config.Overrides
+		sqlite           bool
+	}{
+		{name: "--config", value: "a b=c.lua", separate: config.Overrides{ConfigFile: "a b=c.lua"}, equals: config.Overrides{ConfigFile: "a b"}},
+		{name: "--init-sqlite", value: "a b=c.sqlite", sqlite: true},
+		{name: "--data-directory", value: "a b=c", separate: config.Overrides{DataDirectory: "a b=c"}, equals: config.Overrides{DataDirectory: "a b"}},
+		{name: "--ip", value: "127.0.0.1", separate: config.Overrides{IP: "127.0.0.1"}, equals: config.Overrides{IP: "127.0.0.1"}},
+		{name: "--login-port", value: "7000", separate: config.Overrides{LoginPort: 7000}, equals: config.Overrides{LoginPort: 7000}},
+		{name: "--game-port", value: "7001", separate: config.Overrides{GamePort: 7001}, equals: config.Overrides{GamePort: 7001}},
+		{name: "--admin-port", value: "7002", separate: config.Overrides{AdminPort: 7002}, equals: config.Overrides{AdminPort: 7002}},
+		{name: "--manager-port", value: "7003", separate: config.Overrides{ManagerPort: 7003}, equals: config.Overrides{ManagerPort: 7003}},
+		{name: "--status-port", value: "7004", separate: config.Overrides{StatusPort: 7004}, equals: config.Overrides{StatusPort: 7004}},
+		{name: "--runfile", value: "x=y", separate: config.Overrides{RunFile: "x=y"}, equals: config.Overrides{RunFile: "x"}},
+		{name: "--log", value: "x=y", separate: config.Overrides{OutputLog: "x=y"}, equals: config.Overrides{OutputLog: "x"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mode, file := cliServe, ""
+			if tc.sqlite {
+				mode, file = cliInitSQLite, tc.value
+			}
+			for _, form := range []struct {
+				name string
+				args []string
+				want cliArgs
+			}{
+				{"separate", []string{tc.name, tc.value}, cliArgs{Overrides: tc.separate, mode: mode, sqliteFile: file}},
+				{"equals", []string{tc.name + "=" + tc.value}, cliArgs{Overrides: tc.equals, mode: mode, sqliteFile: file}},
+				{"reset by option", []string{tc.name, tc.value, tc.name, "--closed"}, cliArgs{Overrides: config.Overrides{Closed: true}, mode: mode}},
+				{"reset by empty value", []string{tc.name, tc.value, tc.name, ""}, cliArgs{mode: mode}},
+				{"reset by empty equals", []string{tc.name, tc.value, tc.name + "="}, cliArgs{mode: mode}},
+			} {
+				t.Run(form.name, func(t *testing.T) {
+					if got := parseArgs(form.args, io.Discard); got != form.want {
+						t.Errorf("%q = %+v, want %+v", form.args, got, form.want)
+					}
+				})
+			}
+		})
+	}
+	var out strings.Builder
+	args := []string{"--closed", "unused", "--no-script", "--login-port", "invalid", "--game-port=7000=ignored",
+		"--status-port=7001", "--status-port", "-1", "--bogus=1", "--config"}
+	want := config.Overrides{Closed: true, NoScript: true, GamePort: 7000}
+	if got, ok := ParseArgs(args, &out); !ok || got != want || out.Len() != 0 {
+		t.Errorf("%q = %+v, %v, %q", args, got, ok, &out)
 	}
 }
 
 func TestFixCaseRequiresCheckAndTerminal(t *testing.T) {
 	for _, tc := range []struct {
+		name string
 		args []string
 		want string
 	}{
-		{[]string{"--fix-case"}, "requires --check"},
-		{[]string{"--check", "--fix-case", "--init-sqlite"}, "cannot be used with --init-sqlite"},
-		{[]string{"--fix-case", "--check"}, "requires an interactive Linux terminal"},
-		{[]string{"--check", "--fix-case"}, "requires an interactive Linux terminal"},
+		{"without check", []string{"--fix-case"}, "requires --check"},
+		{"with init-sqlite", []string{"--check", "--fix-case", "--init-sqlite"}, "cannot be used with --init-sqlite"},
+		{"fix-case before check", []string{"--fix-case", "--check"}, "requires an interactive Linux terminal"},
+		{"check before fix-case", []string{"--check", "--fix-case"}, "requires an interactive Linux terminal"},
 	} {
-		var out strings.Builder
-		if code := Main(tc.args, strings.NewReader("yes\n"), &out); code != 1 || !strings.Contains(out.String(), tc.want) {
-			t.Errorf("%v = exit %d, %q, want %q", tc.args, code, out.String(), tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			var out strings.Builder
+			if code := Main(tc.args, strings.NewReader("yes\n"), &out); code != 1 || !strings.Contains(out.String(), tc.want) {
+				t.Errorf("%v = exit %d, %q, want %q", tc.args, code, out.String(), tc.want)
+			}
+		})
 	}
 }
 

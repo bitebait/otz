@@ -22,6 +22,8 @@ Você precisa de um cliente 8.60. Para compilar a partir do código-fonte, insta
 
 Para usar outro nome de banco SQLite, copie `config.lua.dist` para `config.lua`, ajuste `sqlFile` e inicialize com `./otz --init-sqlite local.s3db` (`.\otz.exe --init-sqlite local.s3db`).
 
+Rode `./otz --help` para ver todas as opções. As opções com valor aceitam `--opção VALOR` e `--opção=VALOR`. As cores e o idioma das dicas de `--check` estão em [Operação](docs/pt-BR/OPERATIONS.md#opções-de-linha-de-comando).
+
 ### 2. Testar num servidor TFS 0.4 já existente
 
 1. Trabalhe sempre numa cópia separada de `data/`, `mods/`, `config.lua` e do banco de dados. Não importe `schemas/*.sql` por cima de um banco com dados nem rode `--init-sqlite` nessa cópia.

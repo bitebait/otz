@@ -17,40 +17,46 @@ import (
 const helpText = `Usage:
   otz [options]
 
+Modes:
+  -h, --help              Show this help.
+  -v, --version           Show version, build, platform, and compatibility.
+  --check                 Read-only: config, paths, DB, Lua, and datapack.
+  --check --fix-case      Preview and confirm datapack case (Linux TTY).
+  --init-sqlite [FILE]    Create a SQLite database from schemas/sqlite.sql.
+                          Defaults to sqlFile or theforgottenserver.s3db.
+                          Bundled Account Manager: account 1, password 1.
+
 Configuration:
-  --config FILE            Load a configuration file (default: config.lua).
-  --data-directory=DIR     Load game data from a different directory.
-  --closed                 Start with player logins disabled.
-  --no-script              Skip loading the main script systems.
+  --config FILE           Load a configuration file (default: config.lua).
+  --data-directory DIR    Load game data from a different directory.
+  --closed                Start with player logins disabled.
+  --no-script             Skip loading the main script systems.
+
+Network:
+  --ip ADDRESS            Set the server address advertised to clients.
+  --login-port PORT       Set the login listener port.
+  --game-port PORT        Set the game listener port.
+  --admin-port PORT       Set the admin listener port.
+  --manager-port PORT     Set the manager listener port.
+  --status-port PORT      Set the status listener port.
+
+Output & Runtime:
+  --no-color              Disable ANSI colors.
+  --runfile FILE          Write the server PID to a file while running.
+  --log FILE              Write server output to a file.
+
+Environment:
+  NO_COLOR disables ANSI colors when set to a non-empty value.
+  Locale for --check: LC_ALL > LC_MESSAGES > LANG (EN/ES/PT-BR, default EN).
 
 First run:
   Without --config, startup copies config.lua.dist if config.lua is missing.
   With SQLite selected and sqlFile set to theforgottenserver.s3db, startup
   creates it from schemas/sqlite.sql if missing. Existing files are kept.
 
-Network:
-  --ip=ADDRESS             Set the server address advertised to clients.
-  --login-port=PORT        Set the login listener port.
-  --game-port=PORT         Set the game listener port.
-  --admin-port=PORT        Set the admin listener port.
-  --manager-port=PORT      Set the manager listener port.
-  --status-port=PORT       Set the status listener port.
-
-Diagnostics and operation:
-  -h, --help               Show this help.
-  -v, --version            Show version, build, platform, and compatibility.
-  --check                  Read-only: config, paths, DB, Lua, and datapack.
-  --check --fix-case       Preview and confirm datapack case (Linux TTY).
-  --init-sqlite [FILE]      Create a SQLite database from schemas/sqlite.sql.
-                           Defaults to sqlFile or theforgottenserver.s3db.
-                           Bundled Account Manager: account 1, password 1.
-  --no-color               Disable ANSI colors (also respects NO_COLOR).
-  --runfile=FILE           Write the server PID to a file while running.
-  --log=FILE               Write server output to a file.
-
 Examples:
+  Options with a value accept both --flag VALUE and --flag=VALUE.
   otz --check --config server.lua
-  otz --init-sqlite
   otz --config=server.lua --login-port=7171
 `
 
@@ -80,8 +86,7 @@ func ParseArgs(args []string, w io.Writer) (config.Overrides, bool) {
 func parseArgs(args []string, w io.Writer) cliArgs {
 	var cli cliArgs
 	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch a {
+		switch args[i] {
 		case "-h", "--help":
 			_, _ = io.WriteString(w, helpText)
 			cli.mode = cliExit
@@ -96,28 +101,23 @@ func parseArgs(args []string, w io.Writer) cliArgs {
 		case "--fix-case":
 			cli.fixCase = true
 			continue
-		case "--config", "--init-sqlite":
-			var value string
-			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
-				i++
-				value = args[i]
-			}
-			if a == "--config" {
-				cli.ConfigFile = value
-			} else {
-				cli.setMode(cliInitSQLite)
-				cli.sqliteFile = value
-			}
-			continue
 		}
-		key, val, _ := strings.Cut(a, "=")
-		if key == "--init-sqlite" {
+		key, val, hasEquals := strings.Cut(args[i], "=")
+		switch key {
+		case "--config", "--init-sqlite", "--data-directory", "--ip",
+			"--login-port", "--game-port", "--admin-port", "--manager-port", "--status-port", "--runfile", "--log":
+			if !hasEquals && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i++
+				val = args[i]
+			}
+		}
+		if hasEquals && key != "--init-sqlite" {
+			val, _, _ = strings.Cut(val, "=") // argumentsHandler uses only the second field.
+		}
+		switch key {
+		case "--init-sqlite":
 			cli.setMode(cliInitSQLite)
 			cli.sqliteFile = val
-			continue
-		}
-		val, _, _ = strings.Cut(val, "=") // argumentsHandler uses only the second field.
-		switch key {
 		case "--config":
 			cli.ConfigFile = val
 		case "--data-directory":

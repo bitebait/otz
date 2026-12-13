@@ -33,6 +33,10 @@ Al arrancar, OTZ comprueba la configuración, las rutas y la base de datos. Para
 
 Los avisos de API Lua no disponible indican la API, la ubicación en el script y el callback cuando se pueden identificar. Cada máquina virtual de Lua resume los avisos repetidos en el siguiente diagnóstico una vez transcurridos los 60 segundos, o al cerrarse.
 
+### Opciones de línea de comandos
+
+Las opciones con valor admiten `--opción VALOR` y `--opción=VALOR`, y `./otz --help` las agrupa por propósito. Para desactivar los colores, asigna un valor no vacío a `NO_COLOR`. La primera variable con valor de `LC_ALL`, `LC_MESSAGES`, `LANG` indica el idioma de las sugerencias de `--check` (EN, ES o PT-BR, con inglés por defecto).
+
 ## Límites de conexión y admisión
 
 Configura estos controles opcionales en `config.lua` o en el perfil de producción. Prueba los cambios en una copia antes de abrir los puertos.

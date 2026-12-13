@@ -33,6 +33,10 @@ OTZ runs its essential configuration, path, and database checks on startup. To r
 
 Missing Lua API logs show the API, script location, and callback when available. Each Lua VM reports suppressed repeats on its next diagnostic after the 60-second window expires or at shutdown.
 
+### Command line options
+
+Options with a value accept both `--flag VALUE` and `--flag=VALUE`, and `./otz --help` groups them by purpose. Set `NO_COLOR` to a non-empty value to disable colors. The first non-empty setting in `LC_ALL`, `LC_MESSAGES`, `LANG` selects the language of `--check` hints (EN, ES, or PT-BR, with English as the fallback).
+
 ## Connection limits and admission
 
 Configure these optional controls in `config.lua` or in the production profile. Test changes on a staging copy before opening the ports.

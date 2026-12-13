@@ -33,6 +33,10 @@ Ao iniciar, o OTZ confere a configuração, os caminhos e o banco. Para revisar 
 
 Os avisos de API Lua indisponível mostram a API, a posição no script e o callback quando identificável. Cada VM Lua resume os avisos repetidos no diagnóstico seguinte ao fim da janela de 60 segundos ou no encerramento.
 
+### Opções de linha de comando
+
+As opções com valor aceitam `--opção VALOR` e `--opção=VALOR`, e `./otz --help` as agrupa por finalidade. Para desativar as cores, defina `NO_COLOR` com um valor não vazio. A primeira variável preenchida em `LC_ALL`, `LC_MESSAGES`, `LANG` define o idioma das dicas de `--check` (EN, ES ou PT-BR, com inglês como padrão).
+
 ## Limites de conexão e admissão
 
 Configure estes controles opcionais no `config.lua` ou no perfil de produção. Teste as mudanças numa cópia antes de abrir as portas.
