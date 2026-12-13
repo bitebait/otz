@@ -20,6 +20,8 @@ Compare the archive's SHA-256 hash with its entry in `SHA256SUMS.txt`. Use `sha2
 
 Windows SmartScreen may flag the executable because it is unsigned. Keep SmartScreen on. If the release includes a build attestation, verify it with the [GitHub CLI](https://cli.github.com/): `gh attestation verify '<archive>' --repo bitebait/otz`.
 
+To verify the container image, use its digest instead of a tag: `gh attestation verify 'oci://ghcr.io/bitebait/otz@sha256:<digest>' --repo bitebait/otz`.
+
 ### Build from source
 
 Install Git and the Go version specified in [go.mod](../../go.mod), then clone the repository. If you use a minimal Linux installation, install Bash for `./build.sh`.

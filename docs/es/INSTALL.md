@@ -20,6 +20,8 @@ Compara el hash SHA-256 del paquete con el que figura en `SHA256SUMS.txt`. Usa `
 
 SmartScreen puede mostrar un aviso porque el ejecutable aún no lleva firma. Mantén SmartScreen activado. Si la versión trae un certificado de compilación (attestation) de GitHub, compruébalo con [GitHub CLI](https://cli.github.com/): `gh attestation verify '<archivo>' --repo bitebait/otz`.
 
+Para verificar la imagen de contenedor, usa su digest en lugar de una etiqueta: `gh attestation verify 'oci://ghcr.io/bitebait/otz@sha256:<digest>' --repo bitebait/otz`.
+
 ### Compilar desde el código fuente
 
 Instala Git y la versión de Go indicada en [go.mod](../../go.mod), y clona el repositorio. Si tienes una instalación mínima de Linux, instala Bash para ejecutar `./build.sh`.
