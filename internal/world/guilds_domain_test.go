@@ -1174,9 +1174,9 @@ func TestGuildWarKillFrag(t *testing.T) {
 		if !a.hasEnemy() || !b.hasEnemy() || cl["Cid"].has("has just won the war") {
 			t.Error("without Ended the war follows")
 		}
-		ra := int(enums.SPEAK_CHANNEL_RA)
-		wantBob := fmt.Sprintf("chanmsg:0:%d::Guild member Bob was killed by Alice. The new score is 1:4 frags (limit 10).", ra)
-		wantAlice := fmt.Sprintf("chanmsg:0:%d::Opponent Bob was killed by Alice. The new score is 4:1 frags (limit 10).", ra)
+		rn := int(enums.SPEAK_CHANNEL_RN)
+		wantBob := fmt.Sprintf("chanmsg:0:%d::Guild member Bob was killed by Alice. The new score is 1:4 frags (limit 10).", rn)
+		wantAlice := fmt.Sprintf("chanmsg:0:%d::Opponent Bob was killed by Alice. The new score is 4:1 frags (limit 10).", rn)
 		wantEvents(t, "victim's guild", only(since(cl["Bob"], bobMark), "chanmsg:"), []string{wantBob})
 		wantEvents(t, "killer's guild", only(got, "chanmsg:"), []string{wantAlice})
 	})
@@ -1228,8 +1228,8 @@ func TestGuildWarFailedQuery(t *testing.T) {
 		if len(s.store.fragCalls) != 1 || s.store.fragCalls[0] == nil || *s.store.fragCalls[0] != (persist.GuildKill{}) {
 			t.Errorf("guild_kills (0, 0, deathId): %+v", s.store.fragCalls)
 		}
-		ra := int(enums.SPEAK_CHANNEL_RA)
-		if !cl["Bob"].has(fmt.Sprintf("chanmsg:0:%d::Guild member Bob was killed by Alice. The new score is 0:0 frags (limit 0).", ra)) {
+		rn := int(enums.SPEAK_CHANNEL_RN)
+		if !cl["Bob"].has(fmt.Sprintf("chanmsg:0:%d::Guild member Bob was killed by Alice. The new score is 0:0 frags (limit 0).", rn)) {
 			t.Errorf("0:0 score: %v", only(cl["Bob"].events(), "chanmsg:"))
 		}
 	})
@@ -1311,7 +1311,7 @@ func TestGuildFragListMantidos(t *testing.T) {
 		g.PlayerRequestChannels(b.id)
 		g.PlayerOpenChannel(b.id, 0)
 		g.guildFragMessages(b, wl, war)
-		out := fmt.Sprintf("chanmsg:0:%d::Guild member Bob was killed by Dog and Alice. The new score is 0:0 frags (limit 0).", int(enums.SPEAK_CHANNEL_RA))
+		out := fmt.Sprintf("chanmsg:0:%d::Guild member Bob was killed by Dog and Alice. The new score is 0:0 frags (limit 0).", int(enums.SPEAK_CHANNEL_RN))
 		if !b.client.(*recClient).has(out) {
 			t.Errorf("speech with two aggressors: %v", only(b.client.(*recClient).events(), "chanmsg:"))
 		}

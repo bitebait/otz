@@ -55,7 +55,7 @@ While preserving expected TFS 0.4 gameplay, OTZ fixes defects inherited from the
 - **TFS 0.3.7:** automated tests cover the [opt-in features](MIGRATION.md#native-and-opt-in-features) (such as Cast and monster field options); a full 0.3.7 datapack run is still pending.
 - **OTX2 2.16:** opt-in keys are available, while full OTX2 datapack compatibility is not yet validated as a release target.
 
-Cast channel notices for viewers joining, leaving, or changing names use red mode (`0x0D`) for 8.60 clients such as OTClientv8.
+Cast channel notices for viewers joining, leaving, or changing names use red mode (`0x0D`) for 8.60 clients such as OTClientv8. Guild war score notices use the same mode.
 
 ## Account websites
 

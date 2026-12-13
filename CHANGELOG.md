@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- OTClientv8 8.60 can read Cast join, leave, and viewer rename notices in red, with no sender prefix.
+- OTClientv8 8.60 can read Cast join, leave, and viewer rename notices and guild war score notices in red, with no sender prefix.
 - `--check` reports independent item and map problems with source locations and keeps checking other datapack resources after a load failure. Diagnostics from item and map inspection now use the `datapack` group instead of `paths`. When `items.xml` is missing or unreadable and `items.otb` is valid, the check reports `WARN datapack` and continues with the OTB catalog.
 - Run `bash deploy/docker-local.sh` to start OTZ and MariaDB for a local test. Login and game ports are published on loopback, and the database is kept between runs.
 - Prometheus metrics track world save counts, phase runs, and phase duration by save type and outcome.

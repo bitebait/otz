@@ -55,7 +55,7 @@ Conservando las reglas de juego esperadas de TFS 0.4, OTZ corrige fallos heredad
 - **TFS 0.3.7:** las pruebas automatizadas cubren las [funciones opcionales](MIGRATION.md#funciones-nativas-y-opcionales) (como Cast y opciones de fields para monstruos); queda pendiente probar un datapack completo de 0.3.7.
 - **OTX2 2.16:** hay claves opcionales disponibles, pero la compatibilidad completa con datapacks OTX2 aún no forma parte de los objetivos validados.
 
-Los avisos del canal de Cast sobre entradas, salidas y cambios de nombre de espectadores usan el modo rojo (`0x0D`), compatible con clientes 8.60 como OTClientv8.
+Los avisos del canal de Cast sobre entradas, salidas y cambios de nombre de espectadores usan el modo rojo (`0x0D`), compatible con clientes 8.60 como OTClientv8. Los avisos del marcador de guerras de gremios usan el mismo modo.
 
 ## Sitios web de cuentas
 

@@ -544,12 +544,12 @@ func (g *Game) guildFragMessages(victim *Player, wl []deathEntry, war enums.War)
 	}
 	self, other := war.Frags[war.Type], war.Frags[warOther(war.Type)]
 	if ch := g.guildChatChannel(victim); ch != nil {
-		g.guildTalkNick(ch, "", enums.SPEAK_CHANNEL_RA, fmt.Sprintf("Guild member %s was killed by %s. The new score is %d:%d frags (limit %d).",
+		g.guildTalkNick(ch, "", enums.SPEAK_CHANNEL_RN, fmt.Sprintf("Guild member %s was killed by %s. The new score is %d:%d frags (limit %d).",
 			victim.name, names.String(), other, self, war.Limit))
 	}
 	if first := wl[0].killer.player; first != nil {
 		if ch := g.guildChatChannel(first); ch != nil {
-			g.guildTalkNick(ch, "", enums.SPEAK_CHANNEL_RA, fmt.Sprintf("Opponent %s was killed by %s. The new score is %d:%d frags (limit %d).",
+			g.guildTalkNick(ch, "", enums.SPEAK_CHANNEL_RN, fmt.Sprintf("Opponent %s was killed by %s. The new score is %d:%d frags (limit %d).",
 				victim.name, names.String(), self, other, war.Limit))
 		}
 	}
