@@ -555,27 +555,24 @@ func TestFirstPacketRefusals(t *testing.T) {
 		send  func(c *tclient)
 		code  byte
 		text  string
+		lua   string
 	}
 	good := func(c *tclient) { c.sendFirst(2, 860, false, "acc", "Hero", "secret") }
 	cases := []tc{
-		{"wrong version", nil, func(c *tclient) { c.sendFirst(2, 859, false, "acc", "Hero", "secret") }, 0x14, "Only clients with protocol 8.6 allowed!"},
-		{"starting", func(e *env) { e.status.SetState(world.GAMESTATE_STARTUP) }, good, 0x14, "Gameworld is just starting up, please wait."},
-		{"init", func(e *env) { e.status.SetState(world.GAMESTATE_INIT) }, good, 0x14, "Gameworld is just starting up, please wait."},
-		{"maintenance", func(e *env) { e.status.SetState(world.GAMESTATE_MAINTAIN) }, good, 0x14, "Gameworld is under maintenance, please re-connect in a while."},
-		{"banned IP", func(e *env) { e.store.ipBan = true }, good, 0x14, "Your IP is banished!"},
-		{"missing account", nil, func(c *tclient) { c.sendFirst(2, 860, false, "nope", "Hero", "secret") }, 0x14, "Invalid account name."},
-		{"wrong password", nil, func(c *tclient) { c.sendFirst(2, 860, false, "acc", "Hero", "wrong") }, 0x14, "Invalid password."},
-		{"character from another account", nil, func(c *tclient) { c.sendFirst(2, 860, false, "acc", "Stranger", "secret") }, 0x14, "Invalid password."},
-		{"empty name without account manager or cast", nil, func(c *tclient) { c.sendFirst(2, 860, false, "", "Hero", "") }, 0x0A, "Invalid account name."},
-		{"cast without list", func(e *env) {}, nil, 0x14, "Cast not found.\nPlease refresh your login list."},
+		{"wrong version", nil, func(c *tclient) { c.sendFirst(2, 859, false, "acc", "Hero", "secret") }, 0x14, "Only clients with protocol 8.6 allowed!", ""},
+		{"starting", func(e *env) { e.status.SetState(world.GAMESTATE_STARTUP) }, good, 0x14, "Gameworld is just starting up, please wait.", ""},
+		{"init", func(e *env) { e.status.SetState(world.GAMESTATE_INIT) }, good, 0x14, "Gameworld is just starting up, please wait.", ""},
+		{"maintenance", func(e *env) { e.status.SetState(world.GAMESTATE_MAINTAIN) }, good, 0x14, "Gameworld is under maintenance, please re-connect in a while.", ""},
+		{"banned IP", func(e *env) { e.store.ipBan = true }, good, 0x14, "Your IP is banished!", ""},
+		{"missing account", nil, func(c *tclient) { c.sendFirst(2, 860, false, "nope", "Hero", "secret") }, 0x14, "Invalid account name.", ""},
+		{"wrong password", nil, func(c *tclient) { c.sendFirst(2, 860, false, "acc", "Hero", "wrong") }, 0x14, "Invalid password.", ""},
+		{"character from another account", nil, func(c *tclient) { c.sendFirst(2, 860, false, "acc", "Stranger", "secret") }, 0x14, "Invalid password.", ""},
+		{"empty name without account manager or cast", nil, func(c *tclient) { c.sendFirst(2, 860, false, "", "Hero", "") }, 0x0A, "Invalid account name.", ""},
+		{"cast without list", nil, nil, 0x14, "Cast not found.\nPlease refresh your login list.", "enableCast = true\n"},
 	}
 	for _, k := range cases {
 		t.Run(k.name, func(t *testing.T) {
-			lua := ""
-			if k.name == "cast without list" {
-				lua = "enableCast = true\n"
-			}
-			e := newEnv(t, envOpts{lua: lua})
+			e := newEnv(t, envOpts{lua: k.lua})
 			if k.setup != nil {
 				k.setup(e)
 			}
