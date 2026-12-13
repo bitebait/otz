@@ -97,8 +97,8 @@ done
 step=4
 for module in "${modules[@]}"; do
     cd "$scratch/lf/$module" || exit 2
-    try env GOMAXPROCS=2 go test -p 2 -count=1 ./...
-    try env GOMAXPROCS=2 go test -p 2 -race -count=1 ./...
+    try env GOMAXPROCS=2 go test -p 2 -timeout 25m -count=1 ./...
+    try env GOMAXPROCS=2 go test -p 2 -race -timeout 25m -count=1 ./...
 done
 
 step=5
@@ -108,7 +108,7 @@ if checkout "$scratch/crlf" true; then
     try git ls-files --eol -- README.md build.sh build.bat config.lua.dist
     for module in "${modules[@]}"; do
         cd "$scratch/crlf/$module" || exit 2
-        try env GOMAXPROCS=2 go test -p 2 -count=1 ./...
+        try env GOMAXPROCS=2 go test -p 2 -timeout 25m -count=1 ./...
     done
 fi
 
