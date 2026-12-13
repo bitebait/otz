@@ -346,8 +346,13 @@ func (g *Game) expireGrant(id grantIdentity, deadline time.Time) {
 	if b == nil || b.grant != id {
 		return
 	}
-	if b.clock().Before(deadline) {
-		return
+	// The scheduler clock can deliver this callback before the grant clock
+	// reaches the deadline. Rearm the remainder on that clock and keep the handle.
+	if remaining := deadline.Sub(b.clock()); remaining >= time.Millisecond && b.expireGrantTask != nil {
+		if event := g.addEvent(remaining, b.expireGrantTask); event != 0 {
+			b.grantEvent = event
+			return
+		}
 	}
 	g.invalidateGrant(id)
 }
@@ -374,10 +379,8 @@ func (g *Game) revokeAdmission(cmd AdmissionControl) AdmissionStatus {
 
 func (g *Game) revokeQuery(cmd AdmissionControl) AdmissionStatus {
 	status := g.barrier.snapshot()
-	if g.barrier.probeDrain != AdmissionDrainDrained {
-		return status
-	}
-	if cmd.OnlineKnown && cmd.Online != 0 {
+	// A missing read is not a fresh zero. OnlineKnown separates the two.
+	if g.barrier.probeDrain != AdmissionDrainDrained || !cmd.OnlineKnown || cmd.Online != 0 {
 		return status
 	}
 	status.OK = true
@@ -700,8 +703,13 @@ func (g *Game) compensateClosedTicket(p *Player, ticket *admissionTicket) {
 		if ticket.pending > 0 {
 			ticket.pending--
 		}
-		ticket.removed = removed || p.IsRemoved()
-		g.forgetBarrierSession(p)
+		// The session leaves the registry only when the creature is removed.
+		// An indeterminate departure keeps the player and fails the epoch.
+		if !removed && !p.IsRemoved() {
+			g.failTicket(ticket)
+			return
+		}
+		ticket.removed = true
 		g.settleTicket(ticket)
 	})
 	if !ok {

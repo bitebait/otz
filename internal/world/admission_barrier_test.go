@@ -601,11 +601,14 @@ func TestAdmissionBarrier_BlockedReplacementKeepsSession(t *testing.T) {
 		direct  bool
 		closing bool
 		persist bool
+		cancel  bool
 	}{
 		{name: "queued transport closed", closing: true},
 		{name: "queued save failed", persist: true},
+		{name: "queued context cancelled", cancel: true},
 		{name: "direct transport closed", direct: true, closing: true},
 		{name: "direct save failed", direct: true, persist: true},
+		{name: "direct context cancelled", direct: true, cancel: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -616,6 +619,14 @@ func TestAdmissionBarrier_BlockedReplacementKeepsSession(t *testing.T) {
 			enableOpenBarrier(t, s, "boot-a")
 			sched := &vsched{}
 			s.must(func() { s.g.SetEventScheduler(sched) })
+			stop := func() {}
+			req := LoginRequest{Name: id.Name, AccountID: id.AccountID, Identity: id, IP: 0x0100007f}
+			if tc.cancel {
+				var ctx context.Context
+				ctx, stop = context.WithCancel(context.Background())
+				t.Cleanup(stop)
+				req.Ctx = ctx
+			}
 			next := &admissionTestClient{recClient: &recClient{name: id.Name}}
 			if !tc.direct {
 				enableTestAdmission(s, aliceStore(s, id), 1, 128, nil)
@@ -624,7 +635,7 @@ func TestAdmissionBarrier_BlockedReplacementKeepsSession(t *testing.T) {
 				if _, err := s.g.OpenAdmissionTicket(next, AdmissionGame, false); err != nil {
 					t.Fatal(err)
 				}
-				s.g.Login(LoginRequest{Name: id.Name, AccountID: id.AccountID, Identity: id, IP: 0x0100007f}, next)
+				s.g.Login(req, next)
 			})
 			if !tc.direct {
 				s.waitFor("replacement held", 3*time.Second, func() bool {
@@ -645,6 +656,9 @@ func TestAdmissionBarrier_BlockedReplacementKeepsSession(t *testing.T) {
 				}
 				if tc.persist {
 					s.g.saves.failure = errors.New("save failed")
+				}
+				if tc.cancel {
+					stop()
 				}
 				oldAdds := addedCreatures(old)
 				sched.advance(1000)
