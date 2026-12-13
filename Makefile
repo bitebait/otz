@@ -28,7 +28,8 @@ vet:
 	$(GO) vet ./...
 
 lint: vet
-	@if [ -x "$(STATICCHECK)" ]; then $(STATICCHECK) ./cmd/... ./internal/...; else echo "staticcheck not installed; skipped"; fi
+	$(GO) run ./tools/archlint
+	@if [ -x "$(STATICCHECK)" ]; then $(STATICCHECK) ./...; else echo "staticcheck not installed; skipped"; fi
 
 test-assert: TEST_TAGS = -tags tfsassert
 

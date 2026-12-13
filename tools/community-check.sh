@@ -82,6 +82,7 @@ done
 step=3
 cd "$scratch/lf" || exit 2
 try env CGO_ENABLED=0 go vet ./...
+try env CGO_ENABLED=0 go run ./tools/archlint
 if run env CGO_ENABLED=0 GOBIN="$scratch" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2; then
     try env CGO_ENABLED=0 "$scratch/staticcheck" ./...
 fi
