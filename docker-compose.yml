@@ -18,11 +18,13 @@ services:
         hard: 65535
     logging: *logging
     environment:
-      OTZ_PUBLIC_IP: ${OTZ_PUBLIC_IP:?Set OTZ_PUBLIC_IP in .env}
-      OTZ_DB_PASSWORD: ${OTZ_DB_PASSWORD:?Set OTZ_DB_PASSWORD in .env}
-      OTZ_LOGIN_PORT: ${OTZ_LOGIN_PORT:-7171}
-      OTZ_GAME_PORT: ${OTZ_GAME_PORT:-7172}
-      GOMEMLIMIT: ${OTZ_GOMEMLIMIT:-768MiB}
+      - OTZ_PUBLIC_IP=${OTZ_PUBLIC_IP:?Set OTZ_PUBLIC_IP in .env}
+      - OTZ_DB_PASSWORD=${OTZ_DB_PASSWORD:?Set OTZ_DB_PASSWORD in .env}
+      - OTZ_LOGIN_PORT=${OTZ_LOGIN_PORT:-7171}
+      - OTZ_GAME_PORT=${OTZ_GAME_PORT:-7172}
+      # Pass GOGC and GOMEMLIMIT only when set. GOMEMLIMIT wins over OTZ_GOMEMLIMIT.
+      - GOGC
+      - "GOMEMLIMIT${GOMEMLIMIT+=}${GOMEMLIMIT-${OTZ_GOMEMLIMIT+=}${OTZ_GOMEMLIMIT-}}"
     depends_on:
       mariadb:
         condition: service_healthy
