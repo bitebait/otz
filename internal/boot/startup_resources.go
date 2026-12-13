@@ -166,11 +166,14 @@ func (s *Server) checkStartupConfig(cfg *config.Config) error {
 
 func (s *Server) writeRunfile() {
 	p := s.Config.String(config.Runfile)
-	if len(p) <= 2 {
+	switch p {
+	case "", "0", "false", "no":
 		return
 	}
-	_ = os.WriteFile(p, []byte(strconv.Itoa(os.Getpid())), 0o644)
 	s.runfile = p
+	if err := os.WriteFile(p, []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
+		s.out.printf("> WARNING: Could not write runfile %q: %v\n", p, err)
+	}
 }
 
 func (s *Server) logEncryption() {

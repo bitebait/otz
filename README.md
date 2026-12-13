@@ -22,7 +22,7 @@ You need an 8.60 client. To build from source, install Git and the Go version in
 
 To use another SQLite file name, copy `config.lua.dist` to `config.lua`, update `sqlFile`, and run `./otz --init-sqlite local.s3db` (`.\otz.exe --init-sqlite local.s3db`).
 
-Run `./otz --help` for all options. Options with a value accept `--flag VALUE` and `--flag=VALUE`. Colors and `--check` hint languages are in [Operate](docs/en/OPERATIONS.md#command-line-options).
+Run `./otz --help` for all options. Options with a value accept `--flag VALUE` and `--flag=VALUE`. Colors, the PID file, and `--check` hint languages are in [Operate](docs/en/OPERATIONS.md#command-line-options).
 
 ### 2. Test on an existing TFS 0.4 server
 

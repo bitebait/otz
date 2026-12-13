@@ -6,7 +6,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -126,14 +129,24 @@ func TestInstallDefaultConfigRejectsExistingDestination(t *testing.T) {
 }
 
 func TestRunfileClosesAfterFailedPIDWrite(t *testing.T) {
-	for _, name := range []string{"create", "truncate"} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		preexisting bool
+	}{{"create", false}, {"truncate", true}} {
+		t.Run(tc.name, func(t *testing.T) {
 			env := newReservedEnv(t, "")
 			dir := filepath.Join(env.dir, "missing")
 			path := filepath.Join(dir, "server.pid")
 			env.opts.Overrides.RunFile = path
 
 			s := bootTestServer(t, env)
+			warn := "> WARNING: Could not write runfile " + strconv.Quote(path) + ": "
+			out := env.out.String()
+			_, cause, found := strings.Cut(out, warn)
+			cause, _, _ = strings.Cut(cause, "\n")
+			if !found || strings.Count(out, warn) != 1 || strings.TrimSpace(cause) == "" {
+				t.Errorf("want one runfile warning with a cause for %q, got %q", path, out)
+			}
 			if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
 				t.Fatalf("Runfile directory should be missing after Boot: %v", err)
 			}
@@ -141,7 +154,7 @@ func TestRunfileClosesAfterFailedPIDWrite(t *testing.T) {
 			if err := os.Mkdir(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if name == "truncate" {
+			if tc.preexisting {
 				if err := os.WriteFile(path, []byte("1234"), 0o600); err != nil {
 					t.Fatal(err)
 				}
@@ -159,29 +172,83 @@ func TestRunfileClosesAfterFailedPIDWrite(t *testing.T) {
 	}
 }
 
-func TestRunfileIgnoresShortPath(t *testing.T) {
-	t.Chdir(t.TempDir())
-	const path = "ab"
-	const keep = "preservar"
-	if err := os.WriteFile("config.lua", nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(keep), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := config.LoadWith("config.lua", config.Overrides{RunFile: path})
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := &Server{Config: cfg}
-	s.writeRunfile()
-	s.Close()
+func TestRunfileIgnoresDisabledPaths(t *testing.T) {
+	for _, path := range []string{"", "0", "false", "no"} {
+		t.Run(strconv.Quote(path), func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			const keep = "preservar"
+			file := path
+			if file == "" {
+				file = "existing"
+			}
+			if err := os.WriteFile("config.lua", nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(keep), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := config.LoadWith("config.lua", config.Overrides{RunFile: path})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := &Server{Config: cfg}
+			s.writeRunfile()
+			s.Close()
 
-	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+			content, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.runfile != "" || string(content) != keep {
+				t.Fatalf("disabled path: runfile registered = %q, content = %q", s.runfile, content)
+			}
+		})
 	}
-	if s.runfile != "" || string(content) != keep {
-		t.Fatalf("short path: runfile registered = %q, content = %q", s.runfile, content)
+}
+
+// runfileChildEnv marks the subprocess that runs the runfile cases under a known umask.
+const runfileChildEnv = "OTZ_TEST_RUNFILE_CHILD"
+
+func TestRunfileWritesPIDToShortPath(t *testing.T) {
+	if runtime.GOOS != "windows" && os.Getenv(runfileChildEnv) == "" {
+		// The process umask decides the created mode, so the cases run in a child with umask 022.
+		exe, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-c", `umask 022; exec "$@"`, "sh", exe, "-test.run", "^TestRunfileWritesPIDToShortPath$", "-test.count=1")
+		cmd.Env = append(os.Environ(), runfileChildEnv+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("child with umask 022: %v\n%s", err, out)
+		}
+		return
+	}
+	for _, path := range []string{"r", "ab", "False", "NO"} {
+		t.Run(path, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if err := os.WriteFile("config.lua", nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := config.LoadWith("config.lua", config.Overrides{RunFile: path})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := &Server{Config: cfg}
+			s.writeRunfile()
+			if got, err := os.ReadFile(path); err != nil || string(got) != strconv.Itoa(os.Getpid()) {
+				t.Errorf("runfile before Close = %q, error = %v", got, err)
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 {
+				t.Errorf("runfile mode = %v, want 0644", info.Mode().Perm())
+			}
+			s.Close()
+			if got, err := os.ReadFile(path); err != nil || len(got) != 0 {
+				t.Errorf("runfile after Close = %q, error = %v", got, err)
+			}
+		})
 	}
 }

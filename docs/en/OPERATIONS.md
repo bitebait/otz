@@ -21,21 +21,17 @@ The production settings in `deploy/config.production.lua` do not change your map
 
 Cast spectator mode is enabled by default. When `displayPlayersLogging = true`, player login and logout lines are written to the server console. Optional Cast settings, AutoLoot, chat filtering, and other optional gameplay settings are commented out in `config.lua.dist`.
 
-Reloading `config.lua` applies the new delay to the next successful transfer. Zero disables the check immediately. If you reenable it before a prior cooldown expires, that cooldown keeps its original end time. Logging out and back in resets the player’s cooldown.
-
 ### Passwords
 
-Before enabling `bcrypt` on an existing database, confirm that your account website accepts the format and that the `accounts.password` column holds 60 characters. Take a backup. Returning to an older server after `bcrypt` passwords were written requires restoring the previous passwords or resetting the converted ones.
+Before enabling `bcrypt` on an existing database, confirm that your account website accepts the format and that the `accounts.password` column holds 60 characters. Take a backup. Returning to an older server after `bcrypt` passwords were written requires restoring the previous passwords or resetting the converted ones. The server reads the previous hash mode from `server_config.encryption`. If it is absent, set `bcryptLegacyType` to the previous mode before enabling `bcryptUpgradeOnLogin`.
 
-The server reads the previous hash mode from `server_config.encryption`. If it is absent, set `bcryptLegacyType` to the previous mode before enabling `bcryptUpgradeOnLogin`.
-
-OTZ runs its essential configuration, path, and database checks on startup. To review edits before restarting, run the optional `./otz --check --config config.lua` from the server directory. It runs the full check without listening on server ports or changing the database. It reports independent datapack errors with file names and line numbers or byte offsets when available. The map structure is still checked when the item catalog is unavailable.
-
-Missing Lua API logs show the API, script location, and callback when available. Each Lua VM reports suppressed repeats on its next diagnostic after the 60-second window expires or at shutdown.
+- OTZ runs its essential configuration, path, and database checks on startup. To review edits before restarting, run the optional `./otz --check --config config.lua` from the server directory. It runs the full check without listening on server ports or changing the database. It reports independent datapack errors with file names and line numbers or byte offsets when available. The map structure is still checked when the item catalog is unavailable. Look for filename case hints under `paths` on Linux or `datapack` on Windows.
+- Missing Lua API logs show the API, script location, and callback when available. Each Lua VM reports suppressed repeats on its next diagnostic after the 60-second window expires or at shutdown.
 
 ### Command line options
 
-Options with a value accept both `--flag VALUE` and `--flag=VALUE`, and `./otz --help` groups them by purpose. Colors appear only on interactive terminals. `--no-color`, a non-empty `NO_COLOR` or `CI`, and `TERM=dumb` turn them off, and log files never contain color codes. The first non-empty setting in `LC_ALL`, `LC_MESSAGES`, `LANG` selects the language of `--check` hints (EN, ES, or PT-BR, with English as the fallback).
+- Options with a value accept both `--flag VALUE` and `--flag=VALUE`, and `./otz --help` groups them by purpose. Colors appear only on interactive terminals. `--no-color`, a non-empty `NO_COLOR` or `CI`, and `TERM=dumb` turn them off, and log files never contain color codes. The first non-empty setting in `LC_ALL`, `LC_MESSAGES`, `LANG` selects the language of `--check` hints (EN, ES, or PT-BR, with English as the fallback).
+- `--runfile FILE` or `runFile` writes the process ID to `FILE` while OTZ runs and leaves the file empty on a normal shutdown. Short names such as `r` work, and the exact values `""`, `0`, `false`, and `no` turn the PID file off. If OTZ cannot write the PID, startup warns with the path and the cause and continues.
 
 ## Connection limits and admission
 
@@ -49,15 +45,11 @@ Configure these optional controls in `config.lua` or in the production profile. 
 - Use login throttling and the Account Manager quota when you allow in-game registration. See the settings in `deploy/config.production.lua` and the password guidance above. The quota tracks at most 65,536 addresses at once; while that table is full, new addresses cannot create accounts until older entries leave the window.
 - A failed RSA decryption closes that connection. The first warning for an address is written at once. The same failure for that address is then logged at most once a minute, and a different failure is still logged immediately.
 
-These limits apply once traffic reaches the server. Use your provider’s filtering to protect the network link.
-
 ## Try Docker Compose locally
 
 From the repository root, run `bash deploy/docker-local.sh` with Bash, OpenSSL, and Docker Compose 2.24.1 or later. On Windows, enable the WSL 2 backend in Docker Desktop, clone the repository in your WSL home directory, and run the command there. Connect your 8.60 client to `127.0.0.1:7171`. Run `bash deploy/docker-local.sh stop` to stop the stack and keep the database. Keep the generated `.env.otz-local` with the local volumes.
 
 ## Docker Compose (VPS)
-
-Use Docker Compose 2.24.1 or later. To check the VPS configuration before making it public, use a copy of the Compose file that binds the login and game ports to loopback.
 
 ### Step by step
 
@@ -68,9 +60,7 @@ umask 077
 cp .env.example .env
 ```
 
-For this local test, set `OTZ_PUBLIC_IP=127.0.0.1` and `OTZ_DB_PASSWORD` in `.env`. Connect your client to `127.0.0.1`.
-
-Copy `docker-compose.yml` to `docker-compose.loopback.yml` and prefix both `otz` port mappings with `127.0.0.1:`:
+For this local test, set `OTZ_PUBLIC_IP=127.0.0.1` and `OTZ_DB_PASSWORD` in `.env`. Connect your client to `127.0.0.1`. Copy `docker-compose.yml` to `docker-compose.loopback.yml` and prefix both `otz` port mappings with `127.0.0.1:`:
 
 ```yaml
     ports:
@@ -105,25 +95,15 @@ Custom configuration and datapack files must be readable by the container's UID 
 
 ### What the compose file already does
 
-**OTZ container**
-- Loads the base configuration, then the production profile selected by `${OTZ_PRODUCTION_CONFIG:-./deploy/config.production.lua}`. It sets the public IP, ports, and database connection (`mariadb:3306`) in `/etc/otz/config.lua` inside the container. It mounts `./data` and `./mods` read-only.
-- Restarts on its own (`restart: unless-stopped`). Compose waits up to 5 minutes for shutdown (`stop_grace_period: 5m`).
-- Runs as a non-root user (`65532`) on a minimal image, with the open-file limit set to `65535`.
-- Rotates logs (`max-size: 20m`, `max-file: 5`).
-- Publishes only the login and game ports. The metrics port is not published.
-
-**MariaDB 11 container**
-- Sits on an isolated internal network. Port `3306` is **not** published.
-- Imports `schemas/mysql.sql` when initializing an empty volume. Its `healthcheck` delays OTZ startup until the database responds.
-- Uses `innodb_flush_log_at_trx_commit=1` so committed transactions are written to disk right away; world changes still in memory are saved by OTZ's own save cycle. You can adjust memory and connection limits in `.env`.
+- **OTZ** loads the base configuration, then the profile selected by `${OTZ_PRODUCTION_CONFIG:-./deploy/config.production.lua}`. It sets the public IP, ports, and database (`mariadb:3306`) in `/etc/otz/config.lua`. It mounts `./data` and `./mods` read-only and keeps writable server state in the `otz_state` volume.
+- **OTZ** runs as UID `65532` on a minimal image with an open-file limit of `65535`. It restarts unless stopped (`restart: unless-stopped`) and gets up to 5 minutes to shut down (`stop_grace_period: 5m`).
+- **OTZ** rotates logs (`max-size: 20m`, `max-file: 5`) and publishes only the login and game ports. Metrics stay private.
+- **MariaDB 11** runs on the isolated backend network with no public `3306` port. It imports `schemas/mysql.sql` when initializing an empty `mariadb_data` volume. OTZ starts after the database passes its `healthcheck`.
+- **MariaDB 11** writes committed transactions to disk immediately with `innodb_flush_log_at_trx_commit=1`. OTZ saves in-memory world changes on its own schedule. Set database memory and connection limits in `.env`.
 
 ### Optional check before opening the ports
 
-```bash
-docker compose run --rm otz --check --config=/etc/otz/config.lua
-```
-
-Compose runs the essential checks when it starts OTZ. To check the configuration on its own, use the command above. `docker compose run` replaces the service command, so keep `--config=/etc/otz/config.lua` to use the config inside the container.
+Compose runs the essential checks at startup. To check on its own, run `docker compose run --rm otz --check --config=/etc/otz/config.lua`. Keep that internal config path because `docker compose run` replaces the service command.
 
 ### Initial account and player accounts
 
@@ -133,11 +113,9 @@ When Docker Compose initializes an empty MariaDB volume, the schema creates the 
 
 See the [table of tested account websites](MIGRATION.md#account-websites) and the [full MyAAC example](INSTALL.md#use-with-an-external-account-website-aac).
 
-- Use the OTZ database with `schemas/mysql.sql` and give your AAC its own user at `mariadb:3306`. In the AAC Compose file declare the OTZ network with `external: true` and `name: <project>_backend` (use the actual OTZ Compose project name), then attach the AAC service to it.
-- Keep port `3306` closed to the public and serve the AAC over HTTPS.
+- Use the OTZ database with `schemas/mysql.sql` and give your AAC its own user at `mariadb:3306`. In the AAC Compose file declare the OTZ network with `external: true` and `name: <project>_backend` (use the actual OTZ Compose project name), then attach the AAC service to it. Keep port `3306` closed to the public and serve the AAC over HTTPS.
 - Copy `deploy/config.production.lua` (for example, to `deploy/config.site.lua`), point `OTZ_PRODUCTION_CONFIG` to it in `.env`, and apply the same settings from [Install](INSTALL.md#use-with-an-external-account-website-aac): `accountManager = false` and `encryptionType` matched to your site (keeping `bcrypt` when supported). Change or remove account `1`/`1`.
-- Query `otz` on `OTZ_LOGIN_PORT` (default `7171`). Set the website polling interval to at least OTZ’s `statusTimeout` (5 seconds by default). OTZ applies this limit per IP, so the default works with public lists that poll once a minute.
-- Mount `./data` read-only so the site can read items, vocations, and stages, and match `town_id` values to your map.
+- Query `otz` on `OTZ_LOGIN_PORT` (default `7171`). Set the website polling interval to at least OTZ’s `statusTimeout` (5 seconds by default). OTZ applies this limit per IP, so the default works with public lists that poll once a minute. Mount `./data` read-only so the site can read items, vocations, and stages, and match `town_id` values to your map.
 
 ### Memory by VPS size
 
@@ -189,11 +167,7 @@ For a native deployment, run OTZ as a dedicated unprivileged user. Do not start 
 
 ## Backups
 
-`deploy/backup-safe.sh` needs Bash, GNU coreutils, and an existing writable destination directory. Install `sqlite3` for SQLite backups, or `mariadb` and `mariadb-dump` (or `mysqldump`) for MariaDB backups.
-
-The MariaDB account in the client options file needs `RELOAD` for the backup lock and access to the tables, views, events, triggers, and routines being dumped. The online backup requires InnoDB tables.
-
-The examples below replace an earlier backup of the same database if you run them again on the same day.
+`deploy/backup-safe.sh` needs Bash, GNU coreutils, and an existing writable destination directory. Install `sqlite3` for SQLite backups, or `mariadb` and `mariadb-dump` (or `mysqldump`) for MariaDB backups. The MariaDB account in the client options file needs `RELOAD` for the backup lock and access to the tables, views, events, triggers, and routines being dumped. The online backup requires InnoDB tables. The examples below replace an earlier backup of the same database if you run them again on the same day.
 
 ```bash
 deploy/backup-safe.sh sqlite  /var/lib/otz/theforgottenserver.s3db   /backups/otz-$(date +%F).s3db
@@ -227,11 +201,8 @@ With `metricsListen` enabled, each scrape reports the Go runtime's GC scan gauge
 - `tfs_go_gc_scan_stack_bytes` is the stack memory scanned during the previous GC cycle.
 - `tfs_go_gc_scan_globals_bytes` is the global variable memory subject to scanning.
 
-A reported zero is a valid sample. An unavailable gauge is omitted.
-
-`tfs_go_sched_latencies_seconds` measures how long runnable goroutines wait before running. Go exposes cumulative buckets and a count for estimating percentiles.
-
-`tfs_dispatch_task_duration_seconds` measures dispatcher tasks and their end-of-task callbacks, excluding time waiting in the queue. Its cumulative buckets start at 0.1 ms and can be used to estimate percentiles below 1 ms. The histogram is collected whenever `metricsListen` is set, even with `slowTickThresholdMs = 0`.
+- `tfs_go_sched_latencies_seconds` measures how long runnable goroutines wait before running. Go exposes cumulative buckets and a count for estimating percentiles.
+- `tfs_dispatch_task_duration_seconds` measures dispatcher tasks and their end-of-task callbacks, excluding time waiting in the queue. Its cumulative buckets start at 0.1 ms and can be used to estimate percentiles below 1 ms. The histogram is collected whenever `metricsListen` is set, even with `slowTickThresholdMs = 0`.
 
 `deploy/grafana-dashboard.json` provides an example Grafana dashboard. `slowScriptThresholdMs` and `slowTickThresholdMs` write to the log the Lua callbacks and game ticks that exceed the limit in milliseconds.
 

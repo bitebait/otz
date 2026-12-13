@@ -318,6 +318,7 @@ Lua inventory: 385 in luascript.cpp + 14 in NpcScript and MoveEventScript = **39
 | D360 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
 | D362 | deviation (bug) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
 | D367 | deviation (security) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
+| D374 | deviation (compatibility) | [config.lua keys read by C++ (configmanager.cpp)](#config) |
 | D6 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
 | D7 | deviation (security) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
 | D9 | deviation (bug) | [SQL tables (schemas/mysql.sql and schemas/sqlite.sql)](#sql) |
@@ -2161,6 +2162,7 @@ Area: Data · Source: src/configmanager.cpp getGlobal{String,Number,Bool,Double}
 | D360 | deviation (bug) | `statusTimeout` | The default per-IP status query interval is 5000 milliseconds so lists polling once a minute can report the server online. Explicit settings still apply. | reference/3777/config.lua.dist:103; src/configmanager.cpp:177; src/status.cpp:42; config.lua.dist:113; internal/config/specs.go:101; internal/protostatus/status.go:100-104; TestStatusTimeoutDefaultAndOverride |
 | D362 | deviation (bug) | `managerPort` | r3777 reports an error when managerPort is zero and disables the Manager protocol. OTZ reports the disabled protocol as an informational startup message. | src/server.h:128-132; src/otserv.cpp:704; src/configmanager.cpp:77-78; internal/boot/net.go:241-244; TestManagerPortZeroIsDisabled |
 | D367 | deviation (security) | `startupDatabaseOptimization` | On MySQL, DatabaseManager::optimizeTables (src/databasemanager.cpp:27-81) concatenates each TABLE_NAME read from information_schema into `OPTIMIZE TABLE` between backticks without escaping them, so a table name containing a backtick changes the statement. Go doubles embedded backticks, keeping the name inside a single quoted identifier. | src/databasemanager.cpp:27-81; internal/db/manager.go:107-131; internal/db/identifier.go:9-11; TestMySQLOptimizeTablesQuotesHostileNames; TestQuoteIdentifier |
+| D374 | deviation (compatibility) | `runFile` | TFS 0.4 r3777 attempts to write a PID file only when the effective path is longer than two bytes and silently ignores write failures. OTZ treats only the exact values "", "0", "false", and "no" as disabled, accepts short paths such as "r" and "ab", and warns with the path and cause if writing fails while startup continues. An eligible path is still registered for an empty file on normal shutdown, even if the initial write failed. | src/configmanager.cpp:83-84; src/otserv.cpp:164-165,239-243,473-480; internal/boot/args.go:137-138; internal/config/specs.go:17; internal/boot/startup_resources.go:167-176; internal/boot/shutdown.go:52-53; internal/boot/startup_resources_test.go:131-254 |
 
 | Key | Type | C++ default | Target (enum) | Read | In config.lua.dist | Enum uses outside configmanager | Area | Status |
 |---|---|---|---|---|---|---|---|---|
