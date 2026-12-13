@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime/metrics"
 	"strconv"
 	"strings"
 	"sync"
@@ -129,6 +130,39 @@ func TestRunWithAfterStartupGCCallsHookOnceBeforeAccepting(t *testing.T) {
 	if got, want := strings.Join(events, ","), "hook,probe"; got != want {
 		t.Fatalf("events = %q, want %q", got, want)
 	}
+}
+
+// Server.Run takes no hook, so tests that run the server never change the process GC settings.
+// This test is not parallel: it compares a process-wide setting.
+func TestServerRunLeavesGCPercentUnchanged(t *testing.T) {
+	env := newRepoEnv(t)
+	before := gcPercentMetric(t)
+	s, done := startRun(t, env)
+	if got := gcPercentMetric(t); got != before {
+		t.Errorf("/gc/gogc:percent changed from %d to %d while running", before, got)
+	}
+	s.Shutdown()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("Run did not return after Shutdown")
+	}
+	if got := gcPercentMetric(t); got != before {
+		t.Errorf("/gc/gogc:percent changed from %d to %d after Run", before, got)
+	}
+}
+
+func gcPercentMetric(t *testing.T) uint64 {
+	t.Helper()
+	sample := []metrics.Sample{{Name: "/gc/gogc:percent"}}
+	metrics.Read(sample)
+	if sample[0].Value.Kind() != metrics.KindUint64 {
+		t.Fatalf("/gc/gogc:percent has kind %v", sample[0].Value.Kind())
+	}
+	return sample[0].Value.Uint64()
 }
 
 // Commands that return before the server starts never call the hook, and each keeps its own result.
