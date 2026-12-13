@@ -80,7 +80,7 @@ func TestParseArgsHandlesOverridesAndHelp(t *testing.T) {
 		{"--status-port PORT", "Set the status listener port."},
 		{"--no-color", "Disable ANSI colors."},
 		{"--runfile FILE", "Write the server PID to a file while running."},
-		{"--log FILE", "Write server output to a file."},
+		{"--log FILE", "Write server output to FILE."},
 	} {
 		t.Run(opt.label, func(t *testing.T) {
 			// The description must share its line with the option and start in column 27.
@@ -97,20 +97,27 @@ func TestParseArgsHandlesOverridesAndHelp(t *testing.T) {
 		t.Errorf("--help lacks the contiguous mode lines:\n%s", outText)
 	}
 	option := regexp.MustCompile(`^  -.*? {2,}(\S)`)
+	lines := strings.Split(outText, "\n")
 	var options int
-	for line := range strings.SplitSeq(outText, "\n") {
+	for i, line := range lines {
 		if len(line) > 78 || strings.ContainsFunc(line, func(r rune) bool { return r < ' ' || r > '~' }) {
 			t.Errorf("--help line is not printable ASCII within 78 columns: %q", line)
 		}
 		if strings.HasPrefix(line, "  -") {
 			options++
+			if line == "  --admission-control-socket=PATH" {
+				if i+1 >= len(lines) || !strings.HasPrefix(lines[i+1], strings.Repeat(" ", 26)+"Serve admission control") {
+					t.Errorf("--help wrapped option lacks column-27 description: %q", line)
+				}
+				continue
+			}
 			if indices := option.FindStringSubmatchIndex(line); indices == nil || indices[2] != 26 {
 				t.Errorf("--help option description does not start in column 27: %q", line)
 			}
 		}
 	}
-	if options != 18 {
-		t.Errorf("--help has %d option lines, want 18", options)
+	if options != 19 {
+		t.Errorf("--help has %d option lines, want 19", options)
 	}
 }
 
