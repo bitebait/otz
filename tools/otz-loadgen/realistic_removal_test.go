@@ -82,6 +82,7 @@ type removalSession struct {
 	game    atomic.Pointer[server.Conn]
 	client  atomic.Pointer[failWriteConn]
 	server  *tapListener
+	reply   func(*server.Conn, byte)
 }
 
 func (s *removalSession) push(t *testing.T, write func(*netmsg.OutputMessage)) {
@@ -188,12 +189,16 @@ func startRemovalSession(t *testing.T) *removalSession {
 				put(c, func(o *netmsg.OutputMessage) { fixtureMap(o, position.New(100, 100, 7)) })
 			},
 			packet: func(c *server.Conn, msg *netmsg.NetworkMessage) {
-				if msg.GetU8() == 0x14 {
+				op := msg.GetU8()
+				if op == 0x14 {
 					s.logouts.Add(1)
 					select {
 					case s.logout <- struct{}{}:
 					default:
 					}
+				}
+				if s.reply != nil {
+					s.reply(c, op)
 				}
 			},
 		}
@@ -267,6 +272,106 @@ func TestLogoutRetryReadsRemovalBeforeWrite(t *testing.T) {
 		report.Actions["death"].Confirmed != 1 || report.Actions["return"].Confirmed != 1 {
 		t.Fatalf("relogin ledger: losses=%d mismatches=%d gold=%d actions=%v failures=%v",
 			report.Losses, len(l.Mismatches), l.DeathGold, report.Actions, report.Failures)
+	}
+}
+
+func TestHunterLossBeforeRemovalIsADeath(t *testing.T) {
+	s := startRemovalSession(t)
+	p := s.p
+	p.game.V.Containers[bagWindow] = &testclient.Container{Items: []testclient.Item{{ClientID: 300, Count: 1}}}
+	p.checkHunter("idle", "", nil)
+	p.game.V.Containers[bagWindow].Items = nil
+	s.push(t, func(o *netmsg.OutputMessage) { o.PutU8(0x28) })
+	p.checkHunter("idle", "unexpected carried stock change", nil)
+	if p.r.result.Conservation.HunterMismatch != 0 || !p.dead || p.deathStock[300] != 1 {
+		t.Fatalf("mismatch=%d dead=%v death=%v failures=%v",
+			p.r.result.Conservation.HunterMismatch, p.dead, p.deathStock, p.r.result.Failures)
+	}
+}
+
+func TestCancelledGMCommandIsNotAnUnconfirmedRaid(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	p := &realPlayer{
+		r: &realisticRun{
+			pacer: &round{ctx: ctx},
+			result: realisticReport{report: report{
+				Actions:  map[string]actionCount{},
+				Failures: map[string]int{},
+			}},
+		},
+		game: &testclient.Game{V: &testclient.View{}},
+	}
+	ok := p.confirmGMCommand("raid", "Raid started.", func() error {
+		cancel()
+		return nil
+	})
+	if ok || p.r.result.Actions["raid"].Sent != 0 || p.r.result.Failures["ops_command_cancelled"] != 1 {
+		t.Fatalf("ok=%v raid=%v failures=%v", ok, p.r.result.Actions["raid"], p.r.result.Failures)
+	}
+	if len(p.r.result.FailureDetails) != 1 || p.r.result.FailureDetails[0].Detail != "Run ended before the reply could be read." {
+		t.Fatalf("details=%+v", p.r.result.FailureDetails)
+	}
+}
+
+func TestMerchantRemovalDoesNotFailTheAction(t *testing.T) {
+	cases := []struct {
+		name    string
+		effect  string
+		prepare func(p, peer *realPlayer) bool
+	}{
+		{
+			name: "depot", effect: "depot_store",
+			prepare: func(p, peer *realPlayer) bool {
+				p.depotPending = &depotMove{name: "depot_store", before: stock{}, started: time.Now()}
+				return p.checkDepot(true)
+			},
+		},
+		{
+			name: "shop", effect: "purchase",
+			prepare: func(p, peer *realPlayer) bool {
+				p.merchantStock = stock{}
+				p.shopPending = &shopTrade{name: "purchase", started: time.Now()}
+				p.checkShop(true)
+				return true
+			},
+		},
+		{
+			name: "bank", effect: "deposit",
+			prepare: func(p, peer *realPlayer) bool {
+				p.reconcileBank("deposit", nil, 0, 1, true, false)
+				return true
+			},
+		},
+		{
+			name: "trade", effect: "trade",
+			prepare: func(p, peer *realPlayer) bool {
+				return p.tradeClosedByDeath(peer, nil, nil)
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &realisticRun{result: realisticReport{report: report{
+				Actions:  map[string]actionCount{},
+				Failures: map[string]int{},
+			}}}
+			view := func() *testclient.View {
+				return &testclient.View{
+					Removed: true,
+					Containers: map[uint8]*testclient.Container{
+						bagWindow: {}, depotWindow: {}, lockerWindow: {},
+					},
+				}
+			}
+			p := &realPlayer{profile: merchant, r: r, game: &testclient.Game{V: view()}}
+			peer := &realPlayer{profile: merchant, r: r, game: &testclient.Game{V: view()}}
+			if !tc.prepare(p, peer) {
+				t.Fatal("death did not settle")
+			}
+			if len(r.result.Failures) != 0 || r.result.Actions["death"].Confirmed == 0 || r.result.NoEffect[tc.effect] != 1 {
+				t.Fatalf("failures=%v actions=%v noeffect=%v", r.result.Failures, r.result.Actions, r.result.NoEffect)
+			}
+		})
 	}
 }
 

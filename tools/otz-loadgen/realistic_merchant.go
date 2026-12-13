@@ -116,7 +116,24 @@ func (p *realPlayer) checkMerchant(final bool) bool {
 
 func (p *realPlayer) checkShop(final bool) bool {
 	pending := p.shopPending
-	if p.game.V.Removed || p.game.V.Containers[bagWindow] == nil {
+	if p.game.V.Removed {
+		if pending != nil {
+			unchanged := p.merchantStock != nil && maps.Equal(p.carried(), p.merchantStock)
+			if p.removalSettles(pending.refused, unchanged) {
+				p.r.action(pending.name, true, false, time.Since(pending.started))
+				p.r.noteNoEffect(pending.name, "removed")
+				p.shopPending = nil
+				return false
+			}
+			if final {
+				p.r.action(pending.name, true, false, 0)
+				p.failure("npc_missing_confirmation", pending.name, errors.New("shop settlement could not be confirmed"))
+				p.shopPending = nil
+			}
+		}
+		return false
+	}
+	if p.game.V.Containers[bagWindow] == nil {
 		if final && pending != nil {
 			p.r.action(pending.name, true, false, 0)
 			p.failure("npc_missing_confirmation", pending.name, errors.New("shop settlement could not be confirmed"))
@@ -280,7 +297,7 @@ func (p *realPlayer) shop(buy bool) {
 				elapsed = pending.responded.Sub(pending.started)
 			}
 			p.r.action(name, true, false, elapsed)
-			p.r.noteNoEffect(name)
+			p.r.noteNoEffect(name, "unchanged")
 			p.rememberOffer(buy, offer.ClientID, offer.SubType)
 			p.shopPending = nil
 			if len(npcLines) == 0 {
@@ -391,6 +408,11 @@ func (p *realPlayer) bank(deposit bool) {
 }
 
 func (p *realPlayer) reconcileBank(stage string, delta stock, bankChange, want int64, possiblyApplied, balanceOK bool) {
+	// Death before the coins move is not a lost balance reading.
+	if p.removalSettles(false, bankChange == 0 && len(delta) == 0) {
+		p.r.noteNoEffect(stage, "removed")
+		return
+	}
 	gold, other := delta.split(p.r.catalog)
 	if !balanceOK {
 		if possiblyApplied || len(delta) != 0 {
@@ -443,9 +465,25 @@ func depotRefusal(e testclient.Event) bool {
 	return false
 }
 
+// removalSettles counts a death that closed a merchant action before the stock moved.
+// A refusal or a real delta still follows the normal confirmation path.
+func (p *realPlayer) removalSettles(refused, unchanged bool) bool {
+	if refused || !unchanged || p.game == nil || !p.game.V.Removed {
+		return false
+	}
+	p.noteRemoval()
+	return true
+}
+
 func (p *realPlayer) checkDepot(final bool) bool {
 	m := p.depotPending
 	if m == nil {
+		return true
+	}
+	if p.game.V.Removed {
+		visible := p.depotObservable(m)
+		confirmed := !m.refused && visible && m.moved(p)
+		p.finishDepotMove(m, confirmed, false, visible)
 		return true
 	}
 	visible := p.depotObservable(m)
@@ -472,6 +510,12 @@ func (m *depotMove) moved(p *realPlayer) bool {
 
 func (p *realPlayer) finishDepotMove(m *depotMove, confirmed, expired, visible bool) {
 	p.depotPending = nil
+	unchanged := maps.Equal(p.stock(bagWindow, depotWindow, lockerWindow), m.before)
+	if p.removalSettles(m.refused, unchanged) {
+		p.r.action(m.name, true, false, time.Since(m.started))
+		p.r.noteNoEffect(m.name, "removed")
+		return
+	}
 	p.r.action(m.name, true, confirmed, time.Since(m.started))
 	if !confirmed && !m.refused {
 		p.failure("depot_missing_confirmation", m.name, errors.New("depot movement could not be confirmed"))
@@ -607,7 +651,7 @@ func (p *realPlayer) exchange(peer *realPlayer, x, y offerItem) {
 		peer.settle(nil)
 		if !swap(p.carried().after(before), peer.carried().after(peerBefore)) {
 			p.r.action("trade", true, false, time.Since(start))
-			p.r.noteNoEffect("trade")
+			p.r.noteNoEffect("trade", "refused")
 			p.rememberTrade(x.item.ClientID, y.item.ClientID)
 			peer.rememberTrade(x.item.ClientID, y.item.ClientID)
 			return
@@ -627,6 +671,9 @@ func (p *realPlayer) exchange(peer *realPlayer, x, y offerItem) {
 	after, peerAfter := p.carried(), peer.carried()
 	a := after.after(before)
 	b := peerAfter.after(peerBefore)
+	if p.tradeClosedByDeath(peer, a, b) {
+		return
+	}
 	if p.game.V.Containers[bagWindow] != nil {
 		p.merchantStock = after
 	}
@@ -698,6 +745,27 @@ func (p *realPlayer) rememberTrade(a, b uint16) {
 		p.deadTrades = make(map[[2]uint16]struct{})
 	}
 	p.deadTrades[tradePair(a, b)] = struct{}{}
+}
+
+// tradeClosedByDeath records a removal that left both packs unchanged.
+// The exchange must not compare or fail that pair.
+func (p *realPlayer) tradeClosedByDeath(peer *realPlayer, own, other stock) bool {
+	if len(own) != 0 || len(other) != 0 {
+		return false
+	}
+	ownGone := p.game != nil && p.game.V.Removed
+	peerGone := peer != nil && peer.game != nil && peer.game.V.Removed
+	if !ownGone && !peerGone {
+		return false
+	}
+	if ownGone {
+		p.noteRemoval()
+	}
+	if peerGone {
+		peer.noteRemoval()
+	}
+	p.r.noteNoEffect("trade", "removed")
+	return true
 }
 
 // tradeErrorText is the refusal sent before both trade windows close.

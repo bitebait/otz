@@ -54,12 +54,16 @@ type realPlayer struct {
 	deadTrades              map[[2]uint16]struct{}
 	hunterStock, deathStock stock
 	hunterLogoutAt          time.Time
-	merchantStock           stock
-	shopPending             *shopTrade
-	depotPending            *depotMove
-	depotReconcile          *depotMove
-	depotStock              [2]depotSnapshot
-	gameStats               testclient.Stats
+	logoutPending           bool
+	noEffectReason          string
+	// recentOps is the short tail of actions this session already sent.
+	recentOps      []string
+	merchantStock  stock
+	shopPending    *shopTrade
+	depotPending   *depotMove
+	depotReconcile *depotMove
+	depotStock     [2]depotSnapshot
+	gameStats      testclient.Stats
 }
 
 func (r *realisticRun) group(ctx context.Context, players []*realPlayer) {
@@ -254,6 +258,9 @@ func (p *realPlayer) disconnect(reason string) {
 			}
 			reason = ""
 		default:
+			if p.logoutPending {
+				p.finishLogout(true, false, true, 0)
+			}
 			err := g.Logout()
 			sent = err == nil
 			if err != nil {
@@ -283,67 +290,15 @@ func (p *realPlayer) disconnect(reason string) {
 		_ = g.Close()
 	}
 	if reason != "" {
+		if reason == "logout" && sent && !confirmed {
+			p.r.noteNoEffect(reason, "refused")
+		}
 		p.r.action(reason, sent, confirmed, time.Since(started))
 	}
 	p.game = nil
 	p.hunterLogoutAt = time.Time{}
 	p.r.activePlayer(p.index, -1)
 	p.next = time.Now().Add(randomDuration(p.rng, p.r.thinkMin, p.r.thinkMax))
-}
-
-func (p *realPlayer) hunterLogout() bool {
-	now := time.Now()
-	retry := !p.hunterLogoutAt.IsZero() && now.Sub(p.hunterLogoutAt) >= time.Second
-	// Frames already queued have to be applied before another logout write.
-	// A removal still in that backlog closes the socket if the retry is sent first.
-	if retry && p.finishQueuedLogout(now) {
-		return true
-	}
-	send := p.hunterLogoutAt.IsZero() || retry
-	wait := time.Millisecond
-	if send {
-		if err := p.game.Logout(); err != nil {
-			p.noteFault("logout", err)
-			return true
-		}
-		p.hunterLogoutAt = now
-		wait = min(25*time.Millisecond, p.r.timeout)
-	}
-	_, err := p.receiveEvents(wait)
-	if !p.game.V.Removed {
-		p.checkHunter("logout", "unexpected carried stock change during logout", nil)
-	}
-	confirmed := errors.Is(err, io.EOF)
-	if confirmed || send {
-		p.r.action("logout", send, confirmed, time.Since(now))
-	}
-	if err != nil && !confirmed && !errors.Is(err, testclient.ErrReadTimeout) {
-		p.noteFault("logout", err)
-		return true
-	}
-	if p.noteRemoval() {
-		return true
-	}
-	// A refused logout leaves the hunter in combat. Keep receiving until logout or death.
-	return confirmed && !p.game.V.Removed
-}
-
-// finishQueuedLogout reports whether the retry must not write.
-// EOF without a removal is the close of the logout already sent.
-func (p *realPlayer) finishQueuedLogout(now time.Time) bool {
-	err := p.drainPending()
-	if p.noteRemoval() {
-		return true
-	}
-	if errors.Is(err, io.EOF) {
-		p.r.action("logout", false, true, time.Since(now))
-		return true
-	}
-	if err != nil {
-		p.noteFault("logout", err)
-		return true
-	}
-	return false
 }
 
 // drainPending applies frames already buffered on the socket.
@@ -374,12 +329,22 @@ func (p *realPlayer) noteRemoval() bool {
 	if p.game == nil || !p.game.V.Removed {
 		return false
 	}
-	if p.profile == hunter && !p.dead {
-		p.hunterDeath()
-	} else if p.profile == churn && !p.churnDead {
-		// Same removal the hunter counts, without the hunter death action.
-		p.churnDead = true
-		p.r.noteChurnDeath()
+	switch p.profile {
+	case hunter:
+		if !p.dead {
+			p.hunterDeath()
+		}
+	case churn:
+		if !p.churnDead {
+			// Same removal the hunter counts, without the hunter death action.
+			p.churnDead = true
+			p.r.noteChurnDeath()
+		}
+	case merchant:
+		if !p.dead {
+			p.dead = true
+			p.r.action("death", false, true, 0)
+		}
 	}
 	return true
 }
@@ -432,6 +397,8 @@ func (p *realPlayer) expireChurn() {
 		p.closeForAttack(id)
 	}
 	reached := id != 0 && p.attackReach(id)
+	// The picture is the reach decision. A later removal must not rewrite the distance.
+	attempt := p.xlogSnapshot(id, reached)
 	damage := false
 	attackSent := false
 	if reached {
@@ -445,7 +412,6 @@ func (p *realPlayer) expireChurn() {
 			p.r.action("attack", true, damage, time.Since(started))
 		}
 	}
-	attempt := p.xlogSnapshot(id, reached)
 	attempt.AttackSent = attackSent
 	attempt.Damage = damage
 	attempt.Deadline = attackSent && !damage
@@ -628,6 +594,10 @@ func (p *realPlayer) do(name string, send func() error, receiver *realPlayer, ma
 	}
 	ok := match != nil && receiver.wait(name, match, p.r.timeout, observe...)
 	p.r.action(name, true, ok, time.Since(started))
+	// Removal or a broken session cannot confirm later. A quiet timeout stays open.
+	if !ok && match != nil && !receiver.canReceive() {
+		p.r.noteNoEffect(name, "session")
+	}
 	return ok
 }
 
@@ -688,44 +658,6 @@ func (p *realPlayer) pruneMap() {
 			delete(v.Creatures, id)
 		}
 	}
-}
-
-func (p *realPlayer) walk() {
-	from := p.game.V.Pos
-	dirs := []position.Direction{position.NORTH, position.EAST, position.SOUTH, position.WEST}
-	d := dirs[p.rng.Intn(len(dirs))]
-	p.do("walk", func() error {
-		if p.step%3 == 0 {
-			return p.game.AutoWalk([]position.Direction{d})
-		}
-		return p.game.Move(d)
-	}, p, func(e testclient.Event) bool {
-		return (e.Op == 0x6D || e.Op == 0x64 || e.Op == 0xBE || e.Op == 0xBF) && p.game.V.Pos != from
-	})
-}
-
-func (p *realPlayer) monster(preferred bool) uint32 {
-	if preferred {
-		if id := visibleTarget(p.game.V, p.r.target); id != 0 {
-			return id
-		}
-	}
-	var id uint32
-	v := p.game.V
-	for candidate, pos := range v.CreaturePos {
-		c := v.Creatures[candidate]
-		if candidate>>30 == 1 && c != nil && c.Health > 0 &&
-			position.AreInRange3(7, 5, 0, v.Pos, pos) && (id == 0 || candidate < id) {
-			id = candidate
-		}
-	}
-	return id
-}
-
-func (p *realPlayer) hit(id uint32) bool {
-	return p.do("attack", func() error { return p.game.Attack(id) }, p, func(e testclient.Event) bool {
-		return e.Op == 0xB4 && e.Class == byte(enums.MSG_STATUS_DEFAULT) && strings.HasPrefix(e.Text, "You deal ")
-	})
 }
 
 func (p *realPlayer) speak() {
@@ -830,6 +762,11 @@ func (p *realPlayer) confirmGMCommand(name, ack string, send func() error) bool 
 		}
 		return false
 	}, p.r.timeout)
+	// A cancelled run never read the reply. That is not an unconfirmed command.
+	if !replied && p.r.pacer.ctx.Err() != nil && !p.broken && (p.game == nil || !p.game.V.Removed) {
+		p.recordFailure("ops_command_cancelled", name, "Run ended before the reply could be read.", nil)
+		return false
+	}
 	ok := replied && refusal == ""
 	p.r.action(name, true, ok, time.Since(started))
 	if replied {

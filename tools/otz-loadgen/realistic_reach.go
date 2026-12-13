@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bitebait/otz/internal/enums"
 	"github.com/bitebait/otz/internal/position"
 	"github.com/bitebait/otz/internal/testclient"
 )
@@ -328,9 +329,9 @@ func (p *realPlayer) stepOnce(dir position.Direction) bool {
 		return false
 	}
 	from := p.game.V.Pos
-	return p.do("walk", func() error { return p.game.Move(dir) }, p, func(e testclient.Event) bool {
+	return p.doUntil("walk", func() error { return p.game.Move(dir) }, p, func(e testclient.Event) bool {
 		return (e.Op == 0x6D || e.Op == 0x64 || e.Op == 0xBE || e.Op == 0xBF) && p.game.V.Pos != from
-	})
+	}, p.walkDone)
 }
 
 func alternateToward(from, to position.Position, primary position.Direction) (position.Direction, bool) {
@@ -373,4 +374,45 @@ func (p *realPlayer) closeForAttack(id uint32) {
 			break
 		}
 	}
+}
+
+func (p *realPlayer) walk() {
+	if p.game == nil || p.broken {
+		return
+	}
+	from := p.game.V.Pos
+	dirs := []position.Direction{position.NORTH, position.EAST, position.SOUTH, position.WEST}
+	d := dirs[p.rng.Intn(len(dirs))]
+	p.doUntil("walk", func() error {
+		if p.step%3 == 0 {
+			return p.game.AutoWalk([]position.Direction{d})
+		}
+		return p.game.Move(d)
+	}, p, func(e testclient.Event) bool {
+		return (e.Op == 0x6D || e.Op == 0x64 || e.Op == 0xBE || e.Op == 0xBF) && p.game.V.Pos != from
+	}, p.walkDone)
+}
+
+func (p *realPlayer) monster(preferred bool) uint32 {
+	if preferred {
+		if id := visibleTarget(p.game.V, p.r.target); id != 0 {
+			return id
+		}
+	}
+	var id uint32
+	v := p.game.V
+	for candidate, pos := range v.CreaturePos {
+		c := v.Creatures[candidate]
+		if candidate>>30 == 1 && c != nil && c.Health > 0 &&
+			position.AreInRange3(7, 5, 0, v.Pos, pos) && (id == 0 || candidate < id) {
+			id = candidate
+		}
+	}
+	return id
+}
+
+func (p *realPlayer) hit(id uint32) bool {
+	return p.doUntil("attack", func() error { return p.game.Attack(id) }, p, func(e testclient.Event) bool {
+		return e.Op == 0xB4 && e.Class == byte(enums.MSG_STATUS_DEFAULT) && strings.HasPrefix(e.Text, "You deal ")
+	}, p.attackClosed(id))
 }

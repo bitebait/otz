@@ -7,12 +7,17 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/bitebait/otz/internal/enums"
 	"github.com/bitebait/otz/internal/testclient"
 )
 
 const backpackSlot = 3
+
+// deathDrainLimit is how long a carried loss may wait for the removal window.
+// The corpse drop and that window are separate reads, a few hundred milliseconds apart.
+const deathDrainLimit = 300 * time.Millisecond
 
 func (p *realPlayer) backpack() bool {
 	if p.game.V.Containers[bagWindow] != nil {
@@ -58,7 +63,12 @@ func (p *realPlayer) hunt() {
 		return
 	}
 	if id := p.monster(true); p.step%4 != 0 && id != 0 {
-		p.hit(id)
+		// A sword only reaches the next square. Swinging farther away waits out the timeout.
+		if p.attackReach(id) {
+			p.hit(id)
+		} else {
+			p.stepToward(id)
+		}
 		return
 	}
 	p.walk()
@@ -79,9 +89,60 @@ func (p *realPlayer) checkHunter(stage, note string, expected stock) {
 	}
 	now := p.carried()
 	if p.hunterStock != nil {
-		p.compare("hunter", stage, note, now.after(p.hunterStock), expected)
+		delta := now.after(p.hunterStock)
+		if !p.game.V.Removed && lossBeyond(delta, expected) {
+			p.awaitDeath(deathDrainLimit)
+			if p.noteHunterRemoval() {
+				return
+			}
+			now = p.carried()
+			delta = now.after(p.hunterStock)
+		}
+		if p.noteHunterRemoval() {
+			return
+		}
+		p.compare("hunter", stage, note, delta, expected)
 	}
 	p.hunterStock = now
+}
+
+// noteHunterRemoval records the death once when the server has already removed the hunter.
+func (p *realPlayer) noteHunterRemoval() bool {
+	if p.game == nil || !p.game.V.Removed {
+		return false
+	}
+	if !p.dead {
+		p.noteRemoval()
+	}
+	return true
+}
+
+// awaitDeath reads until the removal window, the deadline, or a read error.
+// The run deadline caps the wait. A quiet socket is not a mismatch by itself.
+func (p *realPlayer) awaitDeath(limit time.Duration) {
+	if p.game == nil || p.game.V.Removed || limit <= 0 {
+		return
+	}
+	deadline := time.Now().Add(limit)
+	if p.r != nil && p.r.pacer != nil && p.r.pacer.ctx != nil {
+		if end, ok := p.r.pacer.ctx.Deadline(); ok && end.Before(deadline) {
+			deadline = end
+		}
+	}
+	for p.game != nil && !p.game.V.Removed {
+		left := time.Until(deadline)
+		if left <= 0 {
+			return
+		}
+		_, err := p.receiveEvents(min(left, 50*time.Millisecond))
+		if p.game != nil && p.game.V.Removed {
+			return
+		}
+		if err != nil && !errors.Is(err, testclient.ErrReadTimeout) {
+			p.noteFault("idle", err)
+			return
+		}
+	}
 }
 
 func (p *realPlayer) hunterDeath() {
@@ -172,8 +233,8 @@ func (p *realPlayer) settleHunter(name string, send func() error, match func(tes
 	}
 	if observed == nil {
 		p.failure("hunter_death_stock_unobservable", name, errors.New("carried stock at death could not be reconstructed"))
-	} else {
-		p.compare("hunter", name, note, observed.after(p.hunterStock), delta)
+	} else if got := observed.after(p.hunterStock); !coveredByDeath(got, delta) {
+		p.compare("hunter", name, note, got, delta)
 	}
 	// Preserve only confirmed action changes in the respawn comparison.
 	if success {
@@ -200,7 +261,7 @@ func (p *realPlayer) potion() bool {
 		return p.settleHunter("potion", func() error {
 			return p.game.UseBattleWindow(testclient.HotkeyPos, id, 0, p.game.V.Self)
 		}, func(e testclient.Event, observed stock) bool {
-			return inventoryChange(e) && observed != nil && observed[id] < before[id] && observed[empty.ClientID] > before[empty.ClientID]
+			return inventoryChange(e) && observed != nil && observed[id] < before[id]
 		}, nil, func(success bool, observed stock) (stock, string) {
 			if success {
 				p.r.mu.Lock()
@@ -209,9 +270,17 @@ func (p *realPlayer) potion() bool {
 			}
 			var delta stock
 			if observed != nil && observed[id] < before[id] {
-				delta = stock{id: -1, empty.ClientID: 1}
+				delta = stock{id: -1}
+				// A datapack may delete the potion or leave one empty vial. Either is the drink.
+				if observed[empty.ClientID] > before[empty.ClientID] {
+					delta[empty.ClientID] = 1
+				}
 			}
-			return delta, "potion and empty vial exchange"
+			note := "potion consumed"
+			if delta[empty.ClientID] != 0 {
+				note = "potion and empty vial exchange"
+			}
+			return delta, note
 		})
 	}
 	return false

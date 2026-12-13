@@ -51,13 +51,11 @@ func (p *realPlayer) channels(guild bool) {
 		return
 	}
 	for _, channel := range channels {
-		if guild != (channel.ID == uint16(enums.CHANNEL_GUILD)) || channel.ID == uint16(enums.CHANNEL_PARTY) || channel.Name == "" {
+		if guild != (channel.ID == uint16(enums.CHANNEL_GUILD)) || channel.ID == uint16(enums.CHANNEL_PARTY) || channel.ID == uint16(enums.CHANNEL_PRIVATE) || channel.Name == "" {
 			continue
 		}
 		if _, opened := p.game.V.Channels[channel.ID]; !opened {
-			if !p.do("open_channel", func() error { return p.game.OpenChannel(channel.ID) }, p, func(e testclient.Event) bool {
-				return e.Op == 0xAC && e.Channel == channel.ID
-			}) {
+			if !p.openChannel(channel.ID) {
 				continue
 			}
 		}

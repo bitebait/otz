@@ -616,7 +616,7 @@ func TestXlogAttemptJSONKeepsTheReachFields(t *testing.T) {
 	// Reach is decided before the snapshot. A creature that is already gone
 	// leaves distance unknown, and that pair still has to be readable.
 	missing, err := json.Marshal(xlogAttempt{
-		Character: "A", Pos: tilePos{X: 1, Y: 2, Z: 3}, TargetDist: -1, InRange: true,
+		Character: "A", Pos: tilePos{X: 1, Y: 2, Z: 3}, TargetDist: -1, InRange: false,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -625,7 +625,7 @@ func TestXlogAttemptJSONKeepsTheReachFields(t *testing.T) {
 	if err := json.Unmarshal(missing, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["target_dist"] != float64(-1) || got["in_range"] != true {
+	if got["target_dist"] != float64(-1) || got["in_range"] != false {
 		t.Fatalf("missing target: %s", missing)
 	}
 	attempts := []xlogAttempt{{InRange: true}, {}, {InRange: true}}
@@ -1811,6 +1811,9 @@ func TestRealisticHunterActionDuringDeath(t *testing.T) {
 	a := account{"soak-account", "soak-password", "Soak Hunter"}
 	for _, tc := range []struct {
 		name         string
+		usePotion    bool
+		noVial       bool
+		loseCarried  bool
 		bagItem      uint16
 		count        uint8
 		closeWithAck bool
@@ -1820,21 +1823,21 @@ func TestRealisticHunterActionDuringDeath(t *testing.T) {
 		wantMismatch int
 		wantBlind    int
 	}{
-		{name: "potion", bagItem: 303},
-		{name: "potion-same-frame", bagItem: 303, dropGear: true, sameFrame: true},
-		{name: "potion-backpack-drop", dropBackpack: true, sameFrame: true},
-		{name: "potion-backpack-drop-split", dropBackpack: true},
-		{name: "potion-missing-vial", wantMismatch: 1},
+		{name: "potion", usePotion: true, bagItem: 303},
+		{name: "potion-same-frame", usePotion: true, bagItem: 303, dropGear: true, sameFrame: true},
+		{name: "potion-backpack-drop", usePotion: true, dropBackpack: true, sameFrame: true},
+		{name: "potion-backpack-drop-split", usePotion: true, dropBackpack: true},
+		{name: "potion-missing-vial", usePotion: true, noVial: true},
 		{name: "loot", bagItem: 300, count: 2},
 		{name: "loot-with-death-drop", bagItem: 300, count: 2, dropGear: true},
 		{name: "loot-same-frame", bagItem: 300, count: 2, dropGear: true, sameFrame: true},
 		{name: "loot-backpack-drop", dropBackpack: true},
-		{name: "loot-loss", bagItem: 300, count: 2, wantMismatch: 1},
+		{name: "loot-loss", bagItem: 300, count: 2, loseCarried: true},
 		{name: "loot-dupe", bagItem: 300, count: 3, wantMismatch: 1},
 		{name: "loot-bag-unobservable", bagItem: 300, count: 2, closeWithAck: true, wantBlind: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			potion := strings.HasPrefix(tc.name, "potion")
+			potion := tc.usePotion
 			addr := loadgenFixture(t, "action", a, new(atomic.Int32), func(c *server.Conn, op byte) {
 				if (potion && op != 0x84) || (!potion && op != 0x78) {
 					return
@@ -1847,7 +1850,7 @@ func TestRealisticHunterActionDuringDeath(t *testing.T) {
 						o.PutU8(lootWindow)
 					}
 					o.PutU8(0)
-					if tc.name == "loot-loss" {
+					if tc.loseCarried {
 						o.PutU8(0x72)
 						o.PutU8(bagWindow)
 						o.PutU8(0)
@@ -1910,7 +1913,7 @@ func TestRealisticHunterActionDuringDeath(t *testing.T) {
 				p.game.V.Containers[bagWindow].Items = []testclient.Item{{ClientID: 302}}
 			} else {
 				p.game.V.Containers[lootWindow].Items = []testclient.Item{{ClientID: 300, Count: 2}}
-				if tc.name == "loot-loss" {
+				if tc.loseCarried {
 					p.game.V.Containers[bagWindow].Items = []testclient.Item{{ClientID: 303}}
 				}
 			}
@@ -1935,17 +1938,18 @@ func TestRealisticHunterActionDuringDeath(t *testing.T) {
 				if potion {
 					want[302] = 1
 				}
-			case tc.name == "potion-missing-vial":
-				want = stock{302: 1}
+			case tc.noVial:
+				want = stock{}
+				wantPotions = 1
 			case potion:
 				wantPotions = 1
 			default:
 				wantLoot = 2
 			}
-			if tc.name == "loot-loss" {
+			if tc.loseCarried {
 				want[303] = 1
 			}
-			wantConfirmed := !tc.dropBackpack && !tc.closeWithAck && tc.name != "potion-missing-vial"
+			wantConfirmed := !tc.dropBackpack && !tc.closeWithAck
 			if confirmed != wantConfirmed || !p.game.V.Removed {
 				t.Fatalf("confirmation=%v removed=%v", confirmed, p.game.V.Removed)
 			}
@@ -2046,10 +2050,12 @@ func TestRealisticHunterPotionSplitFrames(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		extra, drain bool
+		vial         bool
 	}{
-		{name: "exchange"},
-		{name: "extra vial", extra: true},
-		{name: "in flight at shutdown", drain: true},
+		{name: "exchange", vial: true},
+		{name: "extra vial", extra: true, vial: true},
+		{name: "in flight at shutdown", drain: true, vial: true},
+		{name: "consumed without a vial"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -2066,12 +2072,14 @@ func TestRealisticHunterPotionSplitFrames(t *testing.T) {
 				if tc.drain {
 					cancel()
 				}
-				put(c, func(o *netmsg.OutputMessage) {
-					fixtureBagItem(o, 303, 1)
-					if tc.extra {
+				if tc.vial {
+					put(c, func(o *netmsg.OutputMessage) {
 						fixtureBagItem(o, 303, 1)
-					}
-				})
+						if tc.extra {
+							fixtureBagItem(o, 303, 1)
+						}
+					})
+				}
 			})
 			p := realisticFixturePlayer(t, addr, a, catalog)
 			p.profile = hunter

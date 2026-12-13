@@ -28,6 +28,34 @@ func (s stock) after(before stock) stock {
 	return out
 }
 
+// lossBeyond reports a carried decrease the action did not expect.
+// An extra gain is not a loss: the caller still compares it.
+func lossBeyond(got, expected stock) bool {
+	for id, n := range got {
+		if n < expected[id] {
+			return true
+		}
+	}
+	return false
+}
+
+// coveredByDeath is a stock change whose only surprise is items that left.
+// Those items are the corpse drop, including a deeper loss of an item the
+// action already expected to spend. A missing expected gain is still a mismatch.
+func coveredByDeath(got, expected stock) bool {
+	for id, n := range expected {
+		if n > 0 && n > got[id] {
+			return false
+		}
+	}
+	for id, n := range got {
+		if n > expected[id] {
+			return false
+		}
+	}
+	return true
+}
+
 func quantity(item testclient.Item, catalog *items.Catalog) int64 {
 	if it := itemType(catalog, item.ClientID); it != nil && it.Stackable {
 		return int64(item.Count)

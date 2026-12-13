@@ -25,8 +25,15 @@ type realisticReport struct {
 	DeadAtDeadline []string `json:"dead_at_deadline,omitempty"`
 	// SourceIPs is set only when the run was given a source range and at least one dial was counted.
 	SourceIPs []sourceIPReport `json:"source_ips,omitempty"`
-	// NoEffect counts a shop or trade reply that changed neither gold nor items.
+	// NoEffect counts an action the server refused or that ended before it could land.
 	NoEffect map[string]int `json:"no_effect,omitempty"`
+	// NoEffectReason splits NoEffect by why that action closed.
+	NoEffectReason map[string]map[string]int `json:"no_effect_reason,omitempty"`
+	// DeadlineApt counts an action whose deadline passed while the session could still receive.
+	// That wait is not a refusal. A gate that allows only an inapt residue requires this map to stay empty.
+	DeadlineApt map[string]int `json:"deadline_apt,omitempty"`
+	// DeadlineNotes names each apt wait. The count above stays the gate.
+	DeadlineNotes []deadlineAptNote `json:"deadline_notes,omitempty"`
 	// NPCMessages counts NPC speech after a shop miss, one entry per text.
 	NPCMessages map[string]int `json:"npc_messages,omitempty"`
 	// Churn records hunt-stand returns, logins, deaths, and closes without logout.
@@ -131,13 +138,46 @@ func (r *realisticRun) noteUnclean(character, kind string) {
 	})
 }
 
-func (r *realisticRun) noteNoEffect(action string) {
+func (r *realisticRun) noteNoEffect(action, reason string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.result.NoEffect == nil {
 		r.result.NoEffect = make(map[string]int)
 	}
 	r.result.NoEffect[action]++
+	if reason == "" {
+		reason = "unspecified"
+	}
+	if r.result.NoEffectReason == nil {
+		r.result.NoEffectReason = make(map[string]map[string]int)
+	}
+	if r.result.NoEffectReason[action] == nil {
+		r.result.NoEffectReason[action] = make(map[string]int)
+	}
+	r.result.NoEffectReason[action][reason]++
+}
+
+// deadlineAptNote is one apt wait. Ops is the recent actions plus the opcodes
+// still in hand. Recording the wait does not extend it.
+type deadlineAptNote struct {
+	Character string   `json:"character"`
+	Action    string   `json:"action"`
+	AtSeconds float64  `json:"at_seconds"`
+	Ops       []string `json:"ops,omitempty"`
+}
+
+func (r *realisticRun) noteDeadlineApt(character, action string, ops []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.result.DeadlineApt == nil {
+		r.result.DeadlineApt = make(map[string]int)
+	}
+	r.result.DeadlineApt[action]++
+	note := deadlineAptNote{Character: character, Action: action, AtSeconds: r.secondsSinceStart()}
+	if len(ops) > 0 {
+		note.Ops = append([]string(nil), ops...)
+	}
+	r.result.DeadlineNotes = append(r.result.DeadlineNotes, note)
 }
 
 func (r *realisticRun) noteNPCMessage(text string) {
