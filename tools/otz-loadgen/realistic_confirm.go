@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/bitebait/otz/internal/enums"
@@ -356,6 +357,9 @@ func (p *realPlayer) hunterLogout() bool {
 	wait := time.Millisecond
 	if send {
 		if err := p.game.Logout(); err != nil {
+			if p.confirmPendingLogoutClose(err, now) {
+				return true
+			}
 			p.noteFault("logout", err)
 			return true
 		}
@@ -388,6 +392,49 @@ func (p *realPlayer) hunterLogout() bool {
 	}
 	// A refused logout leaves the hunter in combat. Keep receiving until logout or death.
 	return confirmed && p.game != nil && !p.game.V.Removed
+}
+
+// finishRemovedLogout closes a pending logout that ended in removal.
+// The reset is not confirmation, and the attempt must not stay pending.
+func (p *realPlayer) finishRemovedLogout(now time.Time) bool {
+	if p.game == nil || !p.game.V.Removed {
+		return false
+	}
+	p.finishLogout(true, false, true, time.Since(now))
+	p.noteRemoval()
+	return true
+}
+
+// confirmPendingLogoutClose accepts a reset on a logout the server already closed.
+// The effect can leave the buffer before FIN. EPIPE or ECONNRESET plus a later
+// EOF, while the creature is still present, is that close. Removal in the same
+// window is death: the pending attempt is closed and is not confirmed.
+func (p *realPlayer) confirmPendingLogoutClose(writeErr error, now time.Time) bool {
+	if !p.logoutPending || p.game == nil || !writeReset(writeErr) {
+		return false
+	}
+	if p.finishRemovedLogout(now) {
+		return true
+	}
+	err := p.drainPending()
+	if p.finishRemovedLogout(now) {
+		return true
+	}
+	if err == nil && p.game != nil {
+		_, err = p.receiveEvents(min(logoutProbe, p.r.timeout))
+		if p.finishRemovedLogout(now) {
+			return true
+		}
+	}
+	if !errors.Is(err, io.EOF) {
+		return false
+	}
+	p.finishLogout(true, true, false, time.Since(now))
+	return true
+}
+
+func writeReset(err error) bool {
+	return errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
 }
 
 // finishQueuedLogout reports whether the retry must not write.

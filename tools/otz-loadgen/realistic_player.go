@@ -299,6 +299,8 @@ func (p *realPlayer) disconnect(reason string) {
 	}
 	p.game = nil
 	p.hunterLogoutAt = time.Time{}
+	// A failed logout belongs to this session. The next login must not inherit it.
+	p.logoutPending = false
 	p.r.activePlayer(p.index, -1)
 	p.next = time.Now().Add(randomDuration(p.rng, p.r.thinkMin, p.r.thinkMax))
 }

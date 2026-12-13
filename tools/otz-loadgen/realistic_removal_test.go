@@ -23,11 +23,13 @@ import (
 
 type failWriteConn struct {
 	net.Conn
-	session *removalSession
-	fail    atomic.Bool
-	writes  atomic.Int32
-	mu      sync.Mutex
-	reads   *[]time.Duration
+	session  *removalSession
+	fail     atomic.Bool
+	writes   atomic.Int32
+	mu       sync.Mutex
+	reads    *[]time.Duration
+	writeErr error
+	onFail   func()
 }
 
 func (c *failWriteConn) SetReadDeadline(at time.Time) error {
@@ -43,7 +45,14 @@ func (c *failWriteConn) SetReadDeadline(at time.Time) error {
 func (c *failWriteConn) Write(p []byte) (int, error) {
 	if c.fail.Load() {
 		c.writes.Add(1)
-		return 0, &net.OpError{Op: "write", Net: "tcp", Err: syscall.EPIPE}
+		if c.onFail != nil {
+			c.onFail()
+		}
+		err := c.writeErr
+		if err == nil {
+			err = syscall.EPIPE
+		}
+		return 0, &net.OpError{Op: "write", Net: "tcp", Err: err}
 	}
 	s := c.session
 	var waiter chan observedWrite
@@ -414,6 +423,124 @@ func removalTest(t *testing.T, fn func(t *testing.T, s *removalSession)) {
 	synctest.Test(t, func(t *testing.T) {
 		t.Helper()
 		fn(t, startRemovalSession(t))
+	})
+}
+
+func TestLogoutRetryResetWithPendingEOFConfirms(t *testing.T) {
+	cases := []struct {
+		name           string
+		err            error
+		closePeer      bool
+		wantConfirmed  bool
+		wantDisconnect bool
+	}{
+		{name: "pipe and eof", err: syscall.EPIPE, closePeer: true, wantConfirmed: true},
+		{name: "reset and eof", err: syscall.ECONNRESET, closePeer: true, wantConfirmed: true},
+		{name: "pipe without eof", err: syscall.EPIPE, wantDisconnect: true},
+		{name: "other error with eof", err: syscall.ECONNABORTED, closePeer: true, wantDisconnect: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			removalTest(t, func(t *testing.T, s *removalSession) {
+				p := s.p
+				p.logoutPending = true
+				p.hunterLogoutAt = time.Now().Add(-time.Second)
+				s.push(t, func(o *netmsg.OutputMessage) {
+					o.PutU8(0x83)
+					o.PutPosition(position.New(100, 100, 7))
+					o.PutU8(1)
+				})
+				client := s.client.Load()
+				if client == nil {
+					t.Fatal("client socket is not up")
+				}
+				client.writeErr = tc.err
+				if tc.closePeer {
+					client.onFail = func() {
+						if game := s.game.Load(); game != nil {
+							game.Close()
+						}
+					}
+				}
+				client.fail.Store(true)
+				if !p.hunterLogout() {
+					t.Fatal("logout retry returned")
+				}
+				confirmed := p.r.result.Actions["logout"].Confirmed == 1
+				disconnect := p.r.result.Failures["unexpected_disconnect"] != 0
+				if confirmed != tc.wantConfirmed || disconnect != tc.wantDisconnect || (tc.wantConfirmed && p.logoutPending) || p.game == nil || p.game.V.Removed {
+					t.Fatalf("confirmed=%v disconnect=%v pending=%v removed=%v actions=%v failures=%v",
+						confirmed, disconnect, p.logoutPending, p.game != nil && p.game.V.Removed, p.r.result.Actions, p.r.result.Failures)
+				}
+			})
+		})
+	}
+}
+
+func armLogoutReset(t *testing.T, s *removalSession, err error, onFail func()) {
+	t.Helper()
+	client := s.client.Load()
+	if client == nil {
+		t.Fatal("client socket is not up")
+	}
+	client.writeErr = err
+	client.onFail = onFail
+	client.fail.Store(true)
+}
+
+func TestLogoutResetDuringRemovalIsDeath(t *testing.T) {
+	removalTest(t, func(t *testing.T, s *removalSession) {
+		p := s.p
+		p.logoutPending = true
+		p.hunterLogoutAt = time.Now().Add(-time.Second)
+		armLogoutReset(t, s, syscall.EPIPE, func() {
+			s.push(t, func(o *netmsg.OutputMessage) { o.PutU8(0x28) })
+		})
+		if !p.hunterLogout() {
+			t.Fatal("logout retry returned")
+		}
+		logout := p.r.result.Actions["logout"]
+		if logout.Sent != 1 || logout.Confirmed != 0 || !p.dead || p.logoutPending ||
+			p.r.result.Actions["death"].Confirmed != 1 || p.r.result.Failures["unexpected_disconnect"] != 0 ||
+			p.game == nil || !p.game.V.Removed {
+			t.Fatalf("logout=%+v death=%+v pending=%v dead=%v removed=%v failures=%v",
+				logout, p.r.result.Actions["death"], p.logoutPending, p.dead,
+				p.game != nil && p.game.V.Removed, p.r.result.Failures)
+		}
+	})
+}
+
+func TestNextSessionResetWithEOFIsUnexpectedDisconnect(t *testing.T) {
+	removalTest(t, func(t *testing.T, s *removalSession) {
+		p := s.p
+		p.logoutPending = true
+		p.hunterLogoutAt = time.Now().Add(-time.Second)
+		armLogoutReset(t, s, syscall.EPIPE, nil)
+		p.disconnect("logout")
+		if p.logoutPending || p.game != nil || p.r.result.Actions["logout"].Confirmed != 0 ||
+			p.r.result.Failures["unexpected_disconnect"] != 1 {
+			t.Fatalf("pending=%v game=%v actions=%v failures=%v",
+				p.logoutPending, p.game != nil, p.r.result.Actions["logout"], p.r.result.Failures)
+		}
+		s.grant(2)
+		p.login()
+		if p.game == nil || p.logoutPending || !p.hunterLogoutAt.IsZero() {
+			t.Fatalf("relogin pending=%v logoutAt=%v game=%v failures=%v",
+				p.logoutPending, p.hunterLogoutAt, p.game != nil, p.r.result.Failures)
+		}
+		armLogoutReset(t, s, syscall.EPIPE, func() {
+			if game := s.game.Load(); game != nil {
+				game.Close()
+			}
+		})
+		if !p.hunterLogout() {
+			t.Fatal("first logout returned")
+		}
+		if p.logoutPending || p.r.result.Actions["logout"].Confirmed != 0 ||
+			p.r.result.Failures["unexpected_disconnect"] != 2 {
+			t.Fatalf("pending=%v actions=%+v failures=%v",
+				p.logoutPending, p.r.result.Actions["logout"], p.r.result.Failures)
+		}
 	})
 }
 
