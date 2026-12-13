@@ -254,7 +254,10 @@ func TestAdmission_StaleExpiryKeepsTheCurrentGrant(t *testing.T) {
 		t.Fatal("first grant")
 	}
 	firstDeadline := ck.now().Add(time.Duration(ttl) * time.Millisecond)
-	a.execute(admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 1, Lease: 1})
+	revoked, ok := a.execute(admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 1, Lease: 1})
+	if !ok || revoked.Err != nil || revoked.OK || revoked.State != "closed" || revoked.ProbeDrain != "pending" {
+		t.Fatalf("revoke ok %v state %q probe %q err %v", ok, revoked.State, revoked.ProbeDrain, revoked.Err)
+	}
 	waitGrant(t, gate.confirmed, "first cleanup")
 	if _, ok := a.execute(admissionRequest{V: 1, Op: "grant", Boot: "boot", Epoch: 1, Lease: 2, TTL: ttl}); !ok {
 		t.Fatal("second grant")
@@ -285,6 +288,97 @@ type holdProto struct {
 
 func newHold() *holdProto {
 	return &holdProto{got: make(chan *Conn, 1), done: make(chan struct{})}
+}
+
+func TestAdmission_RevokeRepliesUnlessTheFenceFaults(t *testing.T) {
+	cases := []struct {
+		name      string
+		req       admissionRequest
+		decision  AdmissionDecision
+		reply     bool
+		wantState string
+		wantProbe string
+	}{
+		{
+			name:      "online count was not read",
+			req:       admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 1, Lease: 3},
+			decision:  AdmissionDecision{V: 1, Boot: "boot", Epoch: 1, State: "closed", PublicDrain: "drained", ProbeDrain: "drained"},
+			reply:     true,
+			wantState: "closed",
+			wantProbe: "drained",
+		},
+		{
+			name:      "probe is still draining",
+			req:       admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 1, Lease: 3},
+			decision:  AdmissionDecision{V: 1, Boot: "boot", Epoch: 1, State: "closed", PublicDrain: "drained", ProbeDrain: "pending"},
+			reply:     true,
+			wantState: "closed",
+			wantProbe: "pending",
+		},
+		{
+			name:     "lease is not current",
+			req:      admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 1, Lease: 9},
+			decision: AdmissionDecision{V: 1, Boot: "boot", Epoch: 1, State: "closed", Err: errAdmissionControl},
+		},
+		{
+			name:     "epoch does not match",
+			req:      admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 4, Lease: 3},
+			decision: AdmissionDecision{V: 1, Boot: "boot", Epoch: 1, State: "probe", Err: errAdmissionControl},
+		},
+		{
+			name:     "boot does not match",
+			req:      admissionRequest{V: 1, Op: "revoke", Boot: "other", Epoch: 1, Lease: 3},
+			decision: AdmissionDecision{V: 1, State: "closed", Err: errAdmissionControl},
+		},
+		{
+			name:     "snapshot has no state",
+			req:      admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 1, Lease: 3},
+			decision: AdmissionDecision{V: 1, Boot: "boot"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gate := &fixedRevoke{fenceGate: newFence("boot"), next: tc.decision}
+			m := NewManager(Options{})
+			a := newAdmission(m, gate)
+			m.fence.Store(a)
+			decision, ok := a.execute(tc.req)
+			if tc.reply {
+				if !ok || decision.Err != nil || decision.OK || decision.State != tc.wantState || decision.ProbeDrain != tc.wantProbe {
+					t.Fatalf("execute ok %v state %q probe %q err %v", ok, decision.State, decision.ProbeDrain, decision.Err)
+				}
+			} else if ok || decision.State != "" {
+				t.Fatalf("execute ok %v %#v", ok, decision)
+			}
+			reply := callAdmission(t, a, tc.req)
+			if gate.seen.Op != "revoke" || gate.seen.OnlineKnown || gate.seen.Online != 0 {
+				t.Fatalf("command op %q known %v online %d", gate.seen.Op, gate.seen.OnlineKnown, gate.seen.Online)
+			}
+			if !tc.reply {
+				if reply["v"] != float64(1) || reply["error"] != "rejected" || reply["state"] != nil {
+					t.Fatalf("reply %#v", reply)
+				}
+				return
+			}
+			if reply["v"] != float64(1) || reply["error"] != nil || reply["state"] != tc.wantState || reply["probe_drain"] != tc.wantProbe {
+				t.Fatalf("reply %#v", reply)
+			}
+		})
+	}
+}
+
+type fixedRevoke struct {
+	*fenceGate
+	next AdmissionDecision
+	seen AdmissionCommand
+}
+
+func (g *fixedRevoke) Apply(cmd AdmissionCommand) AdmissionDecision {
+	g.seen = cmd
+	if cmd.Op == "revoke" {
+		return g.next
+	}
+	return g.fenceGate.Apply(cmd)
 }
 
 func (p *holdProto) OnConnect(c *Conn) {

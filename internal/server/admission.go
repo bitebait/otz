@@ -464,7 +464,9 @@ func (a *admissionCtrl) execute(req admissionRequest) (AdmissionDecision, bool) 
 		return a.grantSockets(req)
 	}
 	decision := a.gate.Apply(requestCommand(req))
-	if !decision.OK || decision.State == "" {
+	// A revoke without a fault returns the observed state even when it is not a success.
+	accept := decision.State != "" && decision.Err == nil && (decision.OK || req.Op == "revoke")
+	if !accept {
 		if decision.Err != nil {
 			a.m.log.Printf("[Warning - admission] %s: %s\n", req.Op, decision.Err.Error())
 		}

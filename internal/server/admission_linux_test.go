@@ -408,6 +408,65 @@ func TestAdmission_StalePrivateAcceptDoesNotJoinTheNextGrant(t *testing.T) {
 	}
 }
 
+func TestAdmission_ControlSocketRevokeReturnsSnapshotOrRejects(t *testing.T) {
+	dir := shortSockDir(t)
+	m := NewManager(Options{})
+	registerAdmissionServices(t, m)
+	t.Cleanup(func() { m.Stop(); m.Wait() })
+	gate := newFence("boot")
+	var saw, bad atomic.Bool
+	gate.onApply = func(cmd AdmissionCommand) {
+		if cmd.Op != "revoke" {
+			return
+		}
+		saw.Store(true)
+		if cmd.OnlineKnown || cmd.Online != 0 {
+			bad.Store(true)
+		}
+	}
+	control := filepath.Join(dir, "control.sock")
+	if err := m.EnableAdmissionControl(control, gate); err != nil {
+		t.Fatal(err)
+	}
+	a := m.admission()
+	if _, ok := a.execute(admissionRequest{V: 1, Op: "grant", Boot: "boot", Epoch: 1, Lease: 1, TTL: 60000}); !ok {
+		t.Fatal("grant")
+	}
+	cases := []struct {
+		name      string
+		req       admissionRequest
+		wantState string
+		wantProbe string
+	}{
+		{name: "other boot", req: admissionRequest{V: 1, Op: "revoke", Boot: "other", Epoch: 1, Lease: 1}},
+		{name: "other epoch", req: admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 9, Lease: 1}},
+		{name: "other lease", req: admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 1, Lease: 9}},
+		{
+			name:      "draining grant",
+			req:       admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 1, Lease: 1},
+			wantState: "closed",
+			wantProbe: "pending",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reply := dialControl(t, control, tc.req)
+			if tc.wantState == "" {
+				if reply["v"] != float64(1) || reply["error"] != "rejected" || reply["state"] != nil {
+					t.Fatalf("reply %#v", reply)
+				}
+				return
+			}
+			if reply["v"] != float64(1) || reply["error"] != nil || reply["state"] != tc.wantState || reply["probe_drain"] != tc.wantProbe {
+				t.Fatalf("reply %#v", reply)
+			}
+		})
+	}
+	if !saw.Load() || bad.Load() {
+		t.Fatalf("saw revoke %v bad online %v", saw.Load(), bad.Load())
+	}
+}
+
 func grantPrivatePair(t *testing.T, gate *fenceGate) (*Manager, *admissionCtrl, string) {
 	t.Helper()
 	dir := shortSockDir(t)
