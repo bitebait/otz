@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- When the daily global save continues after house rent succeeds, with the ordered world save and the rent service enabled, monster XML is prepared off the game queue. The current catalog stays in use until that reload is applied. On shutdown, a file read already in progress can return, and preparation checks cancellation before the next file.
+- When the daily global save continues after house rent charges finish without error, with the ordered world save and the rent service enabled, monster XML is prepared off the game queue. The current catalog stays in use until that reload is applied. On shutdown, a file read already in progress can return, and preparation checks cancellation before the next file.
 - A full reload reads and parses each monster XML file once, then applies those documents again after spells reload.
 - World saves skip unchanged house ownership, access lists, and items after a successful save.
 - The world save writer can batch relational house-item updates when given a list of houses to update. Houses outside that list keep their stored rows and tile IDs.

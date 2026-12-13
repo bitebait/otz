@@ -236,7 +236,7 @@ In Docker Compose, the metrics port is not published. On a native install, read 
 
 ### Daily global save
 
-When the daily global save continues after house rent succeeds, with the ordered world save and the rent service enabled, OTZ reads monster files while players keep the catalog already in use. That catalog stays in place until the reload is applied, and the world stays closing until then. On shutdown, a file read already in progress can finish. The next file is not opened.
+When the daily global save continues after house rent charges finish without error, with the ordered world save and the rent service enabled, OTZ reads monster files while players keep the catalog already in use. That catalog stays in place until the reload is applied, and the world stays closing until then. On shutdown, a file read already in progress can finish. The next file is not opened.
 
 ## Security reports
 
