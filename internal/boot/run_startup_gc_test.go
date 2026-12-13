@@ -186,7 +186,7 @@ func TestMainWithAfterStartupGCSkipsHookWithoutServer(t *testing.T) {
 		{"check init-sqlite", []string{"--check", "--init-sqlite"}, 1, "--check and --init-sqlite must be run separately."},
 		{"fix-case init-sqlite", []string{"--fix-case", "--init-sqlite"}, 1, "--fix-case requires --check and cannot be used with --init-sqlite."},
 		{"init-sqlite", []string{"--init-sqlite", filepath.Join(dir, "new.s3db")}, 0, "Created SQLite database"},
-		{"boot error", []string{"--config=" + invalid}, 1, ""},
+		{"boot error", []string{"--config=" + invalid}, 1, "Unable to load " + invalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
@@ -202,5 +202,34 @@ func TestMainWithAfterStartupGCSkipsHookWithoutServer(t *testing.T) {
 				t.Fatalf("output lacks %q:\n%s", tc.out, out.String())
 			}
 		})
+	}
+}
+
+// Without an explicit path, --init-sqlite falls back to the default file in the working
+// directory and still never reaches the hook.
+func TestMainWithAfterStartupGCSkipsHookForInitSQLiteWithoutPath(t *testing.T) {
+	schema, err := os.ReadFile(filepath.Join("..", "..", initSQLiteSchema))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir(filepath.Dir(initSQLiteSchema), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(initSQLiteSchema, schema, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	var out strings.Builder
+	code := MainWithAfterStartupGC([]string{"--init-sqlite"}, nil, &out, func() { calls++ })
+	if calls != 0 {
+		t.Fatalf("hook ran %d times:\n%s", calls, out.String())
+	}
+	want := "Created SQLite database " + strconv.Quote(defaultSQLiteFile)
+	if code != 0 || !strings.Contains(out.String(), want) {
+		t.Fatalf("exit code = %d, output lacks %q:\n%s", code, want, out.String())
+	}
+	if _, err := os.Stat(defaultSQLiteFile); err != nil {
+		t.Fatalf("default database was not created: %v", err)
 	}
 }
