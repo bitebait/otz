@@ -2786,11 +2786,11 @@ func TestIdenticalGoodsCloseOnTheShopWindow(t *testing.T) {
 		}
 
 		done := make(chan struct{})
+		sent := conn.writeCount()
 		go func() {
 			defer close(done)
 			p.shop(true)
 		}()
-		sent := conn.writeCount()
 		open()
 		select {
 		case <-done:
