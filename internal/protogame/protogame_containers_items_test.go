@@ -344,14 +344,14 @@ func TestTestclientThrowHelpersReachCommands(t *testing.T) {
 
 // A writable text window advertises maxLen. A read-only window advertises the text length.
 func TestPutTextWindow(t *testing.T) {
-	// The window prints the process zone, so the instant is built in that zone.
-	// The expected bytes are fixed: single-digit fields stay unpadded (0x96).
-	date := time.Date(2026, 3, 5, 9, 4, 7, 0, time.Local).Unix()
-	const when = "5/3/2026 9:4:7"
+	// Distinct wall-clock fields in the process zone. The expected text is fixed,
+	// so a padded or reordered date cannot follow the production formatter.
+	wall := time.Date(2031, 8, 27, 15, 4, 9, 0, time.Local)
+	const wantWhen = "27/8/2031 15:4:9"
 	eq(t, "writable: maxLen, writer and date", payload(func(m *netmsg.OutputMessage) {
 		putTextWindow(m, textWindowView{WindowTextID: 7, ClientID: 0x0A2D, MaxLen: 512, CanWrite: true,
-			Text: "Dear Bob", Writer: "Ana", Date: date})
-	}), join([]byte{0x96}, le32(7), le16(0x0A2D), le16(512), lstr("Dear Bob"), lstr("Ana"), lstr(when))...)
+			Text: "Dear Bob", Writer: "Ana", Date: wall.Unix()})
+	}), join([]byte{0x96}, le32(7), le16(0x0A2D), le16(512), lstr("Dear Bob"), lstr("Ana"), lstr(wantWhen))...)
 	eq(t, "read-only: text length, without writer or date", payload(func(m *netmsg.OutputMessage) {
 		putTextWindow(m, textWindowView{WindowTextID: 0xFFFFFFFF, ClientID: 1, MaxLen: 512, CanWrite: false, Text: "abc"})
 	}), join([]byte{0x96}, le32(0xFFFFFFFF), le16(1), le16(3), lstr("abc"), lstr(""), lstr(""))...)
