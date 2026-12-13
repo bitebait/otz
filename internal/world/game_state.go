@@ -168,6 +168,7 @@ func (g *Game) setGameState(ns GameState) bool {
 	case GAMESTATE_INIT:
 		g.initGameState()
 	case GAMESTATE_SHUTDOWN:
+		g.dropMonsterPrep()
 		g.shutdownGameState()
 	case GAMESTATE_CLOSED:
 		g.closedGameState()
@@ -562,27 +563,20 @@ func (g *Game) reloadPart(kind ReloadKind) bool {
 	case RELOAD_MODS:
 		return g.reloadResult("mods", g.reloadScripts(kind))
 	case RELOAD_MONSTERS:
-		return g.reloadResult("monsters", g.reloadMonsterCatalog())
+		return g.reloadResult("monsters", g.reloadMonsterPass())
 	case RELOAD_MOVEEVENTS:
 		return g.reloadResult("move events", g.reloadScripts(kind))
 	case RELOAD_NPCS:
 		g.reloadNPCs()
 		return true
 	case RELOAD_SPELLS:
-		if !g.reloadResult("spells", g.reloadScripts(kind)) {
-			return false
-		}
-		if !g.reloadMonsterCatalog() {
-			g.fail("[Error - Game::reloadInfo] Failed to reload monsters when reloading spells.")
-			return false
-		}
-		return true
+		return g.reloadSpells(g.reloadMonsterPass)
 	case RELOAD_TALKACTIONS:
 		return g.reloadResult("talk actions", g.reloadScripts(kind))
 	case RELOAD_CHAT, RELOAD_QUESTS, RELOAD_RAIDS, RELOAD_STAGES, RELOAD_VOCATIONS:
 		return g.reloadCatalog(kind)
 	case RELOAD_ALL:
-		return reloadAllParts(g.reloadPart)
+		return g.reloadEverything()
 	default:
 		g.warn("[Warning - Game::reloadInfo] Reload type not found.")
 		return false

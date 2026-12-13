@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A full reload reads and parses each monster XML file once, then applies those documents again after spells reload.
 - World saves skip unchanged house ownership, access lists, and items after a successful save.
 - The world save writer can batch relational house-item updates when given a list of houses to update. Houses outside that list keep their stored rows and tile IDs.
 - Player login and logout lines are written to the server console when displayPlayersLogging is enabled.

@@ -163,3 +163,36 @@ func (r reloader) Raids() (*datapack.Raids, bool) {
 	s.Raids = rs
 	return rs, true
 }
+
+// MonsterReloadXML returns the data directory and the XML reader for one reload.
+func (r reloader) MonsterReloadXML() (string, datapack.XMLLoader) {
+	data := r.s.ConfigHolder.Load().String(config.DataDirectory)
+	return data, r.s.datapackXML()
+}
+
+// MonsterXMLRoot returns the data directory and the prepared datapack that supplies its reader.
+// A nil datapack means later reads come from disk.
+func (r reloader) MonsterXMLRoot() (string, any) {
+	data := r.s.ConfigHolder.Load().String(config.DataDirectory)
+	return data, r.s.prepared
+}
+
+// MonstersWithXML reloads monsters through read and publishes a complete catalog.
+// The live catalog is the previous generation. A failed index leaves that catalog in place.
+func (r reloader) MonstersWithXML(read datapack.XMLLoader) (*datapack.Monsters, bool) {
+	s := r.s
+	data := s.ConfigHolder.Load().String(config.DataDirectory)
+	opt := s.monsterOptions()
+	opt.ReadXML = read
+	m, warns, err := s.Game.Monsters.Reload(data+"monster/monsters.xml", s.Items, opt)
+	s.printWarnings(warns)
+	if err != nil {
+		if s.Scripts != nil && s.Scripts.Spells != nil &&
+			s.Scripts.Spells.Interface().StateGeneration() != s.monsterSpellGeneration {
+			s.syncMonsterSpellScripts()
+		}
+		return nil, false
+	}
+	s.publishMonsterCatalog(m)
+	return m, true
+}

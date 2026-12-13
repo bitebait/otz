@@ -107,6 +107,8 @@ type Game struct {
 	// A shared ConfigHolder supplies the live configuration after reload. Otherwise Config stays fixed.
 	ConfigHolder *config.Holder
 	Reloader     CatalogReloader
+	// monsterXML reuses parsed monster documents for one full reload on the game queue.
+	monsterXML   *monsterXMLHold
 	Accounts     persist.AccountAuth
 	Directory    persist.PlayerDirectory
 	Players      persist.PlayerRecords

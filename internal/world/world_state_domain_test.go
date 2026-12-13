@@ -154,6 +154,7 @@ type stateHooks struct {
 	events       map[string]bool     // Nil means all events exist.
 	reloadOK     map[ReloadKind]bool // Missing reload results default to true.
 	reloaded     []ReloadKind
+	spellStamp   int
 	textEdit     func(*Player, *Item, string) bool
 	look         func(*Player, Thing, position.Position, int16, int32) bool
 	advanceProbe func(*Player) string
@@ -195,6 +196,9 @@ func (h *stateHooks) HasCreatureEvent(name string) bool {
 }
 func (h *stateHooks) ReloadSystem(k ReloadKind) bool {
 	h.reloaded = append(h.reloaded, k)
+	if k == RELOAD_SPELLS {
+		h.spellStamp++
+	}
 	ok, has := h.reloadOK[k]
 	return !has || ok
 }

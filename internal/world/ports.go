@@ -320,6 +320,19 @@ type MonsterRaidReloader interface {
 	Raids() (*datapack.Raids, bool)
 }
 
+// MonsterXMLReloader applies monster documents supplied for one reload.
+// Isolated monster and spell commands keep using MonsterRaidReloader.Monsters.
+type MonsterXMLReloader interface {
+	MonsterReloadXML() (dataDir string, read datapack.XMLLoader)
+	MonstersWithXML(read datapack.XMLLoader) (*datapack.Monsters, bool)
+}
+
+// MonsterXMLIdentity pins the monster source for one prepared reload.
+// path is the data directory. root is the datapack instance that supplies the reader.
+type MonsterXMLIdentity interface {
+	MonsterXMLRoot() (path string, root any)
+}
+
 // TileItemObserver invalidates the movements cache when tile items change.
 type TileItemObserver interface {
 	OnTileItemAdded(tile *Tile, it *Item)

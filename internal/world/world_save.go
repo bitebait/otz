@@ -73,6 +73,10 @@ type worldSaveState struct {
 	reopenAfterClose bool
 	durable          durableState
 	houseScope       houseSaveScope
+	// monsterPrepGen identifies the global save that may apply prepared monster XML.
+	// Shutdown and a newer save make an older result stale.
+	monsterPrepGen    uint64
+	monsterPrepCancel context.CancelFunc
 }
 
 // SetWorldSaveWriter sets the persistence writer used for world saves.
@@ -577,6 +581,7 @@ func (g *Game) saveWorldAt(request saveRequest) error {
 // ShutdownPersistence runs the final cut. Every call stores the world again and returns that
 // result; only the shutdown event and the rent run once.
 func (g *Game) ShutdownPersistence(native bool) error {
+	g.dropMonsterPrep()
 	request := g.mergePendingSave(saveRequest{accepted: time.Now()})
 	native = native || g.saves.nativePending
 	g.saves.shuttingDown = true
