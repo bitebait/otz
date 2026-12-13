@@ -1,0 +1,287 @@
+//go:build linux
+
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/bitebait/otz/internal/server/servertest"
+)
+
+func TestAdmission_UnixSocketModesAndOccupiedGameSocket(t *testing.T) {
+	dir := shortSockDir(t)
+	loose := filepath.Join(dir, "loose")
+	if err := os.Mkdir(loose, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(loose, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(Options{})
+	gate := newFence("boot")
+	if err := m.EnableAdmissionControl(filepath.Join(loose, "c.sock"), gate); err == nil {
+		t.Fatal("loose directory was accepted")
+	}
+	if err := m.EnableAdmissionControl("relative.sock", gate); err == nil {
+		t.Fatal("relative path was accepted")
+	}
+
+	registerAdmissionServices(t, m)
+	t.Cleanup(func() { m.Stop(); m.Wait() })
+	control := filepath.Join(dir, "control.sock")
+	if err := m.EnableAdmissionControl(control, gate); err != nil {
+		t.Fatal(err)
+	}
+	if mode(t, dir) != 0o700 || mode(t, control) != 0o600 {
+		t.Fatalf("dir %o socket %o", mode(t, dir), mode(t, control))
+	}
+	reply := dialControl(t, control, admissionRequest{V: 1, Op: "state"})
+	if reply["state"] != "closed" || reply["error"] != nil {
+		t.Fatalf("state %#v", reply)
+	}
+
+	gamePath := filepath.Join(dir, "g.sock")
+	foreign, err := net.Listen("unix", gamePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = foreign.Close(); _ = os.Remove(gamePath) })
+	before, err := socketInode(gamePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := m.admission()
+	_, ok := a.execute(admissionRequest{V: 1, Op: "grant", Boot: "boot", Epoch: 1, Lease: 1, TTL: 1000})
+	if ok || gate.grants != 0 {
+		t.Fatalf("ok %v grants %d", ok, gate.grants)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "l.sock")); !os.IsNotExist(err) {
+		t.Fatalf("l.sock: %v", err)
+	}
+	after, err := socketInode(gamePath)
+	if err != nil || after != before || a.ingress.Load() != 0 {
+		t.Fatalf("g.sock inode %d/%d ingress %d err %v", before, after, a.ingress.Load(), err)
+	}
+	_ = foreign.Close()
+	_ = os.Remove(gamePath)
+
+	if _, ok := a.execute(admissionRequest{V: 1, Op: "grant", Boot: "boot", Epoch: 1, Lease: 2, TTL: 60000}); !ok {
+		t.Fatal("grant")
+	}
+	if mode(t, filepath.Join(dir, "l.sock")) != 0o600 || mode(t, filepath.Join(dir, "g.sock")) != 0o600 {
+		t.Fatalf("private modes %o %o", mode(t, filepath.Join(dir, "l.sock")), mode(t, filepath.Join(dir, "g.sock")))
+	}
+	a.setPeerHook(func(net.Conn) bool { return false })
+	refused, err := net.Dial("unix", control)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer refused.Close()
+	_ = refused.SetReadDeadline(time.Now().Add(servertest.FailureWait(t)))
+	buf := make([]byte, 64)
+	n, err := refused.Read(buf)
+	if n != 0 || err == nil {
+		t.Fatalf("refused control wrote %q", buf[:n])
+	}
+}
+
+func TestAdmission_PrivateStreamSkipsThePublicBucket(t *testing.T) {
+	ck := newAtomicClock(time.Unix(1_700_000_000, 0))
+	dir := shortSockDir(t)
+	var calls atomic.Int32
+	var remoteIP atomic.Uint32
+	var localUnix atomic.Bool
+	sawCall := make(chan struct{}, 1)
+	game := Service{
+		ID: 0x0A, SingleSocket: true, Name: "game protocol", Admission: AdmissionGame,
+		New: func(c *Conn) Protocol {
+			calls.Add(1)
+			remoteIP.Store(c.IP())
+			_, ok := c.nc.LocalAddr().(*net.UnixAddr)
+			localUnix.Store(ok)
+			select {
+			case sawCall <- struct{}{}:
+			default:
+			}
+			return newHold()
+		},
+	}
+	login := Service{ID: 0x01, Name: "login protocol", Admission: AdmissionLogin, New: func(*Conn) Protocol { return newHold() }}
+	m := NewManager(Options{Now: ck.now})
+	if err := m.Add(login, 7171, netipLoop()); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Add(game, 7172, netipLoop()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Stop(); m.Wait() })
+	gate := newFence("boot")
+	if err := m.EnableAdmissionControl(filepath.Join(dir, "control.sock"), gate); err != nil {
+		t.Fatal(err)
+	}
+	a := m.admission()
+	if _, ok := a.execute(admissionRequest{V: 1, Op: "grant", Boot: "boot", Epoch: 1, Lease: 1, TTL: 60000}); !ok {
+		t.Fatal("grant")
+	}
+	ip := uint32(0x0100007F)
+	for i := 0; i < 11; i++ {
+		if !m.acceptConnection(ip) {
+			t.Fatalf("connection %d", i)
+		}
+	}
+	ck.set(ck.now().Add(1001 * time.Millisecond))
+	if m.acceptConnection(ip) {
+		t.Fatal("public bucket stayed open")
+	}
+	m.limMu.Lock()
+	before := m.connects[ip].count
+	m.limMu.Unlock()
+	c, err := net.Dial("unix", filepath.Join(dir, "g.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	select {
+	case <-sawCall:
+	case <-servertest.Deadline(t):
+		t.Fatal("private handler")
+	}
+	m.limMu.Lock()
+	after := m.connects[ip].count
+	m.limMu.Unlock()
+	if after != before || m.acceptConnection(ip) {
+		t.Fatalf("bucket count %d", after)
+	}
+	if remoteIP.Load() != ip || !localUnix.Load() {
+		t.Fatalf("ip %x unix %v", remoteIP.Load(), localUnix.Load())
+	}
+
+	checked := make(chan struct{}, 1)
+	a.setPeerHook(func(c net.Conn) bool {
+		uc, ok := c.(*net.UnixConn)
+		if !ok {
+			t.Errorf("conn %T", c)
+			return false
+		}
+		uid, err := peerUID(uc)
+		if err != nil || uid != os.Getuid() {
+			t.Errorf("uid %d: %v", uid, err)
+		}
+		select {
+		case checked <- struct{}{}:
+		default:
+		}
+		return false
+	})
+	rejected, err := net.Dial("unix", filepath.Join(dir, "g.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rejected.Close()
+	select {
+	case <-checked:
+	case <-servertest.Deadline(t):
+		t.Fatal("credential check")
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("handler calls %d", calls.Load())
+	}
+}
+
+func TestAdmission_RevokeClosesOnlyThatStream(t *testing.T) {
+	dir := shortSockDir(t)
+	held := newHold()
+	game := Service{
+		ID: 0x0A, SingleSocket: true, Name: "game protocol", Admission: AdmissionGame,
+		New: func(*Conn) Protocol { return held },
+	}
+	login := Service{ID: 0x01, Name: "login protocol", Admission: AdmissionLogin, New: func(*Conn) Protocol { return newHold() }}
+	m := NewManager(Options{})
+	if err := m.Add(login, 7171, netipLoop()); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Add(game, 7172, netipLoop()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Stop(); m.Wait() })
+	gate := newFence("boot")
+	if err := m.EnableAdmissionControl(filepath.Join(dir, "control.sock"), gate); err != nil {
+		t.Fatal(err)
+	}
+	a := m.admission()
+	if _, ok := a.execute(admissionRequest{V: 1, Op: "grant", Boot: "boot", Epoch: 1, Lease: 4, TTL: 60000}); !ok {
+		t.Fatal("grant")
+	}
+	c, err := net.Dial("unix", filepath.Join(dir, "g.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	waitConn(t, held.got, "private session")
+	a.execute(admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 1, Lease: 4})
+	waitCh(t, held.done, "revoked stream")
+	waitID(t, gate.finished, "revoked ticket")
+	if a.ingress.Load() != 0 {
+		t.Fatalf("ingress %d", a.ingress.Load())
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "g.sock")); !os.IsNotExist(err) {
+		t.Fatalf("g.sock: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "l.sock")); !os.IsNotExist(err) {
+		t.Fatalf("l.sock: %v", err)
+	}
+}
+
+func mode(t *testing.T, path string) os.FileMode {
+	t.Helper()
+	fi, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fi.Mode().Perm()
+}
+
+func shortSockDir(t *testing.T) string {
+	t.Helper()
+	// sockaddr_un stores 108 bytes. The process temp directory does not fit.
+	dir := filepath.Join("/tmp", fmt.Sprintf("adm-%d-%d", os.Getpid(), time.Now().UnixNano()))
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func netipLoop() []netip.Addr {
+	return []netip.Addr{netip.MustParseAddr("127.0.0.1")}
+}
+
+func dialControl(t *testing.T, path string, req admissionRequest) map[string]any {
+	t.Helper()
+	c, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	body, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Write(append(body, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	return readReply(t, c)
+}

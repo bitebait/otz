@@ -460,6 +460,10 @@ func (c *Conn) firstPacket(msg *netmsg.NetworkMessage, checksumOK bool) bool {
 }
 
 func (c *Conn) newProtocol(svc *Service) Protocol {
+	if !c.allowAdmission(svc) {
+		c.recordReason(CloseProtocolRejected)
+		return nil
+	}
 	c.rememberProtocol(svc.ID)
 	if svc.LoopbackOnly {
 		addr := tcpAddr(c.nc.LocalAddr()).Addr()
@@ -755,6 +759,7 @@ func (c *Conn) write(buf []byte) {
 
 // The pending frame stays with the game dispatcher and is reclaimed by the garbage collector.
 func (c *Conn) finish() {
+	c.m.finishAdmission(c)
 	c.m.removeConn(c)
 	close(c.done)
 }

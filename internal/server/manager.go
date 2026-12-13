@@ -33,11 +33,14 @@ type Protocol interface {
 
 // Service is one protocol bound to a port.
 type Service struct {
-	ID                 uint8
-	SingleSocket       bool // Create the sole protocol at accept time.
-	Checksum           bool // Require a matching Adler checksum for selection.
-	LoopbackOnly       bool // Require local TCP endpoints before New.
-	ProxyProtocol      bool // This service participates in PROXY admission on its port.
+	ID            uint8
+	SingleSocket  bool // Create the sole protocol at accept time.
+	Checksum      bool // Require a matching Adler checksum for selection.
+	LoopbackOnly  bool // Require local TCP endpoints before New.
+	ProxyProtocol bool // This service participates in PROXY admission on its port.
+	// Admission classifies the service for an optional fence. Zero uses the
+	// service name so the existing login, game and manager listeners stay fenced.
+	Admission          AdmissionClass
 	Name               string
 	New                func(c *Conn) Protocol
 	OnLoopbackRejected func(c *Conn) // Optional diagnostic before creating the protocol.
@@ -153,6 +156,9 @@ type Manager struct {
 	fullNoticeAt     time.Time
 	fullRefused      uint64
 	rsaWarn          rsaWarnGate
+
+	// fence is set only when the optional admission control socket is enabled.
+	fence atomic.Pointer[admissionCtrl]
 }
 
 // NewManager copies the trusted proxy prefixes and fills default deadlines.
@@ -324,6 +330,10 @@ func (m *Manager) Stop() {
 		pending = append(pending, reservation.nc)
 	}
 	m.mu.Unlock()
+
+	// Drop the control socket after releasing mu. Its accept loop may still be
+	// inside createConnection, which needs the same lock.
+	m.closeAdmission()
 
 	for _, nc := range pending {
 		_ = nc.Close()
@@ -716,9 +726,44 @@ func (p *port) admit(nc net.Conn, firstDeadline time.Time, reservation *connecti
 	if !m.acceptConnection(addrToUint32(effectiveAddr(nc))) {
 		return false
 	}
+	return p.launch(nc, firstDeadline, reservation, false, AdmissionUnspecified)
+}
+
+// admitPrivate starts a credentialed stream without the public connection bucket.
+// A false result leaves the socket with the caller.
+func (p *port) admitPrivate(nc net.Conn, class AdmissionClass) bool {
+	m := p.m
+	var firstDeadline time.Time
+	if timeout := m.opts.FirstPacketTimeout; timeout > 0 {
+		firstDeadline = m.now().Add(timeout)
+	}
+	if !firstDeadline.IsZero() && !m.now().Before(firstDeadline) {
+		return false
+	}
+	var reservation *connectionReservation
+	if m.opts.MaxConns > 0 {
+		reservation = m.reserveConnection(nc, false)
+		if reservation == nil {
+			return false
+		}
+	}
+	if p.launch(nc, firstDeadline, reservation, true, class) {
+		return true
+	}
+	m.rejectConnection(nc, reservation)
+	return true
+}
+
+func (p *port) launch(nc net.Conn, firstDeadline time.Time, reservation *connectionReservation, private bool, class AdmissionClass) bool {
+	m := p.m
 	c := m.createConnection(nc, p, firstDeadline, reservation)
 	if c == nil {
 		return false
+	}
+	if !m.trackAdmission(c, private, class) {
+		c.start()
+		c.Abort()
+		return true
 	}
 	svcs := p.svcs()
 	if len(svcs) > 0 && svcs[0].SingleSocket {
