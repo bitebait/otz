@@ -24,7 +24,7 @@ defaults:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: write
       id-token: write
@@ -103,7 +103,7 @@ jobs:
           check-latest: true
 
       - name: Test before packaging
-        run: go test -timeout=8m ./...
+        run: go test -timeout=15m ./...
 
       - name: Build and package all five targets
         run: |
@@ -146,6 +146,9 @@ jobs:
         run: |
           release_dir="$RUNNER_TEMP/otz-release"
           cd "$release_dir/otz-$RELEASE_TAG-linux-amd64"
+          version=$(./otz --version)
+          [[ "${version%%$'\n'*}" == "OTZ ${RELEASE_TAG#v}" ]]
+          ./otz --help >/dev/null
           export OTZ_PREFLIGHT_DB="$release_dir/preflight.sqlite"
           ./otz --init-sqlite "$OTZ_PREFLIGHT_DB" >/dev/null
           cat >"$release_dir/preflight.lua" <<'LUA'

@@ -30,8 +30,9 @@ if errorlevel 1 (
 pushd "%~dp0" || exit /b 1
 set "CGO_ENABLED=0"
 set "GOOS=windows"
+if not defined VERSION set "VERSION=dev"
 echo [2/2] Compiling otz.exe with OTZ icon (pure Go, CGO_ENABLED=0)...
-go build -o "otz.exe" "./cmd/otz" || goto :failed
+go build -ldflags="-X github.com/bitebait/otz/internal/enums.SoftwareVersion=%VERSION%" -o "otz.exe" "./cmd/otz" || goto :failed
 echo Done! Built .\otz.exe. Run .\otz.exe or double-click it to start OTZ.
 popd
 exit /b 0

@@ -16,7 +16,7 @@ if [[ "$target_os" == windows ]]; then
     binary=otz.exe
 fi
 echo "[2/2] Building ./$binary (pure Go, CGO_ENABLED=0)..."
-go build -o "$binary" ./cmd/otz
+go build -ldflags="-X github.com/bitebait/otz/internal/enums.SoftwareVersion=${VERSION:-dev}" -o "$binary" ./cmd/otz
 if [[ "$binary" == otz.exe ]]; then
     echo 'Done! Built ./otz.exe. On Windows, run it or double-click it to start OTZ.'
 else
