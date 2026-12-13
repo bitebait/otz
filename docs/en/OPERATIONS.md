@@ -97,6 +97,7 @@ In `.env`:
 | `OTZ_DB_PASSWORD` | Database user password (required). Use single quotes if it has special characters. |
 | `OTZ_LOGIN_PORT`, `OTZ_GAME_PORT` | Published ports, also advertised to the client (default `7171` and `7172`). |
 | `OTZ_CONFIG_FILE` | Base configuration file. Default: `./config.lua.dist`. To customize, copy it to `config.lua` and set `OTZ_CONFIG_FILE=./config.lua`. |
+| `OTZ_IMAGE` | Optional published image tag or digest (see [Choose the OTZ image](#choose-the-otz-image)). Default: build `otz:local`. |
 | `OTZ_PRODUCTION_CONFIG` | Optional path to a custom production profile. Copy `./deploy/config.production.lua` and point this variable to your copy in `.env`. |
 | `OTZ_GOMEMLIMIT`, `MARIADB_BUFFER_POOL`, `MARIADB_MAX_CONNECTIONS` | Go and MariaDB memory (see the table below). |
 
@@ -104,7 +105,7 @@ Custom configuration and datapack files must be readable by the container's UID 
 
 ### Choose the OTZ image
 
-Each release publishes an attested `linux/amd64` and `linux/arm64` image at `ghcr.io/bitebait/otz`, tagged `vX.Y.Z` and `X.Y.Z` (betas and release candidates keep their suffix). `latest` moves only to the newest stable Git tag, after the image is attested and both version tags are confirmed at that digest, and before you publish the draft release. Version tags are never rewritten: a run for a tag that already has a release fails. An interrupted run resumes only when both version tags point to the same digest and both architectures were built from the commit of that run.
+Each release publishes an attested `linux/amd64` and `linux/arm64` image at `ghcr.io/bitebait/otz`, tagged `vX.Y.Z` and `X.Y.Z` (betas and release candidates keep their suffix). `latest` moves only after you publish the newest stable release and the attested digest of both version tags is verified. Version tags are never rewritten: a run for a tag that already has a release fails. An interrupted run resumes only when both version tags point to the same digest and both architectures were built from the commit of that run.
 
 - **Default:** `docker compose build otz` builds `otz:local` from this checkout, then `docker compose up -d` starts it. If `OTZ_IMAGE` is set, the local build takes that name.
 - **Published image:** set `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (or a digest, `ghcr.io/bitebait/otz@sha256:...`) in `.env`, then run `docker compose pull otz` and `docker compose up -d --no-build`. Pin a version or digest in production instead of `latest`.
@@ -159,10 +160,8 @@ With neither native variable set, OTZ adjusts `GOGC` once after startup when the
 |---|---|
 | Check status | `docker compose ps` |
 | Read logs | `docker compose logs --tail=100` |
-| Stop with a complete save | `docker compose stop` (waits up to 5 minutes) |
-| Update | Pull the update, regenerate the loopback file if you still use it, then run `docker compose up -d --build`. |
-
-Wait for the stop to finish before copying state or replacing the container. Keep the database volume when upgrading and take a verified backup before the upgrade.
+| Stop with a complete save | Run `docker compose stop`, wait for it to finish (up to 5 minutes), and confirm the save in the log before copying state or replacing the container. |
+| Update | Verify a backup first and keep the database volume. Pull the update and regenerate the loopback file if you still use it. Run `docker compose up -d --build` for a local build, or `docker compose pull otz` and `docker compose up -d --no-build` for a published image. |
 
 ## Linux without Docker (systemd)
 

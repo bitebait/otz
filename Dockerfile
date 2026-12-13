@@ -20,6 +20,7 @@ COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=builder /out/otz /usr/local/bin/otz
 COPY --from=builder --chown=65532:65532 /out/state /data
+COPY LICENSE NOTICE /usr/share/licenses/otz/
 
 WORKDIR /data
 USER 65532:65532

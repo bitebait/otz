@@ -97,6 +97,7 @@ En `.env`:
 | `OTZ_DB_PASSWORD` | Contraseña del usuario de la base (obligatoria). Entre comillas simples si tiene caracteres especiales. |
 | `OTZ_LOGIN_PORT`, `OTZ_GAME_PORT` | Puertos publicados y anunciados al cliente (por defecto `7171` y `7172`). |
 | `OTZ_CONFIG_FILE` | Archivo de configuración base. Por defecto: `./config.lua.dist`. Para personalizar, cópialo como `config.lua` y define `OTZ_CONFIG_FILE=./config.lua`. |
+| `OTZ_IMAGE` | Etiqueta o digest opcional de una imagen publicada (consulta [Elegir la imagen de OTZ](#elegir-la-imagen-de-otz)). Por defecto: construye `otz:local`. |
 | `OTZ_PRODUCTION_CONFIG` | Ruta opcional a un perfil de producción personalizado. Copia `./deploy/config.production.lua` e indica la ruta de tu copia en esta variable del archivo `.env`. |
 | `OTZ_GOMEMLIMIT`, `MARIADB_BUFFER_POOL`, `MARIADB_MAX_CONNECTIONS` | Memoria de Go y de MariaDB (consulta la tabla más abajo). |
 
@@ -104,7 +105,7 @@ Los archivos de configuración y el datapack personalizados deben ser legibles p
 
 ### Elegir la imagen de OTZ
 
-Cada versión publica una imagen atestada para `linux/amd64` y `linux/arm64` en `ghcr.io/bitebait/otz`, con las etiquetas `vX.Y.Z` y `X.Y.Z` (las betas y los candidatos a versión conservan su sufijo). `latest` pasa solo a la última etiqueta estable de Git, después de atestar la imagen y de confirmar que las dos etiquetas de versión apuntan a ese digest, y antes de que publiques el borrador de la release. Las etiquetas de versión nunca se reescriben: una ejecución para una etiqueta que ya tiene release falla. Una ejecución interrumpida continúa solo si las dos etiquetas de versión apuntan al mismo digest y las dos arquitecturas se construyeron desde el commit de esa ejecución.
+Cada versión publica una imagen atestada para `linux/amd64` y `linux/arm64` en `ghcr.io/bitebait/otz`, con las etiquetas `vX.Y.Z` y `X.Y.Z` (las betas y los candidatos a versión conservan su sufijo). `latest` solo se mueve después de que publiques la release estable más reciente y se verifique el digest atestado de las dos etiquetas de versión. Las etiquetas de versión nunca se reescriben: una ejecución para una etiqueta que ya tiene release falla. Una ejecución interrumpida continúa solo si las dos etiquetas de versión apuntan al mismo digest y las dos arquitecturas se construyeron desde el commit de esa ejecución.
 
 - **Por defecto:** `docker compose build otz` construye `otz:local` desde este repositorio y `docker compose up -d` lo inicia. Si `OTZ_IMAGE` está definida, la imagen local toma ese nombre.
 - **Imagen publicada:** define `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (o un digest, `ghcr.io/bitebait/otz@sha256:...`) en `.env`, ejecuta `docker compose pull otz` y luego `docker compose up -d --no-build`. En producción fija una versión o un digest en lugar de `latest`.
@@ -159,10 +160,8 @@ Sin las dos variables nativas, OTZ ajusta `GOGC` una sola vez después de arranc
 |---|---|
 | Ver el estado | `docker compose ps` |
 | Ver los logs | `docker compose logs --tail=100` |
-| Detener con guardado completo | `docker compose stop` (espera hasta 5 minutos) |
-| Actualizar | Descarga los cambios, vuelve a generar el archivo de loopback si todavía lo usas y ejecuta `docker compose up -d --build`. |
-
-Espera a que se detenga el servidor antes de copiar los datos o reemplazar el contenedor. Para actualizar, haz primero una copia de seguridad y comprueba que puedas restaurarla. Conserva el volumen de la base.
+| Detener con guardado completo | Ejecuta `docker compose stop`, espera a que termine (hasta 5 minutos) y comprueba el guardado en el log antes de copiar el estado o sustituir el contenedor. |
+| Actualizar | Verifica una copia de seguridad y conserva el volumen de la base de datos. Descarga los cambios y vuelve a generar el archivo de loopback si lo usas. Ejecuta `docker compose up -d --build` para una imagen local, o `docker compose pull otz` y `docker compose up -d --no-build` para una imagen publicada. |
 
 ## Linux sin Docker (systemd)
 

@@ -24,7 +24,7 @@ No `macos-latest`, a CI roda os testes de pacote e o `build.sh`, com um job sepa
 ### Lua em scripts customizados do r3884
 
 - `getPlayerSkillLevel(cid, skill)` retorna por padrão o nível base, como no `r3777`. Passe `false` como terceiro argumento para obter o nível efetivo. Em `getCreatureMaxHealth`, `getCreatureMaxMana` e `getPlayerSoul`, passe `true` como segundo argumento para obter o valor base. Use booleanos do Lua nessas opções. Tanto `0` quanto `"0"` valem como verdadeiro no Lua.
-- `getTownTemplePosition` sempre lê o ID da cidade no primeiro argumento. Use chaves numéricas no storage global e no de criaturas.
+- `getTownTemplePosition` sempre lê o ID da cidade no primeiro argumento. O storage de criaturas e o global do Lua aceitam chaves numéricas e de texto; veja [Migração](MIGRATION.md#ajustes-do-banco).
 - `dodirectory` carrega arquivos Lua a partir do diretório de dados configurado. Passe `true` como segundo argumento para incluir subdiretórios. O diretório de dados pode ser um link simbólico, mas links e junções do Windows dentro dele são recusados.
 - `--check` valida os scripts Lua referenciados em arquivos XML de `data/npc` com raiz `<npc>`. Durante o logout, o NPC mantém o foco no jogador até o evento de desaparecimento liberar o foco. Em vendas para NPC, `doPlayerRemoveItem` respeita a opção do cliente de ignorar itens equipados quando `ignoreEquipped` é omitido.
 

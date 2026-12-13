@@ -24,7 +24,7 @@ On `macos-latest`, CI runs package tests and `build.sh`, with a separate job for
 ### Lua in custom r3884 scripts
 
 - `getPlayerSkillLevel(cid, skill)` keeps the `r3777` base skill by default. Pass `false` as the third argument for the effective skill. For `getCreatureMaxHealth`, `getCreatureMaxMana`, and `getPlayerSoul`, pass `true` as the second argument for the base value. Use Lua booleans for these flags. Lua treats `0` and `"0"` as true.
-- `getTownTemplePosition` always reads the town ID from its first argument. Use numeric keys for global and creature storage.
+- `getTownTemplePosition` always reads the town ID from its first argument. Lua creature and global storage accept numeric and text keys; see [Migration](MIGRATION.md#database-settings).
 - `dodirectory` loads Lua files relative to the configured data directory. Pass `true` as the second argument to include subdirectories. The configured root can be a symbolic link, and links or Windows junctions below it are rejected.
 - `--check` checks Lua scripts referenced by XML files in `data/npc` whose root is `<npc>`. During logout, an NPC keeps its focus on the player until the disappearance callback releases it. In NPC sales, `doPlayerRemoveItem` respects the client's *ignore equipped* option when `ignoreEquipped` is omitted.
 
