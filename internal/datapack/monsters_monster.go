@@ -167,7 +167,7 @@ func (l *monsterLoader) readMonsterNodes(file, monsterName string, t *MonsterTyp
 				if l.loadLoot(n, &rootBlock) {
 					t.Loot = append(t.Loot, rootBlock)
 				} else {
-					l.monsterWarn(file, "Cant load loot")
+					l.monsterWarn(file, "Cannot load loot")
 				}
 			}
 
@@ -317,7 +317,7 @@ func (l *monsterLoader) readMonsterSpells(file, monsterName string, p *tools.XML
 			if sb, ok := l.deserializeSpell(n, monsterName); ok {
 				*spells = append(*spells, sb)
 			} else {
-				l.monsterWarn(file, "Cant load spell")
+				l.monsterWarn(file, "Cannot load spell")
 			}
 		}
 	}

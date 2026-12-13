@@ -218,7 +218,7 @@ func TestMonsterRealWarnings(t *testing.T) {
 					}
 					want = append(want,
 						"[Error - Monsters::deserializeSpell] "+e.Name+" - Unknown spell name: "+nm,
-						"[Warning - Monsters::loadMonster] Cant load spell. ("+filepath.ToSlash(filepath.Join(refData, "monster", e.File))+")")
+						"[Warning - Monsters::loadMonster] Cannot load spell. ("+filepath.ToSlash(filepath.Join(refData, "monster", e.File))+")")
 				}
 			}
 		}

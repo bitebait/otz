@@ -414,7 +414,7 @@ func TestMonsterSpellEffectAttributes(t *testing.T) {
 	m, w := monOne(t, ``, `<health now="1" max="1"/><defenses armor="1"><defense name="healing" min="1" max="2"><attribute key="areaEffect" value="blueshimmer"/></defense>`+
 		`<defense name="zzz"/></defenses>`)
 	if len(m.Defenses) != 1 || len(m.Attacks) != 0 || m.Defenses[0].Effect != enums.MAGIC_EFFECT_WRAPS_BLUE ||
-		len(w) != 2 || w[0] != "[Error - Monsters::deserializeSpell] T - Unknown spell name: zzz" || w[1] != "[Warning - Monsters::loadMonster] Cant load spell. (D/t.xml)" {
+		len(w) != 2 || w[0] != "[Error - Monsters::deserializeSpell] T - Unknown spell name: zzz" || w[1] != "[Warning - Monsters::loadMonster] Cannot load spell. (D/t.xml)" {
 		t.Errorf("%+v %v", m.Defenses, w)
 	}
 }

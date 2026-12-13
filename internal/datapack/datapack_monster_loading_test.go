@@ -197,12 +197,12 @@ func TestMonsterLoadWarnings(t *testing.T) {
 		{"unknown immunity", ``, `<immunities><immunity name="Foo"/><immunity name="FIRE"/></immunities>`, []string{
 			"[Warning - Monsters::loadMonster] Unknown immunity name Foo. (D/t.xml)"}},
 		{"loot without an ID or name", ``, `<loot><item chance="5"/><!-- c --><item id="x"/><item name="no such item at all"/></loot>`, []string{
-			"[Warning - Monsters::loadMonster] Cant load loot. (D/t.xml)", "[Warning - Monsters::loadMonster] Cant load loot. (D/t.xml)"}},
+			"[Warning - Monsters::loadMonster] Cannot load loot. (D/t.xml)", "[Warning - Monsters::loadMonster] Cannot load loot. (D/t.xml)"}},
 		{"spell without a name or script", ``, `<attacks><attack interval="1"/></attacks><defenses><defense chance="1"/></defenses>`, []string{
-			"[Warning - Monsters::loadMonster] Cant load spell. (D/t.xml)", "[Warning - Monsters::loadMonster] Cant load spell. (D/t.xml)"}},
+			"[Warning - Monsters::loadMonster] Cannot load spell. (D/t.xml)", "[Warning - Monsters::loadMonster] Cannot load spell. (D/t.xml)"}},
 		{"unknown spell", ``, `<attacks><attack name="Fire Wave2"/><attack name="physicalcondition"/></attacks>`, []string{
-			"[Error - Monsters::deserializeSpell] T - Unknown spell name: Fire Wave2", "[Warning - Monsters::loadMonster] Cant load spell. (D/t.xml)",
-			"[Error - Monsters::deserializeSpell] T - Unknown spell name: physicalcondition", "[Warning - Monsters::loadMonster] Cant load spell. (D/t.xml)"}},
+			"[Error - Monsters::deserializeSpell] T - Unknown spell name: Fire Wave2", "[Warning - Monsters::loadMonster] Cannot load spell. (D/t.xml)",
+			"[Error - Monsters::deserializeSpell] T - Unknown spell name: physicalcondition", "[Warning - Monsters::loadMonster] Cannot load spell. (D/t.xml)"}},
 		{"effect attributes", ``, `<attacks><attack name="fire"><attribute key="shootEffect" value="zzz"/><attribute key="AreaEffect" value="qqq"/>` +
 			`<attribute key="Foo" value="1"/><attribute key="shooteffect"/><attribute value="x"/><attribute key="areaeffect" value="firearea"/></attack></attacks>`, []string{
 			"[Warning - Monsters::deserializeSpell] T - Unknown shootEffect: zzz", "[Warning - Monsters::deserializeSpell] T - Unknown areaEffect: qqq",
@@ -350,7 +350,7 @@ func TestMonsterLoot(t *testing.T) {
 		<item id="2148"><inside><item id="2152"/></inside></item>
 	</loot>`)
 
-	monEq(t, "warnings", w, []string{"[Warning - Monsters::loadMonster] Cant load loot. (D/t.xml)"})
+	monEq(t, "warnings", w, []string{"[Warning - Monsters::loadMonster] Cannot load loot. (D/t.xml)"})
 	ids := func(l MonsterLoot) []uint16 { return l.IDs }
 	if len(m.Loot) != 12 {
 		t.Fatalf("loot blocks = %d: %+v", len(m.Loot), m.Loot)
@@ -505,7 +505,7 @@ func TestMonsterScriptLoadDuringRegistration(t *testing.T) {
 	if !ok {
 		t.Fatalf("the monster must be registered: %v", warnings)
 	}
-	xmlWarning := Warning{Msg: "[Warning - Monsters::loadMonster] Cant load spell. (" + file + ")"}
+	xmlWarning := Warning{Msg: "[Warning - Monsters::loadMonster] Cannot load spell. (" + file + ")"}
 	wantWarnings := []Warning{
 		{Msg: "[Warning - Event::loadScript] Cannot load script (spells/scripts/broken.lua)"},
 		{Msg: "spells/scripts/broken.lua:1: unexpected symbol"},

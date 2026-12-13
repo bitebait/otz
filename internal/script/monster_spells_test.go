@@ -38,7 +38,7 @@ func TestMonsterSpellWarningsInXMLOrder(t *testing.T) {
 	}
 	var observed []string
 	for _, warning := range warnings {
-		if strings.Contains(warning.Msg, "Event::loadScript") || strings.Contains(warning.Msg, "Cant load spell") {
+		if strings.Contains(warning.Msg, "Event::loadScript") || strings.Contains(warning.Msg, "Cannot load spell") {
 			observed = append(observed, warning.Msg)
 		}
 	}
@@ -46,7 +46,7 @@ func TestMonsterSpellWarningsInXMLOrder(t *testing.T) {
 		return "[Warning - Event::loadScript] Event onCastSpell not found (" + root + "/spells/scripts/" + file + ")"
 	}
 	if len(observed) != 4 || observed[0] != wantVM("invalid1.lua") || observed[2] != wantVM("invalid2.lua") ||
-		!strings.Contains(observed[1], "Cant load spell") || !strings.Contains(observed[3], "Cant load spell") {
+		!strings.Contains(observed[1], "Cannot load spell") || !strings.Contains(observed[3], "Cannot load spell") {
 		t.Fatalf("warning order: %v", observed)
 	}
 }
