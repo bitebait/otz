@@ -417,3 +417,67 @@ func TestAdmissionGateCleanupConfirmsInSameQueuePass(t *testing.T) {
 		t.Fatalf("cleanup was not confirmed in the same pass: %+v", after)
 	}
 }
+
+// cleanupSignal reports each cleanup confirmation once the fence has recorded it.
+type cleanupSignal struct {
+	server.AdmissionGate
+	confirmed chan struct{}
+}
+
+func (c cleanupSignal) ConfirmCleanup(boot string, epoch, lease uint64) error {
+	err := c.AdmissionGate.ConfirmCleanup(boot, epoch, lease)
+	c.confirmed <- struct{}{}
+	return err
+}
+
+// A revoke over c.sock answers with the fence snapshot while the probe drain
+// is pending and no online count is on the wire. Only a bad identity is
+// rejected, and it leaves the grant in force.
+func TestAdmissionControlSocketRevokeCycle(t *testing.T) {
+	confirmed := make(chan struct{}, 4)
+	r := newUnixRigWith(t, func(g admissionGate) server.AdmissionGate {
+		return cleanupSignal{AdmissionGate: g, confirmed: confirmed}
+	})
+	send := func(op string, lease uint64) map[string]any {
+		req := map[string]any{"v": 1, "op": op, "boot": r.boot, "epoch": 1}
+		if lease != 0 {
+			req["lease"] = lease
+		}
+		return r.request(t, req)
+	}
+	state := func() map[string]any { return r.request(t, map[string]any{"v": 1, "op": "state"}) }
+	want := func(step string, got map[string]any, fence, probe string, lease float64) {
+		t.Helper()
+		if got["error"] != nil || got["state"] != fence || got["probe_drain"] != probe || got["lease"] != lease {
+			t.Fatalf("%s = %v, want state=%s probe_drain=%s lease=%v", step, got, fence, probe, lease)
+		}
+	}
+	want("startup", state(), "closed", "drained", 0)
+	want("close", send("close", 0), "closed", "drained", 0)
+	r.grant(t, 1)
+	for _, bad := range []struct {
+		name string
+		req  map[string]any
+	}{
+		{"unknown lease", map[string]any{"v": 1, "op": "revoke", "boot": r.boot, "epoch": 1, "lease": 9}},
+		{"stale epoch", map[string]any{"v": 1, "op": "revoke", "boot": r.boot, "epoch": 2, "lease": 1}},
+		{"foreign boot", map[string]any{"v": 1, "op": "revoke", "boot": "other", "epoch": 1, "lease": 1}},
+	} {
+		if got := r.request(t, bad.req); got["error"] != "rejected" || got["state"] != nil {
+			t.Fatalf("%s = %v, want rejected", bad.name, got)
+		}
+	}
+	want("grant kept", state(), "probe", "pending", 1)
+	want("revoke", send("revoke", 1), "closed", "pending", 0)
+	waitClosed(t, func() <-chan struct{} {
+		ch := make(chan struct{})
+		go func() { <-confirmed; close(ch) }()
+		return ch
+	}(), "grant cleanup")
+	want("state after cleanup", state(), "closed", "drained", 0)
+	want("repeated revoke", send("revoke", 1), "closed", "drained", 0)
+	if got := send("revoke", 9); got["error"] != "rejected" {
+		t.Fatalf("revoke of an unknown lease after cleanup = %v, want rejected", got)
+	}
+	want("open", send("open", 0), "open", "drained", 0)
+}
