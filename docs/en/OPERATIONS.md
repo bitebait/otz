@@ -14,7 +14,7 @@ The production settings in `deploy/config.production.lua` do not change your map
 | Account Manager | `accountManager`, `accountManagerMaxAccountsPerIP`, `accountManagerWindowSeconds` | The profile keeps the in-game Account Manager on (`accountManager = true`), with a default limit of 5 new accounts per IP per hour. |
 | Names and appearance | `reservedNamePatterns`, `forbiddenNames`, `deletePlayersWithMonsterName`, `enforceOutfitColorMax`, `inviteExhaustMs` | Protects reserved names, rejects monster names and invalid outfit colors, and limits how often party invitations can be sent. |
 | Items per tile | `tileLimit`, `protectionTileLimit`, `houseTileLimit` | Caps the items on a tile, including protection zones and houses. |
-| Item movement | `antiPushDelay = 0` | A positive integer in milliseconds limits how often each player can move items between different ground tiles or between an inventory slot and the tile under them. |
+| Item movement | `antiPushDelay = 0` | A positive integer in milliseconds limits how often each player can move items between different ground tiles or between an inventory slot and the tile under them. Reloading `config.lua` applies the new delay to the next successful transfer. Zero disables the check immediately. Reenabling it preserves the end time of any active cooldown. Logging out and back in clears the cooldown. |
 | Passwords | `encryptionType = "bcrypt"`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | Stores new passwords with `bcrypt` and upgrades old ones when the player logs in. |
 | Observability | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | The production profile enables metrics on loopback by default. Slow Lua callbacks and game ticks can be logged. |
 | PROXY protocol | `proxyProtocol`, `proxyTrustedCIDRs` | Commented block: enable it only behind a trusted proxy. |
@@ -35,7 +35,7 @@ Before enabling `bcrypt` on an existing database, confirm that your account webs
 
 ## Connection limits and admission
 
-Configure these optional controls in `config.lua` or in the production profile. Test changes on a staging copy before opening the ports.
+Configure these optional controls in `config.lua` or in the production profile. Test changes on a staging copy before opening the ports. These limits apply once traffic reaches the server. Use your provider’s filtering to protect the network link.
 
 - `maxPacketsPerSecond` limits complete client frames per session. A session that goes over that limit is closed.
 - `maxConnectionsPerIP` and `maxConnections` cap concurrent login, game, and status connections across all ports. OTZ reserves a slot before the handshake, releases it on close, and closes over-limit connections immediately. Allow for shared public IPs. Start with, for example, `maxConnections = 640`, `maxConnectionsPerIP = 4`, and `maxPacketsPerSecond = 40`, then adjust after a load test. Optional `/metrics` exposes `tfs_admission_refused_total` with reasons `per_ip` and `max_conns`, both visible at zero. Refusals during shutdown leave both counts unchanged.
@@ -62,7 +62,7 @@ From the repository root, run `bash deploy/docker-local.sh` with Bash, OpenSSL, 
 
 ### Step by step
 
-Keep both TCP ports (login and game) bound to loopback (`127.0.0.1`) or blocked at the network firewall until you change the password for the [initial account](#initial-account-and-player-accounts) or block or remove that account.
+Use Docker Compose 2.24.1 or later and a loopback copy of the Compose file to check the VPS configuration before taking it public. Keep both TCP ports (login and game) bound to loopback (`127.0.0.1`) or blocked at the network firewall until you change the password for the [initial account](#initial-account-and-player-accounts) or block or remove that account.
 
 ```bash
 umask 077
@@ -105,7 +105,7 @@ Custom configuration and datapack files must be readable by the container's UID 
 
 ### Choose the OTZ image
 
-Each release publishes an attested `linux/amd64` and `linux/arm64` image at `ghcr.io/bitebait/otz`, tagged `vX.Y.Z` and `X.Y.Z` (betas and release candidates keep their suffix). `latest` moves only after you publish the newest stable release and the attested digest of both version tags is verified. Version tags are never rewritten: a run for a tag that already has a release fails. An interrupted run resumes only when both version tags point to the same digest and both architectures were built from the commit of that run.
+Each release publishes an attested `linux/amd64` and `linux/arm64` image at `ghcr.io/bitebait/otz`, tagged `vX.Y.Z` and `X.Y.Z` (betas and release candidates keep their suffix). The release workflow promotes `latest` automatically after publishing the newest stable release and verifying the attested digest for both version tags. Version tags are never rewritten: a run for a tag that already has a release fails. An interrupted run resumes only when both version tags point to the same digest and both architectures were built from the commit of that run.
 
 - **Default:** `docker compose build otz` builds `otz:local` from this checkout, then `docker compose up -d` starts it. If `OTZ_IMAGE` is set, the local build takes that name.
 - **Published image:** set `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (or a digest, `ghcr.io/bitebait/otz@sha256:...`) in `.env`, then run `docker compose pull otz` and `docker compose up -d --no-build`. Pin a version or digest in production instead of `latest`.

@@ -8,7 +8,7 @@
 [English](README.md) · **Español** · [Português](README.pt-BR.md)
 
 OTZ es un motor de servidor OpenTibia 8.60 escrito en Go para datapacks de TFS 0.4. Implementa el protocolo 8.60, la API Lua de TFS 0.4, combate, hechizos, monstruos, NPC, casas y subastas, gremios y guerras, intercambios, depot, correo, raids y Cast en un único ejecutable independiente, sin necesidad de compilar en C++.
-OTZ está en desarrollo activo: ya ejecuta datapacks de TFS 0.4 que se han probado y cuenta con integraciones validadas con sitios web externos de cuentas (AAC), aunque servidores personalizados y casos particulares aún pueden presentar fallos — toda ayuda de la comunidad para probarlo, reportar errores y mejorarlo es bienvenida.
+OTZ está en desarrollo activo. Ya ejecuta datapacks probados de TFS 0.4 y tiene integraciones validadas con sitios web externos de cuentas (AAC). Los servidores personalizados y los casos particulares aún pueden presentar fallos. La comunidad puede ayudar probando, reportando errores y contribuyendo al proyecto.
 
 ## Inicio rápido
 
@@ -50,13 +50,13 @@ Además de conservar las reglas de juego de TFS 0.4, OTZ corrige fallos conocido
 4. **Baneos, casas y GMs:** los baneos validan el personaje guardado en la base, las listas de casa y camas vuelven a comprobar permisos al editar o acostarse, las criaturas invisibles y GMs en *ghost mode* permanecen ocultos, y Admin exige cifrado y acceso local.
 5. **Base de datos, comandos y acentos 8.60:** escribe lotes completos en MySQL, corrige la ventana de frags de 24 h, `/attr`, `/reload mods`/`all`, crea `logs/talkactions/` automáticamente y muestra acentos limpios en clientes oficiales 8.60 (`clientEncoding = "latin1"`).
 
-Consulta el resumen completo de todas las correcciones heredadas en [Compatibilidad — Correcciones heredadas de TFS 0.4](docs/es/COMPATIBILITY.md#correcciones-heredadas-de-tfs-04).
+Consulta la tabla completa de [correcciones heredadas de TFS 0.4](docs/es/COMPATIBILITY.md#correcciones-heredadas-de-tfs-04).
 
 ## Por qué Go
 
-- **Binario único y compilación directa:** escrito en Go puro (`CGO_ENABLED=0`), genera un único ejecutable estático solo con Go instalado — sin Boost, autotools ni bibliotecas externas — con paquetes listos para usar verificados con SHA-256 y atestación de compilación.
+- **Binario único y compilación directa.** El código Go puro (`CGO_ENABLED=0`) se compila en un ejecutable estático con solo instalar Go, sin Boost, autotools ni bibliotecas externas. Los paquetes listos para usar incluyen sumas SHA-256 y una atestación de compilación.
 - **Seguridad de memoria y concurrencia predecible:** una cola ordenada de un solo escritor con recuperación ante fallos aísla el estado del juego y de Lua de la red, evitando caídas por corrupción de memoria y manteniendo paquetes modulares fáciles de leer y modificar.
-- **Eficiencia en tiempo de ejecución:** OTZ usa la versión estable de Go, simplifica el movimiento entre casillas, la lectura del área visible por bloques, la búsqueda indexada de hechizos instantáneos y la reserva de espacio para tablas Lua, y actualiza con menos frecuencia los plazos de lectura durante las ráfagas de paquetes.
+- **Eficiencia en tiempo de ejecución:** OTZ usa la versión estable de Go, simplifica el movimiento entre casillas, la lectura del área visible por bloques, la búsqueda indexada de hechizos instantáneos y la reserva de espacio para tablas Lua, y actualiza con menos frecuencia los plazos de lectura durante las ráfagas de paquetes. Si no defines `GOGC` ni `GOMEMLIMIT`, OTZ ajusta el recolector una vez tras el arranque cuando el heap es grande.
 - **Preparado para probar y hacer fuzzing en local:** valida cambios desde un clon limpio con `go test ./...`, detección de condiciones de carrera (`-race`), `-tags=tfsassert` y `81` objetivos de fuzzing nativos en Go para protocolo, mapas, ítems, Lua y persistencia.
 - **Comprobaciones de arranque y diagnóstico completo:** al arrancar, OTZ comprueba la configuración y las rutas, abre la base de datos y puede crear la base SQLite predeterminada. Usa `--check` para un diagnóstico completo en modo de solo lectura que incluye la sintaxis de Lua, las tablas SQL usadas por los scripts y la codificación de texto de 8.60. Muestra los problemas del datapack con el archivo y, cuando se conocen, la línea o la posición en bytes.
   En una terminal interactiva de Linux, `--check --fix-case` muestra los cambios de mayúsculas y minúsculas en los nombres de archivo del datapack y pide confirmación para cada uno.

@@ -14,7 +14,7 @@ Os ajustes de `deploy/config.production.lua` não alteram seu mapa, seu banco ne
 | Account Manager | `accountManager`, `accountManagerMaxAccountsPerIP`, `accountManagerWindowSeconds` | O perfil mantém o Account Manager do jogo ligado (`accountManager = true`), com limite padrão de 5 novas contas por IP a cada hora. |
 | Nomes e aparência | `reservedNamePatterns`, `forbiddenNames`, `deletePlayersWithMonsterName`, `enforceOutfitColorMax`, `inviteExhaustMs` | Protege nomes reservados, recusa nomes de monstros, rejeita cores de outfit inválidas e limita a frequência de convites de party. |
 | Itens por tile | `tileLimit`, `protectionTileLimit`, `houseTileLimit` | Limita os itens por tile, inclusive em zona de proteção e em casas. |
-| Movimento de itens | `antiPushDelay = 0` | Um inteiro positivo em milissegundos limita a frequência com que cada jogador pode mover itens entre tiles distintos ou entre um slot do inventário e o tile em que está. |
+| Movimento de itens | `antiPushDelay = 0` | Um inteiro positivo em milissegundos limita a frequência com que cada jogador pode mover itens entre tiles distintos ou entre um slot do inventário e o tile em que está. Ao recarregar o `config.lua`, o novo intervalo vale a partir da próxima transferência efetiva. Zero desativa o limite na hora. Se você reativar o limite, qualquer intervalo ainda em curso mantém o prazo original. Sair do jogo e entrar de novo zera o intervalo do jogador. |
 | Senhas | `encryptionType = "bcrypt"`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | Grava senhas novas com `bcrypt` e atualiza as antigas quando o jogador entra. |
 | Observabilidade | `metricsListen`, `enablePprof`, `slowScriptThresholdMs`, `slowTickThresholdMs` | O perfil de produção ativa as métricas em loopback por padrão. Você também pode registrar chamadas Lua e ciclos do jogo que demorarem demais. |
 | PROXY protocol | `proxyProtocol`, `proxyTrustedCIDRs` | Bloco comentado: ative só atrás de um proxy confiável. |
@@ -35,7 +35,7 @@ Antes de ativar `bcrypt` numa base existente, confirme que o seu AAC aceita o fo
 
 ## Limites de conexão e admissão
 
-Configure estes controles opcionais no `config.lua` ou no perfil de produção. Teste as mudanças numa cópia antes de abrir as portas.
+Configure estes controles opcionais no `config.lua` ou no perfil de produção. Teste as mudanças numa cópia antes de abrir as portas. Esses limites valem depois que o tráfego chega ao servidor. Se precisar proteger a rede do servidor, use a filtragem do provedor.
 
 - `maxPacketsPerSecond` limita os pacotes completos do cliente por sessão. O servidor fecha a sessão que ultrapassa o limite.
 - `maxConnectionsPerIP` e `maxConnections` limitam as conexões simultâneas de login, jogo e status em todas as portas. O OTZ reserva uma vaga antes do handshake, libera a vaga quando a conexão fecha e encerra na hora as conexões acima do limite. Considere IPs públicos compartilhados. Experimente `maxConnections = 640`, `maxConnectionsPerIP = 4` e `maxPacketsPerSecond = 40` como ponto de partida e ajuste com um teste de carga. O endpoint opcional `/metrics` expõe `tfs_admission_refused_total`, com os motivos `per_ip` e `max_conns`. As duas séries aparecem mesmo em zero e excluem recusas durante o encerramento.
@@ -62,7 +62,7 @@ Na raiz do repositório, rode `bash deploy/docker-local.sh` com Bash, OpenSSL e 
 
 ### Passo a passo
 
-Mantenha as duas portas TCP (login e jogo) em loopback (`127.0.0.1`) ou bloqueadas no firewall de rede até trocar a senha da [conta inicial](#conta-inicial-e-contas-de-jogadores), bloqueá-la ou removê-la.
+Use o Docker Compose 2.24.1 ou mais recente e uma cópia do arquivo Compose com as portas em loopback para conferir a configuração da VPS antes de abrir o acesso público. Mantenha as duas portas TCP (login e jogo) em loopback (`127.0.0.1`) ou bloqueadas no firewall de rede até trocar a senha da [conta inicial](#conta-inicial-e-contas-de-jogadores), bloqueá-la ou removê-la.
 
 ```bash
 umask 077
@@ -105,7 +105,7 @@ Os arquivos de configuração e o datapack personalizados precisam ser legíveis
 
 ### Escolher a imagem do OTZ
 
-Cada versão publica uma imagem atestada para `linux/amd64` e `linux/arm64` em `ghcr.io/bitebait/otz`, com as tags `vX.Y.Z` e `X.Y.Z` (betas e release candidates mantêm o sufixo). A `latest` só se move depois que você publicar a release estável mais recente e o digest atestado das duas tags de versão for verificado. As tags de versão nunca são regravadas: uma execução para uma tag que já tem release falha. Uma execução interrompida continua só se as duas tags de versão apontarem para o mesmo digest e as duas arquiteturas tiverem sido construídas a partir do commit dessa execução.
+Cada versão publica uma imagem atestada para `linux/amd64` e `linux/arm64` em `ghcr.io/bitebait/otz`, com as tags `vX.Y.Z` e `X.Y.Z` (betas e release candidates mantêm o sufixo). O workflow de release promove `latest` automaticamente após publicar a versão estável mais recente e verificar o digest atestado das duas tags de versão. As tags de versão nunca são regravadas: uma execução para uma tag que já tem release falha. Uma execução interrompida continua só se as duas tags de versão apontarem para o mesmo digest e as duas arquiteturas tiverem sido construídas a partir do commit dessa execução.
 
 - **Padrão:** `docker compose build otz` constrói `otz:local` a partir deste repositório e `docker compose up -d` a inicia. Se `OTZ_IMAGE` estiver definida, a imagem local recebe esse nome.
 - **Imagem publicada:** defina `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (ou um digest, `ghcr.io/bitebait/otz@sha256:...`) no `.env`, rode `docker compose pull otz` e depois `docker compose up -d --no-build`. Em produção, fixe uma versão ou um digest em vez de `latest`.

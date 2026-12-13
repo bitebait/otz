@@ -7,8 +7,8 @@
 
 **English** · [Español](README.es.md) · [Português](README.pt-BR.md)
 
-OTZ is an OpenTibia 8.60 server engine written in Go for TFS 0.4 datapacks. It implements the 8.60 game protocol, TFS 0.4 Lua API, combat, spells, monsters, NPCs, houses and auctions, guilds and wars, trade, depot, mail, raids, and Cast in a single standalone executable — without a C++ build stack.
-OTZ is under active development: it already runs tested TFS 0.4 datapacks, and integration with external account websites (AAC) has been validated, though custom servers and edge cases may still surface issues — community testing, bug reports, and contributions are very welcome.
+OTZ is an OpenTibia 8.60 server engine written in Go for TFS 0.4 datapacks. It implements the 8.60 game protocol, TFS 0.4 Lua API, combat, spells, monsters, NPCs, houses and auctions, guilds and wars, trade, depot, mail, raids, and Cast in a single standalone executable. It requires no C++ build stack.
+OTZ is under active development. It already runs tested TFS 0.4 datapacks and supports validated integrations with external account websites (AAC). Custom servers and edge cases may still surface issues. Community testing, bug reports, and contributions are welcome.
 
 ## Quick start
 
@@ -50,13 +50,13 @@ In addition to preserving TFS 0.4 gameplay rules, OTZ fixes long-standing defect
 4. **Bans, houses, and GMs:** bans verify the persisted character record, house lists and beds recheck permission when updated or used, invisible targets and ghost-mode GMs stay hidden, and Admin requires encryption and local-only access.
 5. **Database, commands, and 8.60 accents:** writes complete MySQL batches, fixes 24-hour frag windows, `/attr`, `/reload mods`/`all`, creates `logs/talkactions/` automatically, and renders clean accents on official 8.60 clients (`clientEncoding = "latin1"`).
 
-See the full summary table of inherited fixes in [Compatibility — Inherited TFS 0.4 fixes](docs/en/COMPATIBILITY.md#inherited-tfs-04-fixes).
+See the full summary table of [inherited TFS 0.4 fixes](docs/en/COMPATIBILITY.md#inherited-tfs-04-fixes).
 
 ## Why Go
 
-- **Single binary, simple builds:** pure Go (`CGO_ENABLED=0`) compiles into one static executable with only Go installed — no Boost, autotools, or external build libraries — with prebuilt packages verified by SHA-256 checksums and build attestations.
+- **Single binary, simple builds.** Pure Go (`CGO_ENABLED=0`) compiles into one static executable using only Go, with no Boost, autotools, or external build libraries. Prebuilt packages come with SHA-256 checksums and build attestations.
 - **Memory safety and predictable concurrency:** an ordered single-writer game queue with panic recovery isolates gameplay and Lua state from network I/O, avoiding classic memory-corruption crashes and keeping packages modular to read and extend.
-- **Runtime efficiency:** OTZ uses the stable Go runtime, with streamlined tile movement, chunked viewport reads, indexed instant spells, right-sized Lua tables, and fewer deadline updates during network bursts.
+- **Runtime efficiency:** OTZ uses the stable Go runtime, with streamlined tile movement, chunked viewport reads, indexed instant spells, right-sized Lua tables, and fewer deadline updates during network bursts. If `GOGC` and `GOMEMLIMIT` are both unset, OTZ tunes garbage collection once after startup for large heaps.
 - **Built to test and fuzz locally:** verify changes from a clean clone with `go test ./...`, `-race` concurrency checks, `-tags=tfsassert`, and `81` native Go fuzz targets covering protocol parsers, map/item loaders, Lua, and persistence.
 - **Startup checks and full diagnostics:** on startup, OTZ checks the configuration and paths, opens the database, and can initialize the default SQLite database. Run `--check` for the full read-only diagnostics, including Lua syntax, SQL tables used by scripts, and 8.60 text encoding. It reports independent datapack errors with file names and line numbers or byte offsets when available.
   On an interactive Linux terminal, `--check --fix-case` previews datapack filename case changes and asks before applying each one.
