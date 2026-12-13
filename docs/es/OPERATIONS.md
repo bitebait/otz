@@ -236,7 +236,7 @@ Con `SIGTERM` o `Ctrl+C`, OTZ termina las tareas pendientes y guarda jugadores, 
 
 ### Guardado global diario
 
-Cuando el guardado global diario continúa tras un alquiler de casas correcto, con el guardado ordenado del mundo y el servicio de alquiler activos, OTZ lee los archivos de monstruos mientras los jugadores siguen con el catálogo que ya tienen. Ese catálogo sigue vigente hasta que se aplica la recarga, y el mundo permanece cerrándose hasta entonces. Si el apagado empieza durante una lectura, esa lectura puede terminar. El archivo siguiente no se abre.
+Cuando el guardado global diario continúa tras cobrarse los alquileres sin errores, con el guardado ordenado del mundo y el servicio de alquiler activos, OTZ lee los archivos de monstruos mientras los jugadores siguen con el catálogo que ya tienen. Ese catálogo sigue vigente hasta que se aplica la recarga, y el mundo permanece cerrándose hasta entonces. Si el apagado empieza durante una lectura, esa lectura puede terminar. El archivo siguiente no se abre.
 
 ## Informes de seguridad
 

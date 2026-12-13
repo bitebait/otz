@@ -236,7 +236,7 @@ Com `SIGTERM` ou `Ctrl+C`, o OTZ conclui as tarefas aceitas e salva jogadores, c
 
 ### Save global diário
 
-Quando o save global diário continua depois de um aluguel de casas bem-sucedido, com o save ordenado do mundo e o serviço de aluguel ativos, o OTZ lê os arquivos de monstros enquanto os jogadores seguem com o catálogo que já têm. Esse catálogo continua valendo até a recarga ser aplicada, e o mundo permanece em fechamento até lá. Se o desligamento começa durante uma leitura, essa leitura pode terminar. O arquivo seguinte não é aberto.
+Quando o save global diário continua depois que a cobrança dos aluguéis termina sem erro, com o save ordenado do mundo e o serviço de aluguel ativos, o OTZ lê os arquivos de monstros enquanto os jogadores seguem com o catálogo que já têm. Esse catálogo continua valendo até a recarga ser aplicada, e o mundo permanece em fechamento até lá. Se o desligamento começa durante uma leitura, essa leitura pode terminar. O arquivo seguinte não é aberto.
 
 ## Relatos de segurança
 
