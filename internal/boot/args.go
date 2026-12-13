@@ -46,7 +46,7 @@ Output & Runtime:
   --log FILE              Write server output to a file.
 
 Environment:
-  NO_COLOR disables ANSI colors when set to a non-empty value.
+  NO_COLOR or CI set to a non-empty value, and TERM=dumb, disable colors.
   Locale for --check: LC_ALL > LC_MESSAGES > LANG (EN/ES/PT-BR, default EN).
 
 First run:

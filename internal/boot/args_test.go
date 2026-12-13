@@ -59,7 +59,7 @@ func TestParseArgsHandlesOverridesAndHelp(t *testing.T) {
 		"Output & Runtime:", "Environment:", "First run:", "Examples:")
 	requireInOrder(t, outText,
 		"Defaults to sqlFile or theforgottenserver.s3db.",
-		"NO_COLOR disables ANSI colors when set to a non-empty value.",
+		"NO_COLOR or CI set to a non-empty value, and TERM=dumb, disable colors.",
 		"LC_ALL > LC_MESSAGES > LANG (EN/ES/PT-BR, default EN).",
 		"both --flag VALUE and --flag=VALUE")
 	for _, opt := range []struct{ label, description string }{
@@ -89,12 +89,12 @@ func TestParseArgsHandlesOverridesAndHelp(t *testing.T) {
 			}
 		})
 	}
-	// An independent literal keeps the mode lines contiguous, in order, and aligned.
-	const modeHelp = "  --check                 Read-only: config, paths, DB, Lua, and datapack.\n" +
-		"  --check --fix-case      Preview and confirm datapack case (Linux TTY).\n" +
-		"  --init-sqlite [FILE]    Create a SQLite database from schemas/sqlite.sql.\n"
-	if !strings.Contains(outText, modeHelp) {
-		t.Errorf("--help lacks the contiguous mode lines:\n%s", modeHelp)
+	// The mode lines must be contiguous and in order; column widths are checked below.
+	modeHelp := regexp.MustCompile(`(?m)^  --check {2,}Read-only: config, paths, DB, Lua, and datapack\.\n` +
+		`  --check --fix-case {2,}Preview and confirm datapack case \(Linux TTY\)\.\n` +
+		`  --init-sqlite \[FILE\] {2,}Create a SQLite database from schemas/sqlite\.sql\.\n`)
+	if !modeHelp.MatchString(outText) {
+		t.Errorf("--help lacks the contiguous mode lines:\n%s", outText)
 	}
 	option := regexp.MustCompile(`^  -.*? {2,}(\S)`)
 	var options int
