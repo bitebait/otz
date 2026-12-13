@@ -370,7 +370,7 @@ func TestBootLoadsDatapackAndStartsLoopbackListeners(t *testing.T) {
 		"  Scripts  ",
 		">> Loading map and spawns...",
 		"> Map size: ",
-		"> Map descriptions: ",
+		"> Map descriptions:",
 		"> Map loading time: ",
 		"> Data parsing time: ",
 		"  Map      ",
@@ -380,7 +380,7 @@ func TestBootLoadsDatapackAndStartsLoopbackListeners(t *testing.T) {
 		"> Force loopback: binding only 127.0.0.1",
 		"> Bound ports: ",
 		"  Network  ",
-		">> Everything smells good, server is starting up...",
+		">> All systems ready, starting server...",
 	)
 	for _, bad := range []string{"> ERROR", "[Error", "FATAL", "panic"} {
 		if strings.Contains(out, bad) {
@@ -390,6 +390,9 @@ func TestBootLoadsDatapackAndStartsLoopbackListeners(t *testing.T) {
 	// Lists use comma and space, with no tab or trailing separator.
 	if !regexp.MustCompile(`(?m)^\[\d\d:\d\d:\d\d\] > Bound ports: \d+(, \d+)*\r?$`).MatchString(out) {
 		t.Errorf("bound ports line has the wrong separators:\n%s", out)
+	}
+	if !regexp.MustCompile(`(?m)^\[\d\d:\d\d:\d\d\] > Map descriptions:\r?$`).MatchString(out) {
+		t.Error("map descriptions header has trailing space or is missing")
 	}
 	for _, line := range strings.Split(out, "\n") {
 		if strings.Contains(line, "> Local IP address(es): ") &&

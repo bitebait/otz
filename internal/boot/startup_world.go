@@ -52,7 +52,7 @@ func (s *Server) initializeWorld() error {
 			return
 		}
 		s.bootStage("Network", stage)
-		s.out.line(">> Everything smells good, server is starting up...")
+		s.out.line(">> All systems ready, starting server...")
 		if cfg.Bool(config.StartClosed) {
 			s.Game.SetGameStateNow(world.GAMESTATE_CLOSED)
 		} else {
@@ -124,7 +124,7 @@ func (s *Server) loadMap() error {
 	g.SetMapHeader(hdr)
 	s.Status.SetMapDimensions(hdr.Width, hdr.Height)
 	s.out.line(fmt.Sprintf("> Map size: %dx%d.", hdr.Width, hdr.Height))
-	s.out.line("> Map descriptions: ")
+	s.out.line("> Map descriptions:")
 	for _, d := range hdr.Description {
 		s.out.line("\"" + d + "\"")
 	}

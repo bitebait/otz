@@ -38,7 +38,7 @@ type initAdmissionConsole struct {
 }
 
 func (c initAdmissionConsole) Write(p []byte) (int, error) {
-	if strings.Contains(string(p), ">> Everything smells good, server is starting up...") {
+	if strings.Contains(string(p), ">> All systems ready, starting server...") {
 		close(c.reached)
 		<-c.resume
 	}
