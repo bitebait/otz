@@ -49,6 +49,7 @@
 - The `outputLog` setting accepts short file names, and `--check` applies the same rule. An empty value, `0`, `false` and `no` disable the output log. An installation that uses a file literally named `false` must rename it or give a path.
 - Startup lists of local addresses and bound ports use a comma and a space instead of tabs.
 - The shutdown messages read `Preparing to shut down the server...`, ending with `... done.` or `... failed.`.
+- The ready line reads `>> All systems ready, starting server...` and the map descriptions header has no trailing space. Scripts that match the old console wording must follow.
 
 ## v0.1.0 — 2026-12-08
 
