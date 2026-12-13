@@ -35,7 +35,7 @@ Los avisos de API Lua no disponible indican la API, la ubicación en el script y
 
 ### Opciones de línea de comandos
 
-Las opciones con valor admiten `--opción VALOR` y `--opción=VALOR`, y `./otz --help` las agrupa por propósito. Para desactivar los colores, asigna un valor no vacío a `NO_COLOR`. La primera variable con valor de `LC_ALL`, `LC_MESSAGES`, `LANG` indica el idioma de las sugerencias de `--check` (EN, ES o PT-BR, con inglés por defecto).
+Las opciones con valor admiten `--opción VALOR` y `--opción=VALOR`, y `./otz --help` las agrupa por propósito. Los colores solo aparecen en terminales interactivas. `--no-color`, un `NO_COLOR` o `CI` no vacío y `TERM=dumb` los desactivan, y los archivos de registro nunca contienen códigos de color. La primera variable con valor de `LC_ALL`, `LC_MESSAGES`, `LANG` indica el idioma de las sugerencias de `--check` (EN, ES o PT-BR, con inglés por defecto).
 
 ## Límites de conexión y admisión
 

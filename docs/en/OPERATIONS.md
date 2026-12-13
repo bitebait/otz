@@ -35,7 +35,7 @@ Missing Lua API logs show the API, script location, and callback when available.
 
 ### Command line options
 
-Options with a value accept both `--flag VALUE` and `--flag=VALUE`, and `./otz --help` groups them by purpose. Set `NO_COLOR` to a non-empty value to disable colors. The first non-empty setting in `LC_ALL`, `LC_MESSAGES`, `LANG` selects the language of `--check` hints (EN, ES, or PT-BR, with English as the fallback).
+Options with a value accept both `--flag VALUE` and `--flag=VALUE`, and `./otz --help` groups them by purpose. Colors appear only on interactive terminals. `--no-color`, a non-empty `NO_COLOR` or `CI`, and `TERM=dumb` turn them off, and log files never contain color codes. The first non-empty setting in `LC_ALL`, `LC_MESSAGES`, `LANG` selects the language of `--check` hints (EN, ES, or PT-BR, with English as the fallback).
 
 ## Connection limits and admission
 

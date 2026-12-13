@@ -21,7 +21,8 @@ func pauseIfStandaloneConsole(stdin io.Reader, stdout io.Writer, isStandalone fu
 }
 
 func cliOutput(out io.Writer, noColor bool) (io.Writer, func()) {
-	if file, ok := out.(*os.File); ok && !noColor && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb" {
+	if file, ok := out.(*os.File); ok && file != nil && !noColor &&
+		os.Getenv("NO_COLOR") == "" && os.Getenv("CI") == "" && os.Getenv("TERM") != "dumb" {
 		if restore, ok := enableANSI(file); ok {
 			return ansiOutput{out}, restore
 		}
@@ -46,7 +47,7 @@ func (o ansiOutput) Write(p []byte) (int, error) {
 			}
 		}
 		buf.WriteString(timestamp)
-		content := strings.TrimSuffix(line, "\n")
+		content := strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
 		switch {
 		case content == logo[0]:
 			bannerRow = 1
@@ -62,14 +63,8 @@ func (o ansiOutput) Write(p []byte) (int, error) {
 			continue
 		}
 		bannerRow = 0
-		for _, mark := range [...]struct{ prefix, style string }{
-			{"OTZ ", cyan}, {"> ERROR:", "\x1b[31m"}, {"> WARNING:", "\x1b[33m"},
-			{"ERROR ", "\x1b[31m"}, {"WARN ", "\x1b[33m"}, {"SUMMARY ", cyan},
-		} {
-			if rest, ok := strings.CutPrefix(line, mark.prefix); ok {
-				line = mark.style + mark.prefix + reset + rest
-				break
-			}
+		if length, style := consoleStyle(content); style != "" {
+			line = style + line[:length] + reset + line[length:]
 		}
 		buf.WriteString(line)
 	}
@@ -81,4 +76,46 @@ func (o ansiOutput) Write(p []byte) (int, error) {
 		return 0, io.ErrShortWrite
 	}
 	return len(p), nil
+}
+
+func consoleStyle(content string) (int, string) {
+	const cyan, gray, green, yellow, red = "\x1b[36m", "\x1b[90m", "\x1b[32m", "\x1b[33m", "\x1b[31m"
+	switch content {
+	case "Usage:", "Modes:", "Configuration:", "Network:", "Output & Runtime:", "Environment:", "First run:", "Examples:":
+		return len(content), cyan
+	}
+	if notice, ok := strings.CutPrefix(content, ">> "); ok {
+		if name, found := strings.CutSuffix(notice, " server Online!"); found && name != "" {
+			return len(content), green
+		}
+		if name, found := strings.CutSuffix(notice, " server Offline! No services available..."); found && name != "" {
+			return len(content), red
+		}
+	}
+	if summary, ok := strings.CutPrefix(content, "SUMMARY errors="); ok {
+		errors, warnings, split := strings.Cut(summary, " warnings=")
+		switch {
+		case !split || !decimalCount(errors) || !decimalCount(warnings):
+			return 0, ""
+		case strings.Trim(errors, "0") != "":
+			return len("SUMMARY "), red
+		case strings.Trim(warnings, "0") != "":
+			return len("SUMMARY "), yellow
+		default:
+			return len("SUMMARY "), green
+		}
+	}
+	for _, mark := range [...]struct{ prefix, style string }{
+		{"OTZ ", cyan}, {"> ERROR:", red}, {"> WARNING:", yellow},
+		{"ERROR ", red}, {"WARN ", yellow}, {"OK ", green}, {"SKIP ", gray},
+	} {
+		if strings.HasPrefix(content, mark.prefix) {
+			return len(mark.prefix), mark.style
+		}
+	}
+	return 0, ""
+}
+
+func decimalCount(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
 }

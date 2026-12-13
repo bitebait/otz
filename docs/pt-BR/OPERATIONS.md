@@ -35,7 +35,7 @@ Os avisos de API Lua indisponível mostram a API, a posição no script e o call
 
 ### Opções de linha de comando
 
-As opções com valor aceitam `--opção VALOR` e `--opção=VALOR`, e `./otz --help` as agrupa por finalidade. Para desativar as cores, defina `NO_COLOR` com um valor não vazio. A primeira variável preenchida em `LC_ALL`, `LC_MESSAGES`, `LANG` define o idioma das dicas de `--check` (EN, ES ou PT-BR, com inglês como padrão).
+As opções com valor aceitam `--opção VALOR` e `--opção=VALOR`, e `./otz --help` as agrupa por finalidade. As cores só aparecem em terminais interativos. `--no-color`, um `NO_COLOR` ou `CI` não vazio e `TERM=dumb` as desativam, e os arquivos de log nunca contêm códigos de cor. A primeira variável preenchida em `LC_ALL`, `LC_MESSAGES`, `LANG` define o idioma das dicas de `--check` (EN, ES ou PT-BR, com inglês como padrão).
 
 ## Limites de conexão e admissão
 
