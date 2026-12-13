@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- World saves skip unchanged house ownership, access lists, and items after a successful save.
 - The world save writer can batch relational house-item updates when given a list of houses to update. Houses outside that list keep their stored rows and tile IDs.
 - Player login and logout lines are written to the server console when displayPlayersLogging is enabled.
 - OTClientv8 8.60 can read Cast join, leave, and viewer rename notices and guild war score notices in red, with no sender prefix.

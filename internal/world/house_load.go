@@ -41,6 +41,7 @@ func (g *Game) UpdateHouses() bool {
 			Guild: h.IsGuild(), Flags: h.syncFlags,
 		})
 	}
+	g.invalidateHouseSaves()
 	changed, ok := g.HouseRecords.UpdateHouses(g.houseWorldID(), syncs)
 	for i, c := range changed {
 		if c && i < len(houses) {
@@ -188,6 +189,7 @@ func (g *Game) LoadHouseStateAtBoot() error {
 }
 
 func (g *Game) applyHouseState(worldID uint32, rows []persist.HouseState, allLists map[uint32][]persist.HouseAccessList, batchOK bool, lookup HouseLookup) {
+	g.invalidateHouseSaves()
 	for _, row := range rows {
 		if h := g.Houses.Get(row.ID, false); h != nil {
 			h.ApplyState(row)
@@ -225,6 +227,7 @@ func (g *Game) LoadHouseItemsAtBoot() error {
 }
 
 func (g *Game) loadHouseItems(strict bool) error {
+	g.invalidateHouseSaves()
 	load := g.loadMapRelational
 	if g.cfgBool(config.HouseStorage) {
 		load = g.loadMapBinary

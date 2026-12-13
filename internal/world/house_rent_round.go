@@ -373,6 +373,7 @@ func (g *Game) commitRent(r *rentRound, p preparedRent) {
 	if p.plan.Owner != nil {
 		g.admissionWroteAccount(p.plan.Owner.AccountID)
 	}
+	g.invalidateHouseSave(p.plan.HouseID)
 	g.saves.active.Store(job)
 	g.submitWorldWrite(job, p.plan.ID, p.plan, func() { g.runRent(r, false) })
 }

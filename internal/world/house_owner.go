@@ -154,7 +154,11 @@ func (h *House) kickPlayer(player, target *Player) bool {
 }
 
 func (h *House) record() persist.HouseRecord {
-	rec := persist.HouseRecord{ID: h.id, Owner: h.owner, Warnings: h.warnings, Paid: h.paidUntil, LastWarning: h.lastWarning}
+	return h.recordWithLists(nil)
+}
+
+func (h *House) recordWithLists(lists []persist.HouseAccessList) persist.HouseRecord {
+	rec := persist.HouseRecord{ID: h.id, Owner: h.owner, Warnings: h.warnings, Paid: h.paidUntil, LastWarning: h.lastWarning, Lists: lists}
 	if h.guestList.raw != "" {
 		rec.Lists = append(rec.Lists, persist.HouseAccessList{ListID: GuestList, Text: h.guestList.raw})
 	}
@@ -255,7 +259,7 @@ func (h *House) stageSetOwnerItems(st *stage, guid uint32, transfer, moveItems b
 }
 
 func (h *House) publishOwner(next persist.HouseRecord, previous uint32, transfer bool) {
-	h.pending = false
+	h.setPending(false)
 	if previous != 0 {
 		q := h.g.houseLookup()
 		h.SetAccessListEx(SubOwnerList, "", q, !transfer)

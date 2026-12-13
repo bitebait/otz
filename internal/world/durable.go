@@ -844,7 +844,7 @@ func (g *Game) committed(b *persist.TransferBatch) {
 func (g *Game) settleTransferred(b *persist.TransferBatch, owners map[durableKey]bool, epoch uint64) {
 	g.settleDurable(owners, epoch, epoch)
 	for _, th := range b.Houses {
-		if th.Items.Format != persist.HouseItemsDisabled {
+		if th.Items.Format == persist.HouseItemsRelational && len(th.LegacyTileIDs) != 0 {
 			if h := g.Houses.Get(th.ID, false); h != nil {
 				h.legacyTiles = nil
 			}

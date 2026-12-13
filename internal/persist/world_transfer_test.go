@@ -501,6 +501,74 @@ func TestWorldTransferHouseScope(t *testing.T) {
 	})
 }
 
+func TestWorldTransferReturnToRelational(t *testing.T) {
+	forBackends(t, func(t *testing.T, env envFunc) {
+		d := worldSaveFixture(t, env)
+		mustExec(t, d, "INSERT INTO houses (id, world_id, owner, name) VALUES (0, 0, 0, 'Legacy'), (0, 1, 0, 'Other legacy')")
+		mustExec(t, d, "INSERT INTO tiles (id, world_id, house_id, x, y, z) VALUES "+
+			"(7, 0, 0, 10, 10, 7), (8, 0, 0, 20, 20, 7), (9, 0, 2, 30, 30, 7), (7, 1, 0, 10, 10, 7)")
+		mustExec(t, d, "INSERT INTO tile_items (tile_id, world_id, sid, pid, itemtype, count, attributes) VALUES "+
+			"(7, 0, 1, 0, 1987, 1, 'bag'), (7, 0, 2, 1, 2148, 4, 'child'), "+
+			"(8, 0, 1, 0, 2148, 5, 'unclaimed'), (9, 0, 1, 0, 2148, 6, 'neighbor'), (7, 1, 1, 0, 2148, 7, 'other')")
+		tiles := func() []string {
+			return rows(t, d, "SELECT world_id, id, house_id, x, y, z FROM tiles ORDER BY world_id, id",
+				"world_id", "id", "house_id", "x", "y", "z")
+		}
+		items := func() []string {
+			return rows(t, d, "SELECT world_id, tile_id, sid, pid, itemtype, count, attributes FROM tile_items ORDER BY world_id, tile_id, sid",
+				"world_id", "tile_id", "sid", "pid", "itemtype", "count", "attributes")
+		}
+		beforeTiles, beforeItems := tiles(), items()
+		w := NewWorldSaveWriter(d, Config{})
+		binary := TransferBatch{ID: 1, Houses: []TransferHouse{{ID: 1, Items: TransferHouseItems{
+			Format: HouseItemsBinary, HouseBlobs: []HouseBlob{{HouseID: 1, Data: []byte("binary image")}},
+		}}}}
+		if got := w.Transfer(t.Context(), binary); got.Outcome != WorldSaveCommitted {
+			t.Fatalf("binary transfer = %+v", got)
+		}
+		wantRows(t, "tiles after binary write", tiles(), beforeTiles...)
+		wantRows(t, "items after binary write", items(), beforeItems...)
+
+		at := position.New(10, 10, 7)
+		relational := TransferBatch{ID: 2, Houses: []TransferHouse{{
+			ID: 1, LegacyTileIDs: map[uint32]position.Position{7: at},
+			Items: TransferHouseItems{
+				Format: HouseItemsRelational, Tiles: []TileRow{{ID: 1, HouseID: 1, Pos: at}},
+				TileItems: []TileItemRow{{TileID: 1, SID: 1, ItemType: 2148, Count: 9, Attrs: []byte("replacement")}},
+			},
+		}}}
+		mustExec(t, d, "UPDATE tiles SET house_id = 2 WHERE id = 7 AND world_id = 0")
+		reassignedTiles := tiles()
+		if got := w.Transfer(t.Context(), relational); got.Outcome != WorldSaveRolledBack || got.Stage != WorldSaveItems || got.Err == nil {
+			t.Fatalf("transfer with reassigned tile = %+v", got)
+		}
+		wantRows(t, "tiles after reassignment rejection", tiles(), reassignedTiles...)
+		wantRows(t, "items after reassignment rejection", items(), beforeItems...)
+		mustExec(t, d, "UPDATE tiles SET house_id = 0 WHERE id = 7 AND world_id = 0")
+
+		fault := errors.New("injected marker write failure")
+		src := &worldSaveSource{ContextSource: d, exec: func(_ int, query string, _ db.Tx) error {
+			if strings.HasPrefix(query, "UPDATE `world_save_commits`") {
+				return fault
+			}
+			return nil
+		}}
+		if got := NewWorldSaveWriter(src, Config{}).Transfer(t.Context(), relational); got.Outcome != WorldSaveRolledBack ||
+			got.Stage != WorldSaveMarker || !errors.Is(got.Err, fault) {
+			t.Fatalf("transfer with marker fault = %+v", got)
+		}
+		wantRows(t, "tiles after rollback", tiles(), beforeTiles...)
+		wantRows(t, "items and children after rollback", items(), beforeItems...)
+		wantRows(t, "binary image after rollback", rows(t, d, "SELECT data FROM house_data WHERE house_id = 1 AND world_id = 0", "data"), "data=binary image")
+
+		if got := w.Transfer(t.Context(), relational); got.Outcome != WorldSaveCommitted {
+			t.Fatalf("relational transfer = %+v", got)
+		}
+		wantRows(t, "tiles after migration", tiles(), append([]string{"world_id=0|id=7|house_id=1|x=10|y=10|z=7"}, beforeTiles[1:]...)...)
+		wantRows(t, "items after migration", items(), append([]string{"world_id=0|tile_id=7|sid=1|pid=0|itemtype=2148|count=9|attributes=replacement"}, beforeItems[2:]...)...)
+	})
+}
+
 func TestWorldTransferHouseValidation(t *testing.T) {
 	forBackends(t, func(t *testing.T, env envFunc) {
 		d := worldSaveFixture(t, env)

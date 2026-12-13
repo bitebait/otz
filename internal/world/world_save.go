@@ -72,10 +72,12 @@ type worldSaveState struct {
 	closedOK         bool
 	reopenAfterClose bool
 	durable          durableState
+	houseScope       houseSaveScope
 }
 
 // SetWorldSaveWriter sets the persistence writer used for world saves.
 func (g *Game) SetWorldSaveWriter(writer persist.WorldSaveWriter, luaBusy func() bool) {
+	g.invalidateHouseSaves()
 	g.saves.writer, g.saves.luaBusy = writer, luaBusy
 	g.saves.sessionExecutor, _ = writer.(persist.SessionWriteExecutor)
 }
@@ -210,6 +212,7 @@ func (g *Game) commitTransferResult(batch persist.TransferBatch) persist.WorldSa
 		return persist.WorldSaveResult{Outcome: persist.WorldSaveRolledBack}
 	}
 	batch.ID, batch.WorldID, batch.Options = g.nextSaveID(), g.cfgNum(config.WorldId), g.saveOptions()
+	g.invalidateTransferHouses(batch.Houses)
 	for _, player := range batch.Players {
 		g.admissionWrote(player.Record.GUID)
 		g.admissionWroteAccount(player.Record.AccountID)
@@ -251,6 +254,7 @@ func (g *Game) reportSaveFailure(job *saveJob) {
 	err := saveResultError(job.result)
 	logSaveFailure(g.log, job.result)
 	if job.result.Outcome == persist.WorldSaveIndeterminate {
+		g.invalidateHouseSaves()
 		g.saves.active.Store(job)
 		g.saves.failure = err
 		pending := g.saves.pending
@@ -266,12 +270,13 @@ func (g *Game) reportSaveFailure(job *saveJob) {
 }
 
 func (g *Game) snapshotWorld(shallow bool) (persist.WorldSaveBatch, savedOwners) {
+	scope := g.refreshHouseSaveScope()
 	batch := persist.WorldSaveBatch{
-		ID: g.nextSaveID(), WorldID: g.cfgNum(config.WorldId), Shallow: shallow,
-		Options: g.saveOptions(), HouseItems: g.houseItemsFormat(),
+		ID: g.nextSaveID(), WorldID: scope.worldID, Shallow: shallow,
+		Options: g.saveOptions(), HouseItems: scope.format,
 	}
 	d := &g.saves.durable
-	owners := savedOwners{epoch: d.links.epoch, orphanEpoch: d.links.epoch, keys: make(map[durableKey]bool)}
+	owners := savedOwners{epoch: d.links.epoch, orphanEpoch: d.links.epoch, keys: make(map[durableKey]bool), houseScope: scope}
 	players := g.OnlinePlayers()
 	playerSlots := make(map[uint32]int, len(players))
 	for _, p := range players {
@@ -312,27 +317,7 @@ func (g *Game) snapshotWorld(shallow bool) (persist.WorldSaveBatch, savedOwners)
 	// Online sessions write the account-wide VIP list after retained snapshots.
 	batch.Players = slices.Insert(batch.Players, 0, orphans...)
 	g.traceStep("save:players")
-	if batch.HouseItems != persist.HouseItemsDisabled {
-		for _, id := range g.Houses.IDs() {
-			h := g.Houses.Get(id, false)
-			if h.quarantined {
-				batch.PreserveHouses = append(batch.PreserveHouses, persist.PreservedHouse{ID: h.id, Positions: h.tilePositions()})
-				continue
-			}
-			owners.keys[durableKey{house: true, id: h.id}] = true
-			if len(h.legacyTiles) != 0 {
-				owners.legacy = append(owners.legacy, h)
-			}
-			if !h.pending {
-				batch.Houses = append(batch.Houses, h.record())
-			}
-			if batch.HouseItems == persist.HouseItemsBinary {
-				batch.HouseBlobs = g.appendHouseBlobs(batch.HouseBlobs, h)
-			} else {
-				batch.Tiles, batch.TileItems = appendHouseRows(batch.Tiles, batch.TileItems, h)
-			}
-		}
-	}
+	g.snapshotHouseChanges(&batch, &owners)
 	g.traceStep("save:map")
 	if scripts, ok := g.Scripts.(interface {
 		SnapshotGlobalStorage() (map[persist.StorageKey]string, bool)
@@ -347,15 +332,15 @@ type savedOwners struct {
 	epoch       uint64
 	orphanEpoch uint64
 	keys        map[durableKey]bool
-	legacy      []*House
+	houseScope  houseSaveScope
+	houseCuts   []houseSaveDigestCut
 }
 
 func (g *Game) settleSaved(o savedOwners, format persist.HouseItemsFormat) {
 	g.settleDurable(o.keys, o.epoch, o.orphanEpoch)
-	if format == persist.HouseItemsRelational {
-		for _, h := range o.legacy {
-			h.legacyTiles = nil
-		}
+	scope := g.refreshHouseSaveScope()
+	if scope == o.houseScope && scope.format == format {
+		g.settleHouseSaves(o.houseCuts)
 	}
 }
 
@@ -412,6 +397,9 @@ func (g *Game) finishWorldSave(job *saveJob, usePending bool) error {
 			formatSeconds(time.Since(job.start).Milliseconds()), format))
 	} else {
 		err = saveResultError(job.result)
+		if job.result.Outcome != persist.WorldSaveIndeterminate {
+			g.invalidateHouseSaves()
+		}
 		g.reportSaveFailure(job)
 		if n := len(g.saves.durable.orphans); n != 0 {
 			g.log.Warn("World save did not settle orphaned players", "count", n)

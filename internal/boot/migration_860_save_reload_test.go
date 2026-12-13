@@ -642,29 +642,55 @@ func migrationBootAssertCommit(t *testing.T, s *Server, format string, observed 
 	if operationID != result.OperationID {
 		t.Fatal("explicit save commit marker did not reach SQL")
 	}
+	if len(batch.Tiles) != 0 || len(batch.TileItems) != 0 || len(batch.HouseBlobs) != 0 {
+		t.Fatal("explicit save included flat house item rows")
+	}
+	if batch.HouseItemUpdates == nil || len(batch.HouseItemUpdates.Houses) != 1 {
+		t.Fatal("explicit save must contain one house item update")
+	}
+	update := batch.HouseItemUpdates.Houses[0]
+	if update.ID != 1 || update.Items.Format != wantFormat {
+		t.Fatalf("explicit save house item update: house=%d format=%v", update.ID, update.Items.Format)
+	}
 	store := persist.New(s.DB, persist.Config{})
 	if wantFormat == persist.HouseItemsBinary {
 		blobs, found, err := store.ReadHouseData(0)
-		if err != nil || !found || len(blobs) != 1 || len(batch.HouseBlobs) != 1 || blobs[0].HouseID != 1 ||
-			!bytes.Equal(blobs[0].Data, batch.HouseBlobs[0].Data) {
+		if err != nil || !found || len(blobs) != 1 || len(update.Items.HouseBlobs) != 1 || blobs[0].HouseID != 1 ||
+			update.Items.HouseBlobs[0].HouseID != 1 || !bytes.Equal(blobs[0].Data, update.Items.HouseBlobs[0].Data) {
 			t.Fatalf("persisted binary house items differ from the full save: %v", err)
 		}
 		return
 	}
 	snapshot, found, err := store.ReadHouseTileItems(0, 1)
-	if err != nil || !found || len(snapshot.Tiles) != 1 || snapshot.Tiles[0].Pos != migrationBootHouse {
+	if err != nil || !found || len(snapshot.Tiles) != 1 || snapshot.Tiles[0].Pos != migrationBootHouse ||
+		snapshot.Tiles[0].HouseID != 1 {
 		t.Fatalf("persisted relational house tile: found=%t error=%v", found, err)
 	}
-	rows := snapshot.Items[snapshot.Tiles[0].ID]
-	if len(rows) != 3 || len(batch.TileItems) != len(rows) {
+	if len(update.Items.Tiles) != 1 || update.Items.Tiles[0].Pos != migrationBootHouse || update.Items.Tiles[0].HouseID != 1 {
+		t.Fatalf("explicit save has unexpected relational house tiles: %+v", update.Items.Tiles)
+	}
+	sqlTile, batchTile := snapshot.Tiles[0], update.Items.Tiles[0]
+	rows := snapshot.Items[sqlTile.ID]
+	if len(rows) != 3 {
 		t.Fatalf("persisted relational house has %d rows, want three", len(rows))
 	}
-	for _, want := range batch.TileItems {
-		if !slices.ContainsFunc(rows, func(row persist.TileItemRow) bool {
-			return row.SID == want.SID && row.PID == want.PID && row.ItemType == want.ItemType &&
-				row.Count == want.Count && bytes.Equal(row.Attrs, want.Attrs)
-		}) {
+	if len(update.Items.TileItems) != len(rows) || len(snapshot.Items) != 1 {
+		t.Fatalf("relational house rows: SQL spans %d tiles, batch has %d rows, want three rows on one tile",
+			len(snapshot.Items), len(update.Items.TileItems))
+	}
+	bySID := make(map[int32]persist.TileItemRow, len(rows))
+	for _, row := range rows {
+		if _, duplicate := bySID[row.SID]; duplicate || row.TileID != sqlTile.ID {
+			t.Fatalf("invalid persisted house row: tile=%d sid=%d", row.TileID, row.SID)
+		}
+		bySID[row.SID] = row
+	}
+	for _, want := range update.Items.TileItems {
+		row, found := bySID[want.SID]
+		if !found || want.TileID != batchTile.ID || row.PID != want.PID || row.ItemType != want.ItemType ||
+			row.Count != want.Count || !bytes.Equal(row.Attrs, want.Attrs) {
 			t.Fatalf("persisted house row differs from the full save: sid=%d item=%d", want.SID, want.ItemType)
 		}
+		delete(bySID, want.SID)
 	}
 }

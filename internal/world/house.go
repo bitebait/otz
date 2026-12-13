@@ -51,23 +51,25 @@ type House struct {
 	id    uint32
 	tiles []*Tile
 
-	name         string
-	entry        position.Position
-	rent, price  uint32
-	townID, size uint32
-	guild        bool
-	owner        uint32
-	paidUntil    int64
-	lastWarning  int64
-	warnings     uint32
-	doors        []houseDoor
-	beds         []houseBed
-	guestList    accessList
-	subOwnerList accessList
-	pending      bool
-	quarantined  bool
-	legacyTiles  map[uint32]position.Position
-	syncFlags    int
+	name           string
+	entry          position.Position
+	rent, price    uint32
+	townID, size   uint32
+	guild          bool
+	owner          uint32
+	paidUntil      int64
+	lastWarning    int64
+	warnings       uint32
+	doors          []houseDoor
+	beds           []houseBed
+	guestList      accessList
+	subOwnerList   accessList
+	pending        bool
+	quarantined    bool
+	legacyTiles    map[uint32]position.Position
+	lastSaved      houseSaveDigest
+	saveGeneration uint64
+	syncFlags      int
 
 	nextListUpdate    int64
 	windowProjections map[uint32]houseWindowProjection
@@ -134,6 +136,7 @@ func (h *House) SetStatic(s HouseStatic) {
 
 // ApplyState restores the persisted ownership and rent state.
 func (h *House) ApplyState(row persist.HouseState) {
+	h.invalidateSave()
 	h.warnings = row.Warnings
 	h.lastWarning = row.LastWarning
 	h.paidUntil = row.PaidUntil

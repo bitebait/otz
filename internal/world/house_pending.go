@@ -53,11 +53,12 @@ func (g *Game) commitPendingHouseDepot(h *House, townOfPlayer bool, l *houseItem
 	plan.Eviction.ClearOnly = true
 	g.admissionWrote(plan.Owner.GUID)
 	g.admissionWroteAccount(plan.Owner.AccountID)
+	h.invalidateSave()
 	result := g.saves.rentStore.CommitHouseRent(ctx, plan)
 	if result.Outcome != persist.WorldSaveCommitted {
 		return saveResultError(result)
 	}
-	h.pending = false
+	h.setPending(false)
 	h.legacyTiles = nil
 	return nil
 }
@@ -142,7 +143,7 @@ func (g *Game) commitHouseItemRescue(h *House, l *houseItemLoad) error {
 func (g *Game) stagePendingHouseItems(st *stage, h *House, townOfPlayer bool, l *houseItemLoad) (persist.TransferBatch, error) {
 	sh := st.house(h)
 	sh.clearOnly, sh.items = true, true
-	st.after(func() { h.pending = false })
+	st.after(func() { h.setPending(false) })
 	staged := l.staged.Contents()
 	if len(staged) == 0 {
 		return st.build()

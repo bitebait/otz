@@ -20,6 +20,7 @@ func (g *Game) SetPersistence(store interface {
 	g.Players = store
 	g.Metadata = store
 	g.Moderation = store
+	g.invalidateHouseSaves()
 	g.HouseRecords = store
 	g.GuildRecords = store
 }

@@ -74,6 +74,7 @@ func (l *houseItemLoad) fail(err error) {
 
 // quarantine keeps the stored rows of a house whose load was incomplete.
 func (g *Game) quarantine(h *House, err error) {
+	h.invalidateSave()
 	h.quarantined = true
 	g.warn(fmt.Sprintf("[Error - IOMapSerialize] Items of house %d were not fully loaded and will not be saved: %v", h.id, err))
 }
@@ -658,6 +659,7 @@ func (g *Game) saveHouses() bool {
 			recs = append(recs, h.record())
 		}
 	}
+	g.invalidateHouseSaves()
 	return g.HouseRecords.SaveHouses(recs)
 }
 
@@ -710,12 +712,20 @@ func (g *Game) saveMapBinary() bool {
 	for _, id := range ids {
 		blobs = g.appendHouseBlobs(blobs, g.Houses.Get(id, false))
 	}
+	g.invalidateHouseSaves()
 	return g.HouseRecords.SaveHouseData(g.houseWorldID(), blobs)
 }
 
-func (g *Game) appendHouseBlobs(blobs []persist.HouseBlob, h *House) []persist.HouseBlob {
+func (g *Game) tileBasedHouseStorage() bool {
 	storage, ok := g.HouseRecords.(interface{ TileBasedHouseStorage() bool })
-	tileBased := ok && storage.TileBasedHouseStorage()
+	return ok && storage.TileBasedHouseStorage()
+}
+
+func (g *Game) appendHouseBlobs(blobs []persist.HouseBlob, h *House) []persist.HouseBlob {
+	return appendHouseBlobs(blobs, h, g.tileBasedHouseStorage())
+}
+
+func appendHouseBlobs(blobs []persist.HouseBlob, h *House, tileBased bool) []persist.HouseBlob {
 	var w otb.PropWriteStream
 	for _, t := range h.tiles {
 		saveTile(&w, t)
@@ -769,33 +779,31 @@ func (g *Game) saveMapRelational() bool {
 	for _, id := range g.Houses.IDs() {
 		tiles, rows = appendHouseRows(tiles, rows, g.Houses.Get(id, false))
 	}
+	g.invalidateHouseSaves()
 	return g.HouseRecords.SaveTiles(g.houseWorldID(), tiles, rows)
 }
 
 func appendHouseRows(tiles []persist.TileRow, rows []persist.TileItemRow, h *House) ([]persist.TileRow, []persist.TileItemRow) {
 	for _, t := range h.tiles {
-		tr, ir, stored := saveItems(uint32(len(tiles)), h.id, t)
-		if stored {
-			tiles = append(tiles, tr)
-			rows = append(rows, ir...)
+		id, start := uint32(len(tiles)), len(rows)
+		rows = appendTileItems(rows, id, t)
+		if len(rows) != start {
+			tiles = append(tiles, persist.TileRow{ID: id, HouseID: h.id, Pos: t.pos})
 		}
 	}
 	return tiles, rows
 }
 
 // Assign SIDs from 1 separately for each tile. Top-level rows have PID 0.
-func saveItems(tileID, houseID uint32, t *Tile) (persist.TileRow, []persist.TileItemRow, bool) {
-	if t.ThingCount() == 0 {
-		return persist.TileRow{}, nil, false
-	}
+func appendTileItems(rows []persist.TileItemRow, tileID uint32, t *Tile) []persist.TileItemRow {
 	type stackEntry struct {
 		c   *Item
 		sid int32
 	}
-	var rows []persist.TileItemRow
 	var stack []stackEntry
+	start := len(rows)
 	add := func(it *Item, parentID int32) {
-		sid := int32(len(rows) + 1)
+		sid := int32(len(rows) - start + 1)
 		rows = append(rows, serializeTileItem(it, tileID, sid, parentID))
 		if it.IsContainer() {
 			stack = append(stack, stackEntry{it, sid})
@@ -814,14 +822,12 @@ func saveItems(tileID, houseID uint32, t *Tile) (persist.TileRow, []persist.Tile
 			add(child, entry.sid)
 		}
 	}
-	if len(rows) == 0 {
-		return persist.TileRow{}, nil, false
-	}
-	return persist.TileRow{ID: tileID, HouseID: houseID, Pos: t.pos}, rows, true
+	return rows
 }
+
 func serializeTileItem(it *Item, tileID uint32, sid, parentID int32) persist.TileItemRow {
 	var w otb.PropWriteStream
 	it.SerializeAttr(&w)
 	return persist.TileItemRow{TileID: tileID, SID: sid, PID: parentID, ItemType: int32(it.ID),
-		Count: int32(it.SubType()), Attrs: append([]byte(nil), w.Bytes()...)}
+		Count: int32(it.SubType()), Attrs: w.Bytes()}
 }

@@ -686,6 +686,7 @@ func (g *Game) reloadConfig() bool {
 	} else {
 		g.Config = nc
 	}
+	g.refreshHouseSaveScope()
 	if !datapack.HousePriceChanged(oldPrice, nc.Number(config.HousePrice)) {
 		return true
 	}

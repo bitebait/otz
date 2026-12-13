@@ -173,6 +173,7 @@ func (g *Game) queueSessionTransfer(id persist.SessionWriteID, reserved bool, pr
 			epoch = g.saves.durable.links.epoch
 			g.saves.session.owners = batchKeys(&batch)
 			g.invalidateTransferAdmissions(batch)
+			g.invalidateTransferHouses(batch.Houses)
 			return batch
 		},
 		finish: func(result persist.WorldSaveResult) {
