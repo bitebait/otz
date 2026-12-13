@@ -47,6 +47,7 @@
 - **Lua diagnostics:** missing Lua API logs now identify the source file, line, API name, and callback when known, with each Lua VM summarizing repeats and errors beyond 256 distinct keys that it suppresses in a 60-second window. The VM logs the summary on its next diagnostic after the window expires or at shutdown.
 - Console timestamps use `HH:MM:SS`, and log files and chat channel logs use `DD/MM/YYYY HH:MM:SS`. Item authorship dates keep their original format.
 - The `outputLog` setting accepts short file names, and `--check` applies the same rule. An empty value, `0`, `false` and `no` disable the output log. An installation that uses a file literally named `false` must rename it or give a path.
+- The `--log` help and the operations guides in English, Spanish, and Portuguese describe the short names, the values that disable the output log, and the log date format.
 - Startup lists of local addresses and bound ports use a comma and a space instead of tabs.
 - The shutdown messages read `Preparing to shut down the server...`, ending with `... done.` or `... failed.`.
 - The ready line reads `>> All systems ready, starting server...` and the map descriptions header has no trailing space. Scripts that match the old console wording must follow.

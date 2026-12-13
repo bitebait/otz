@@ -43,7 +43,10 @@ Network:
 Output & Runtime:
   --no-color              Disable ANSI colors.
   --runfile FILE          Write the server PID to a file while running.
-  --log FILE              Write server output to a file.
+  --log FILE              Write server output to FILE.
+                          Relative paths use logsDirectory.
+                          Absolute paths are used as given.
+                          0, false, no, or an empty value turn it off.
 
 Environment:
   NO_COLOR or CI set to a non-empty value, and TERM=dumb, disable colors.

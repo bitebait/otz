@@ -39,11 +39,20 @@ Configure these optional controls in `config.lua` or in the production profile. 
 
 - `maxPacketsPerSecond` limits complete client frames per session. A session that goes over that limit is closed.
 - `maxConnectionsPerIP` and `maxConnections` limit concurrent connections across all ports. The server reserves a slot before the handshake and releases it on close. Allow for players sharing one public IP.
+- Start `maxConnections` from measured use. It counts login, game, and status connections together, and a connection past the limit is closed at once. One public VPS profile uses `maxConnections = 640`, `maxConnectionsPerIP = 4`, and `maxPacketsPerSecond = 40`. Treat these as a starting point and adjust after a load test.
+- Set `managerPort = 0` in `config.lua` to turn the Manager protocol off. The startup log then shows `> Manager protocol disabled (managerPort = 0).` Any other value keeps the Manager on loopback only.
 - The connection-rate table tracks at most 65,536 client addresses at once. When it is full after a sweep, new untracked addresses are refused without evicting tracked history or active blocks, and a warning is logged at most once a minute.
 - `firstPacketTimeoutMs` covers the first complete frame, including any PROXY header. `readTimeoutMs` and `writeTimeoutMs` set subsequent I/O deadlines.
 - With `proxyProtocol` enabled, `proxyTrustedCIDRs` defines which proxies may supply the client IP used for connection limits and bans. Test login through the proxy before going live.
 - Use login throttling and the Account Manager quota when you allow in-game registration. See the settings in `deploy/config.production.lua` and the password guidance above. The quota tracks at most 65,536 addresses at once; while that table is full, new addresses cannot create accounts until older entries leave the window.
 - A failed RSA decryption closes that connection. The first warning for an address is written at once. The same failure for that address is then logged at most once a minute, and a different failure is still logged immediately.
+
+## Logs and console
+
+- `outputLog` in `config.lua`, or `--log=FILE` on the command line (which wins), copies the server output to a file. A relative name is created inside `logsDirectory`; a path that starts with `/` or a drive letter such as `C:` is used as it is. Short names such as `a` or `ab` are valid, and `otz --check` applies the same rule.
+- An empty value, `0`, `false`, and `no` turn the output file off. If you used a file literally named `false`, `no`, or `0`, rename it or write the setting as `./false`, `./no`, or `./0`.
+- Console lines start with `[HH:MM:SS]`. Log files (the output log and `admin.log`) and chat channel logs start with `[DD/MM/YYYY HH:MM:SS]`, in 24-hour server local time with zero padding. Scripts that read logs must parse that format, for example `%d/%m/%Y %H:%M:%S`. Item authorship dates inside the game keep their original `D/M/YYYY H:M:S` format.
+- Startup lists of addresses and ports use a comma and a space. The ready line is `>> All systems ready, starting server...`, and shutdown prints `Preparing to shut down the server...` and then `... done.` or `... failed.` Update any monitor that matches the old console wording.
 
 ## Try Docker Compose locally
 
@@ -133,7 +142,7 @@ Starting points for a small datapack, the same as in `.env.example`. Leave headr
 
 1. Start with a limit that fits the host budget. With Compose, set `OTZ_GOMEMLIMIT` in `.env` and apply it with `docker compose up -d otz`. With systemd, run `sudo systemctl edit otz`, add `Environment=GOMEMLIMIT=768MiB` under `[Service]`, and restart the service. For a foreground test, run `GOMEMLIMIT=768MiB ./otz --config config.lua`. These examples use `768MiB` from the first row. Use the value that fits your host.
 2. Measure on the target host using a copy of your datapack and the expected player load. Include map startup, saves, and house rent. Record process or container memory peaks for OTZ and the database, and compare the Go memory, GC cycle rate, and pause buckets from [Monitoring](#monitoring). See [Local benchmarks](../../CONTRIBUTING.md#local-benchmarks) for a repeatable load test.
-3. If the live heap approaches the limit and GC runs more often or pauses worsen, raise the limit only if the host has spare memory. If the host is running short of memory, lower the limit in small steps only while there's room above the live heap. Repeat the same run after each change. If neither adjustment leaves enough headroom, reduce other memory use or add capacity.
+3. If the live heap approaches the limit and GC runs more often or pauses worsen, raise the limit only if the host has spare memory. If the host is running short of memory, lower the limit in small steps only while there's room above the live heap. Repeat the same run after each change. If neither adjustment leaves enough headroom, reduce other memory use or add capacity. Change one setting at a time. Compare GC cycle rates, pauses, and CPU in [Monitoring](#monitoring), and keep `GOMEMLIMIT` as a safety limit when tuning manually.
 
 ### Operation
 

@@ -39,11 +39,20 @@ Configura estos controles opcionales en `config.lua` o en el perfil de producci�
 
 - `maxPacketsPerSecond` limita los paquetes completos del cliente por sesión. El servidor cierra la sesión que supera el límite.
 - `maxConnectionsPerIP` y `maxConnections` limitan las conexiones simultáneas en todos los puertos. El servidor reserva una plaza antes de la conexión inicial y la libera cuando se cierra. Deja margen para jugadores que comparten la misma IP pública.
+- Parte de `maxConnections` con datos medidos. Cuenta juntas las conexiones de login, juego y estado, y una conexión que pasa del límite se cierra de inmediato. Un perfil de VPS pública usa `maxConnections = 640`, `maxConnectionsPerIP = 4` y `maxPacketsPerSecond = 40`. Tómalos como punto de partida y ajústalos tras una prueba de carga.
+- Define `managerPort = 0` en `config.lua` para apagar el protocolo Manager. El log de arranque muestra entonces `> Manager protocol disabled (managerPort = 0).` Cualquier otro valor deja el Manager solo en loopback.
 - La tabla que controla la frecuencia de conexiones registra hasta 65.536 direcciones IP. Si sigue llena tras la depuración, el servidor rechaza las conexiones de direcciones nuevas, conserva el historial y los bloqueos vigentes, y registra un aviso como máximo una vez por minuto.
 - `firstPacketTimeoutMs` abarca el primer paquete completo, incluida la cabecera PROXY si se usa. `readTimeoutMs` y `writeTimeoutMs` fijan los plazos de lectura y escritura posteriores.
 - Con `proxyProtocol` activado, `proxyTrustedCIDRs` indica qué proxies pueden enviar la IP del cliente para aplicar los límites de conexión y baneos. Prueba el login a través del proxy antes de abrir el servidor.
 - Limita los intentos de login y aplica la cuota del Account Manager si permites el registro en el juego. Consulta los ajustes de `deploy/config.production.lua` y las indicaciones sobre contraseñas. La cuota rastrea como máximo 65.536 direcciones a la vez; mientras esa tabla esté llena, las direcciones nuevas no pueden crear cuentas hasta que las entradas antiguas salgan de la ventana.
 - Si falla el descifrado RSA, esa conexión se cierra. El primer aviso de una dirección se escribe al momento. El mismo fallo en esa dirección se anota en el log como máximo una vez por minuto, y un fallo distinto se anota enseguida.
+
+## Logs y consola
+
+- `outputLog` en `config.lua`, o `--log=FILE` en la línea de comandos (que prevalece), copia la salida del servidor a un archivo. Un nombre relativo se crea dentro de `logsDirectory`; una ruta que empieza con `/` o con una letra de unidad como `C:` se usa tal cual. Los nombres cortos como `a` o `ab` son válidos, y `otz --check` aplica la misma regla.
+- Un valor vacío, `0`, `false` y `no` apagan el archivo de salida. Si usabas un archivo llamado literalmente `false`, `no` o `0`, renómbralo o escribe el ajuste como `./false`, `./no` o `./0`.
+- Las líneas de la consola empiezan con `[HH:MM:SS]`. Los archivos de log (el de salida y `admin.log`) y los logs de canales de chat empiezan con `[DD/MM/YYYY HH:MM:SS]`, en hora local del servidor de 24 horas y con ceros a la izquierda. Los scripts que leen logs deben interpretar ese formato, por ejemplo `%d/%m/%Y %H:%M:%S`. Las fechas de autoría de los ítems dentro del juego conservan su formato original `D/M/YYYY H:M:S`.
+- Las listas de direcciones y puertos del arranque usan coma y espacio. La línea de listo es `>> All systems ready, starting server...`, y el apagado muestra `Preparing to shut down the server...` y luego `... done.` o `... failed.` Actualiza cualquier monitor que busque el texto antiguo de la consola.
 
 ## Probar Docker Compose en local
 
@@ -133,7 +142,7 @@ Puntos de partida para un datapack pequeño, los mismos de `.env.example`. Deja 
 
 1. Empieza con un límite que encaje en la memoria disponible. Con Compose, define `OTZ_GOMEMLIMIT` en `.env` y aplica el cambio con `docker compose up -d otz`. Con systemd, ejecuta `sudo systemctl edit otz`, añade `Environment=GOMEMLIMIT=768MiB` en `[Service]` y reinicia el servicio. Para una prueba en primer plano, ejecuta `GOMEMLIMIT=768MiB ./otz --config config.lua`. Los ejemplos usan los `768MiB` de la primera fila. Elige el valor que se ajuste a tu equipo.
 2. Mide en el equipo de destino con una copia de tu datapack y la carga de jugadores prevista. Incluye la carga del mapa, los guardados y el cobro de alquileres. Registra los picos de memoria del proceso o contenedor de OTZ y de la base de datos. Consulta [Monitoreo](#monitoreo) para comparar la memoria de Go, la frecuencia de recolección y los intervalos de pausas. Las [pruebas de rendimiento locales](../../CONTRIBUTING.md#local-benchmarks) explican cómo repetir la misma carga.
-3. Si el heap vivo se acerca al límite y el recolector actúa más a menudo o las pausas empeoran, sube el límite solo si queda memoria libre en el equipo. Si falta memoria, bájalo en pasos pequeños mientras quede margen por encima del heap vivo. Repite la misma prueba después de cada cambio. Si sigues sin margen, reduce el consumo de otros procesos o amplía la memoria disponible.
+3. Si el heap vivo se acerca al límite y el recolector actúa más a menudo o las pausas empeoran, sube el límite solo si queda memoria libre en el equipo. Si falta memoria, bájalo en pasos pequeños mientras quede margen por encima del heap vivo. Repite la misma prueba después de cada cambio. Si sigues sin margen, reduce el consumo de otros procesos o amplía la memoria disponible. Cambia un ajuste a la vez. Compara la frecuencia de recolección, las pausas y la CPU en [Monitoreo](#monitoreo), y conserva `GOMEMLIMIT` como límite de seguridad al ajustar a mano.
 
 ### Operación
 
