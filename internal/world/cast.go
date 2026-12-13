@@ -213,6 +213,10 @@ func (g *Game) loginViewer(req LoginRequest, client GameClient) {
 		client.DisconnectClient(0x14, fmt.Sprintf("The cast reached the maximum viewer limit (%d).", limit))
 		return
 	}
+	if !g.publicationAllowed(client, nil) {
+		client.DisconnectClient(0x14, loginAdmissionClosed)
+		return
+	}
 	if g.castViewers == nil {
 		g.castViewers = make(map[SessionClient]*castViewer)
 	}
@@ -225,6 +229,7 @@ func (g *Game) loginViewer(req LoginRequest, client GameClient) {
 	g.castViewers[client] = v
 	p.cast.viewers = append(p.cast.viewers, v)
 	g.publishCasts()
+	g.markConnectionPublished(client)
 	client.AcceptViewer(p.id)
 	client.SendAddCreature(&p.Creature, p.Position(), uint32(p.tile.clientIndexOfCreature(p, &p.Creature)))
 	if c := g.chatGetPrivateChannel(p); c != nil {

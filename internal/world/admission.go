@@ -89,6 +89,7 @@ type admissionAttempt struct {
 	replacing     bool
 	predecessors  []*admissionAttempt
 	published     bool
+	holdReconnect bool
 	waitingOwner  bool
 	writingOrphan bool
 	placing       bool
@@ -347,6 +348,7 @@ func (g *Game) endAdmission(a *admissionAttempt) {
 			p.isConnecting = p.pendingReconnects != 0
 		}
 	}
+	g.noteAttemptEnded(a)
 }
 
 func refuseLogin(req LoginRequest, client GameClient, message string) {

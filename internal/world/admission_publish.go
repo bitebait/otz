@@ -115,6 +115,10 @@ func (g *Game) publishAdmission(a *admissionAttempt) {
 		g.endAdmission(a)
 		return
 	}
+	if g.barrierOn() && !g.clientMayAttempt(client) {
+		g.refuseAdmission(a, loginAdmissionClosed)
+		return
+	}
 	player := g.newPlayer(req.Identity.Name, client)
 	player.name = p.name
 	player.setID()
@@ -192,6 +196,10 @@ func (g *Game) reconnectAdmission(a *admissionAttempt, result admissionResult) {
 }
 
 func (g *Game) scheduleAdmissionReconnect(a *admissionAttempt, p *Player) {
+	if g.barrierOn() {
+		g.scheduleBarrierReconnect(a, p)
+		return
+	}
 	if a.replacing || !g.cfgBool(config.ReplaceKickOnLogin) {
 		g.refuseAdmission(a, loginDuplicate)
 		return

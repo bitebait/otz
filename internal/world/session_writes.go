@@ -120,7 +120,7 @@ func (g *Game) pumpSessionWrites() {
 		if write.prepare != nil {
 			write.payload = write.prepare()
 			if write.payload == nil {
-				s.publish(write, persist.WorldSaveResult{Outcome: persist.WorldSaveRolledBack})
+				g.publishSessionResult(write, persist.WorldSaveResult{Outcome: persist.WorldSaveRolledBack})
 				g.wakeAdmissions()
 				continue
 			}
@@ -133,7 +133,7 @@ func (g *Game) pumpSessionWrites() {
 			} else {
 				g.saves.active.CompareAndSwap(job, nil)
 			}
-			s.publish(write, job.result)
+			g.publishSessionResult(write, job.result)
 			g.pumpSessionWrites()
 			g.wakeAdmissions()
 		})
@@ -142,11 +142,14 @@ func (g *Game) pumpSessionWrites() {
 	g.finishSessionDrain()
 }
 
-func (s *sessionWrites) publish(write sessionMutation, result persist.WorldSaveResult) {
+func (g *Game) publishSessionResult(write sessionMutation, result persist.WorldSaveResult) {
+	s := &g.saves.session
 	s.completing = true
 	write.finish(result)
 	s.completing = false
 	s.inFlight = nil
+	// Finish callbacks observe the write while it is still in flight. Recompute after it is cleared.
+	g.recomputeDrains()
 }
 
 func (g *Game) drainSessionWrites(done func(error)) {
@@ -176,6 +179,7 @@ func (g *Game) finishSessionDrain() {
 	drain := s.drain
 	s.drain = nil
 	result := errors.Join(g.saves.failure, err)
+	g.observeSessionDrain(result)
 	if g.queue == nil {
 		drain(result)
 	} else {
@@ -219,6 +223,9 @@ func (g *Game) writePlayerPresenceThen(p *Player, visible bool, done func()) {
 		target:  persist.PresenceWrite{Online: count},
 	}
 	writes.presence[p.guid] = presence
+	if g.barrierOn() {
+		g.holdTicketPresence(p)
+	}
 	if !g.enqueuePresence(presence, done) {
 		g.finishPresence(presence, persist.WorldSaveResult{Outcome: persist.WorldSaveRolledBack, Err: persist.ErrSessionWriterFull})
 		done()
@@ -233,6 +240,11 @@ func (g *Game) enqueuePresence(presence *sessionPresence, done func()) bool {
 }
 
 func (g *Game) finishPresence(presence *sessionPresence, result persist.WorldSaveResult) {
+	if g.barrierOn() {
+		if p := g.playerByGUID(presence.id.GUID); p != nil {
+			g.releaseTicketPresence(p, result.Outcome)
+		}
+	}
 	guid := presence.id.GUID
 	writes := &g.saves.session
 	if writes.presence[guid] != presence {

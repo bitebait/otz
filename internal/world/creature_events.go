@@ -92,6 +92,7 @@ func (c *Creature) onRemovedCreature() {
 	c.removed = true
 	if c.player != nil {
 		c.player.removeList()
+		c.player.g.forgetBarrierSession(c.player)
 	}
 }
 

@@ -30,6 +30,10 @@ const (
 
 // Login handles a player or cast viewer login request.
 func (g *Game) Login(req LoginRequest, client GameClient) {
+	if g.barrierOn() && !g.clientMayAttempt(client) {
+		refuseLogin(req, client, loginAdmissionClosed)
+		return
+	}
 	if g.admissions != nil && req.Mode != LoginViewer {
 		g.requestAdmission(req, client)
 		return
@@ -64,6 +68,10 @@ func (g *Game) Login(req LoginRequest, client GameClient) {
 		return
 	}
 	if existing.client != nil {
+		if g.barrierOn() {
+			g.scheduleDirectBarrierReconnect(existing, req, client)
+			return
+		}
 		if !g.cfgBool(config.ReplaceKickOnLogin) {
 			client.DisconnectClient(0x14, "You are already logged in.")
 			return
@@ -282,6 +290,11 @@ func (g *Game) finishLogin(p *Player, req LoginRequest, client GameClient) {
 		g.ClientDetached(p.id, client)
 		return
 	}
+	if !g.publicationAllowed(client, p) {
+		g.rejectLogin(p)
+		return
+	}
+	g.markPublished(client, p)
 	client.Accept(p.id, p.IsAccountManager())
 }
 
@@ -377,11 +390,20 @@ func (g *Game) connect(playerID uint32, req LoginRequest, client GameClient) {
 }
 
 func (g *Game) attachLogin(p *Player, req LoginRequest, client GameClient) {
+	if !g.publicationAllowed(client, p) {
+		client.DisconnectClient(0x14, loginAdmissionClosed)
+		return
+	}
+	g.publishLoginFrame(p, req, client)
+}
+
+// publishLoginFrame binds the client and sends its login view before this queue pass returns.
+func (g *Game) publishLoginFrame(p *Player, req LoginRequest, client GameClient) {
 	p.setClient(client)
+	g.markPublished(client, p)
 	client.Accept(p.id, p.IsAccountManager())
 	p.sendCreatureAppear(&p.Creature)
-	p.os, p.version = req.OS, req.Version
-	p.ip = req.IP
+	p.os, p.version, p.ip = req.OS, req.Version, req.IP
 	p.lastLoad = g.now()
 	p.lastLogin = max(g.nowSeconds(), p.lastLogin+1)
 }

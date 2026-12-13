@@ -369,6 +369,7 @@ func (g *Game) advanceAdmission(a *admissionAttempt, canPlace bool) bool {
 			g.stopEvent(a.reconnect)
 			a.reconnect = 0
 		}
+		a.holdReconnect = false
 		a.result, a.liveID, a.replacing = nil, 0, false
 		if !g.routeAdmission(a) {
 			g.endAdmission(a)

@@ -64,6 +64,7 @@ func (g *Game) SetEventScheduler(s eventScheduler) {
 
 type stateData struct {
 	admissions    *admissionQueue
+	barrier       *admissionBarrier
 	sched         eventScheduler
 	loc           *time.Location
 	trace         func(step string)
