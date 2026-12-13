@@ -96,3 +96,41 @@ func TestRunWithoutServicesReturnsIndeterminateSave(t *testing.T) {
 		t.Errorf("the failed shutdown is not one whole line:\n%s", out)
 	}
 }
+
+func TestStartupSummaryLinesAndExtras(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const file = "example.sqlite"
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := db.Open(db.Options{Type: "sqlite", File: file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	for _, tc := range []struct {
+		name, config, extras string
+		metrics              *metricsServer
+	}{
+		{name: "no extras", config: "enableCast = false", extras: "none"},
+		{
+			name: "extras enabled", config: "enableCast = true; autoLootEnabled = true; loginBlockSameProtocol = true",
+			extras: "AutoLoot, Cast, Metrics, Anti-exploit", metrics: &metricsServer{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(config.DefaultFile, []byte(tc.config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := config.Load(config.DefaultFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out strings.Builder
+			s := &Server{Config: cfg, DB: h, Services: &server.Manager{}, out: newConsole(&out), bootStarted: time.Now(), metrics: tc.metrics}
+			s.printStartupSummary()
+			requireInOrder(t, out.String(), "\nListening: none listening\nDatabase: sqlite | Map: ",
+				"\nBoot: ", " | Go heap: ", " MiB\nExtras: "+tc.extras+"\n")
+		})
+	}
+}

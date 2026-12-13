@@ -10,8 +10,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"runtime"
 	"runtime/debug"
+	"runtime/metrics"
 	"slices"
 	"strings"
 	"syscall"
@@ -132,11 +132,11 @@ func (s *Server) printStartupSummary() {
 	if len(extras) == 0 {
 		extras = append(extras, "none")
 	}
-	var memory runtime.MemStats
-	runtime.ReadMemStats(&memory)
+	heap := [...]metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(heap[:])
 	s.out.printf("\nListening: %s\nDatabase: %s | Map: %s\nBoot: %s | Go heap: %.1f MiB\nExtras: %s\n",
 		listeners, s.DB.Engine(), cfg.String(config.MapName), time.Since(s.bootStarted).Round(time.Millisecond),
-		float64(memory.HeapAlloc)/(1024*1024), strings.Join(extras, ", "))
+		float64(heap[0].Value.Uint64())/(1024*1024), strings.Join(extras, ", "))
 	if s.sqliteAutoInitialized && cfg.Bool(config.AccountManager) {
 		s.out.line("First run: Account Manager enabled (account 1, password 1)")
 	}
