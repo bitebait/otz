@@ -22,7 +22,7 @@ Necesitas un cliente 8.60. Para compilar desde el código fuente, instala Git y 
 
 Si prefieres otro nombre de archivo SQLite, copia `config.lua.dist` a `config.lua`, ajusta `sqlFile` y ejecuta `./otz --init-sqlite local.s3db` (`.\otz.exe --init-sqlite local.s3db`).
 
-Ejecuta `./otz --help` para ver todas las opciones. Las opciones con valor admiten `--opción VALOR` y `--opción=VALOR`. Los colores, el archivo de PID y el idioma de las sugerencias de `--check` están en [Operación](docs/es/OPERATIONS.md#opciones-de-línea-de-comandos).
+Ejecuta `./otz --help` para ver todas las opciones. Las opciones con valor admiten `--opción VALOR` y `--opción=VALOR`. Si el valor contiene `=`, usa la forma separada (`--config profiles/a=b.lua`). Los colores, el archivo de PID y el idioma de las sugerencias de `--check` están en [Operación](docs/es/OPERATIONS.md#opciones-de-línea-de-comandos).
 
 ### 2. Probar en un servidor TFS 0.4 ya existente
 
@@ -44,7 +44,7 @@ El modo espectador Cast viene activado en `config.lua.dist` (`enableCast = true`
 
 Además de conservar las reglas de juego de TFS 0.4, OTZ corrige fallos conocidos heredados del servidor original:
 
-1. **Seguridad:** cierra inyección de código Lua, fallos de escape SQL, desbordamientos de búfer y lecturas de paquetes o mapas malformados.
+1. **Seguridad:** corrige la inyección de código Lua, los fallos de escape SQL, desbordamientos de búfer y lecturas de paquetes o mapas malformados.
 2. **Objetos y economía:** intercambios, casas, banco, correo offline y guerras se guardan de forma atómica; los cobros de oro y compras en NPC validan el pago antes de entregar nada; los objetos en contenedores retirados del mapa se rescatan a la casa o depot al arrancar.
 3. **Estabilidad:** recargar vocaciones, `config.lua`, mods o eventos no tumba el servidor, con protecciones frente a bucles de NPC o teletransporte y divisiones por cero.
 4. **Baneos, casas y GMs:** los baneos validan el personaje guardado en la base, las listas de casa y camas vuelven a comprobar permisos al editar o acostarse, las criaturas invisibles y GMs en *ghost mode* permanecen ocultos, y Admin exige cifrado y acceso local.

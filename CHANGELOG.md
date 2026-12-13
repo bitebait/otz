@@ -16,7 +16,7 @@
 - Player login and logout lines are written to the server console when displayPlayersLogging is enabled.
 - OTClientv8 8.60 can read Cast join, leave, and viewer rename notices and guild war score notices in red, with no sender prefix.
 - `--check` reports independent item and map problems with source locations and keeps checking other datapack resources after a load failure. Content diagnostics from item and map inspection use the `datapack` group. An unreadable or missing map file and an item file whose name differs only by case remain in the `paths` group. When `items.xml` is missing or unreadable and `items.otb` is valid, the check reports `WARN datapack` and continues with the OTB catalog.
-- PID files now accept short paths such as `r` and `ab`. The exact values `""`, `"0"`, `"false"`, and `"no"` disable PID file creation. Startup continues and warns with the path and reason if the PID cannot be written.
+- PID files now accept short paths such as `r` and `ab`. In `runFile`, the exact values `""`, `"0"`, `"false"`, and `"no"` disable PID file creation. On the command line use `--runfile=0`; an empty `--runfile=` keeps the setting. Startup continues and warns with the path and reason if the PID cannot be written.
 - Console output uses color on interactive terminals for help headings, check results, and server status. `--no-color`, `NO_COLOR`, `CI`, and `TERM=dumb` disable it, and log files stay plain.
 - Command-line options with values accept `--flag VALUE` and `--flag=VALUE`. `--help` groups options by purpose and lists the environment variables that affect output.
 - Run `bash deploy/docker-local.sh` to start OTZ and MariaDB for a local test. Login and game ports are published on loopback, and the database is kept between runs.
@@ -53,8 +53,8 @@
 - **Extended opcodes:** a client extended opcode (`0x32`) longer than 8192 bytes, or beyond 32 admissions per second with a burst of 64, is discarded before the game queue and the connection stays open. A short header or a length past the frame still closes the session. Fight modes (`0xA0`) are unchanged.
 - **Lua diagnostics:** missing Lua API logs now identify the source file, line, API name, and callback when known, with each Lua VM summarizing repeats and errors beyond 256 distinct keys that it suppresses in a 60-second window. The VM logs the summary on its next diagnostic after the window expires or at shutdown.
 - Console timestamps use `HH:MM:SS`, and log files and chat channel logs use `DD/MM/YYYY HH:MM:SS`. Item authorship dates keep their original format.
-- The `outputLog` setting accepts short file names, and `--check` applies the same rule. An empty value, `0`, `false` and `no` disable the output log. An installation that uses a file literally named `false` must rename it or give a path.
-- The `--log` help and the operations guides in English, Spanish, and Portuguese describe the short names, the values that disable the output log, and the log date format.
+- The `outputLog` setting accepts short file names, and `--check` applies the same rule. In `outputLog`, an empty value, `0`, `false` and `no` disable the output log. On the command line use `--log=0`; an empty `--log=` keeps the setting. An installation that uses a file literally named `false` must rename it or give a path.
+- The operations guides in English, Spanish, and Portuguese describe the short names, the values that disable the output log, and the log date format. The `--log` help explains relative and absolute paths and the values that disable the file.
 - Startup lists of local addresses and bound ports use a comma and a space instead of tabs.
 - The shutdown messages read `Preparing to shut down the server...`, ending with `... done.` or `... failed.`.
 - The ready line reads `>> All systems ready, starting server...` and the map descriptions header has no trailing space. Scripts that match the old console wording must follow.

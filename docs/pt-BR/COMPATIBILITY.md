@@ -34,7 +34,7 @@ Mantendo as regras esperadas de jogo do TFS 0.4, o OTZ corrige defeitos herdados
 
 | Área | O que falhava no TFS 0.4 | Como o OTZ resolve |
 |---|---|---|
-| **Injeção de código Lua** | Texto digitado pelo jogador em livros, reportes, opcodes estendidos, talkactions e scripts de NPC entrava direto como código Lua. | Trata a entrada do jogador como dado (texto), nunca como código executável. |
+| **Injeção de código Lua** | Texto digitado pelo jogador em livros, relatórios de bug, opcodes estendidos, talkactions e scripts de NPC entrava direto como código Lua. | Trata a entrada do jogador como dado (texto), nunca como código executável. |
 | **SQL injection e escape** | Consultas montadas por concatenação, escape truncado no SQLite e curingas `LIKE` (`%`/`_`) sem escape em buscas de contas, personagens e guildas. | Usa gravações parametrizadas, escape seguro, rejeição de bytes inválidos e comparação literal de curingas no SQLite. |
 | **Estouros de buffer e pacotes malformados** | Buffers fixos em MOTD e salvamento, leitura além do fim do pacote (como no autowalk) e recursão sem limite em mapas OTBM e mochilas. | Valida tamanho de cada pacote e limite de leitura em mapas e contêineres, encerrando sessões com pacotes truncados. |
 | **Dupes em trocas, casas, banco e correio** | Salvamentos separados permitiam duplicar itens ou ouro em trocas, vendas de casa, transferências bancárias, correio offline e guerras; personagens com `save = 0` ainda moviam itens. | Grava todas as partes numa transação atômica, checa estouro de saldo, desfaz em caso de erro e bloqueia transferências de personagens congelados (`save = 0`). |

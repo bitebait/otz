@@ -34,7 +34,7 @@ While preserving expected TFS 0.4 gameplay, OTZ fixes defects inherited from the
 
 | Area | What was broken in TFS 0.4 | How OTZ handles it |
 |---|---|---|
-| **Lua code injection** | Player text from books, bug reports, extended opcodes, talkactions, and NPC scripts was interpolated directly as Lua code. | Treats player input as data (text), never as executable code. |
+| **Lua code injection** | Player text from books, bug reports, extended opcodes, talkactions, and NPC scripts was inserted directly as Lua code. | Treats player input as data (text), never as executable code. |
 | **SQL injection & escaping** | String-concatenated queries, truncated SQLite escaping, and unescaped `LIKE` wildcards (`%`/`_`) in account, player, and guild lookups. | Uses parameterized writes, bounds-safe escaping, invalid-byte rejection, and literal wildcard matching in SQLite. |
 | **Buffer overflows & malformed packets** | Fixed stack buffers in MOTD and saves, packet reads past message end (such as autowalk), and unbounded OTBM map/container recursion. | Checks packet lengths and map/container depth limits strictly, closing sessions on truncated packets. |
 | **Trade, house, bank & mail dupes** | Separate non-atomic saves allowed duplicating items or gold in trades, house sales, bank transfers, offline mail, and guild wars; `save = 0` characters could still move items. | Commits all sides in one atomic transaction, guards against balance overflow, rolls back on error, and blocks transfers for frozen (`save = 0`) characters. |

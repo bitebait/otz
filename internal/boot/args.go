@@ -50,9 +50,9 @@ Output & Runtime:
   --no-color              Disable ANSI colors.
   --runfile FILE          Write the server PID to a file while running.
   --log FILE              Write server output to FILE.
-                          Relative paths use logsDirectory.
-                          Absolute paths are used as given.
-                          0, false, no, or an empty value turn it off.
+                          Relative: under logsDirectory. Absolute: as given.
+                          0, false, or no turn it off.
+                          An empty value keeps the config.lua setting.
 
 Environment:
   NO_COLOR or CI set to a non-empty value, and TERM=dumb, disable colors.
@@ -65,7 +65,7 @@ First run:
 
 Examples:
   Options with a value accept both --flag VALUE and --flag=VALUE.
-  otz --check --config server.lua
+  If a value contains =, use --flag VALUE (--config a=b.lua).
   otz --config=server.lua --login-port=7171
 `
 
