@@ -362,6 +362,23 @@ func TestPreparedGlobalSaveStaysClosedAfterFailedCommit(t *testing.T) {
 }
 
 func TestPreparedGlobalSaveCancelsWhenShutdownStarts(t *testing.T) {
+	cases := []struct {
+		name  string
+		start func(g *Game)
+	}{
+		{"shutdown persistence", func(g *Game) { g.BeginShutdownPersistence(func(error) {}) }},
+		{"indeterminate save", func(g *Game) {
+			g.reportSaveFailure(&saveJob{result: persist.WorldSaveResult{
+				ID: 1, Outcome: persist.WorldSaveIndeterminate, Err: errors.New("injected world save result"),
+			}})
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) { runPreparedShutdownCancel(t, tc.start) })
+	}
+}
+
+func runPreparedShutdownCancel(t *testing.T, start func(g *Game)) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newPreparedSave(t, persist.WorldSaveCommitted)
 		entered, release := h.holdIndex()
@@ -378,7 +395,7 @@ func TestPreparedGlobalSaveCancelsWhenShutdownStarts(t *testing.T) {
 		var hadCancel, cancelLeft bool
 		if !h.q.Post(func() {
 			hadCancel = h.g.saves.monsterPrepCancel != nil
-			h.g.BeginShutdownPersistence(func(error) {})
+			start(h.g)
 			cancelLeft = h.g.saves.monsterPrepCancel != nil
 			close(shutdownDone)
 		}) {

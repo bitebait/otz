@@ -263,6 +263,7 @@ func (g *Game) reportSaveFailure(job *saveJob) {
 		g.saves.failure = err
 		pending := g.saves.pending
 		g.saves.pending = nil
+		g.dropMonsterPrep()
 		g.putState(GAMESTATE_SHUTDOWN)
 		if pending != nil && pending.finish != nil {
 			pending.finish(err)
