@@ -492,7 +492,7 @@ func TestChatLogIncludesChannelMessages860(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "[23/11/2026 9:5:7] Alice: text\n"; string(data) != want {
+	if want := "[23/11/2026 09:05:07] Alice: text\n"; string(data) != want {
 		t.Fatalf("Help.log: %q expected %q", data, want)
 	}
 }

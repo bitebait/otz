@@ -66,20 +66,18 @@ func New(opts Options) *Logger {
 	return &Logger{opts: opts, loaded: opts.ConfigLoaded}
 }
 
-// FormatDate formats local time with unpadded fields.
-func FormatDate(t time.Time) string {
+// FormatDate formats a time as DD/MM/YYYY HH:MM:SS for log files and chat logs.
+func FormatDate(t time.Time) string { return t.Format("02/01/2006 15:04:05") }
+
+// FormatLegacyDate formats a time with unpadded fields, as the original server
+// wrote item authorship dates. The protocol and item texts depend on this shape.
+func FormatLegacyDate(t time.Time) string {
 	return strconv.Itoa(t.Day()) + "/" + strconv.Itoa(int(t.Month())) + "/" + strconv.Itoa(t.Year()) + " " +
 		strconv.Itoa(t.Hour()) + ":" + strconv.Itoa(t.Minute()) + ":" + strconv.Itoa(t.Second())
 }
 
-// CurrentTimeString pads only the seconds field.
-func CurrentTimeString(t time.Time) string {
-	s := strconv.Itoa(t.Hour()) + ":" + strconv.Itoa(t.Minute()) + ":"
-	if t.Second() < 10 {
-		s += "0"
-	}
-	return s + strconv.Itoa(t.Second())
-}
+// CurrentTimeString formats the console clock as HH:MM:SS.
+func CurrentTimeString(t time.Time) string { return t.Format("15:04:05") }
 
 func (l *Logger) path(name string) string { return l.opts.LogsDir + name }
 

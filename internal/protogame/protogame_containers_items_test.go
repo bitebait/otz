@@ -16,7 +16,6 @@ import (
 	"github.com/bitebait/otz/internal/netmsg"
 	"github.com/bitebait/otz/internal/position"
 	"github.com/bitebait/otz/internal/testclient"
-	"github.com/bitebait/otz/internal/textlog"
 	"github.com/bitebait/otz/internal/world"
 )
 
@@ -345,9 +344,10 @@ func TestTestclientThrowHelpersReachCommands(t *testing.T) {
 
 // A writable text window advertises maxLen. A read-only window advertises the text length.
 func TestPutTextWindow(t *testing.T) {
-	date := time.Date(2026, 11, 23, 9, 5, 7, 0, time.UTC).Unix()
-	// The window prints the process zone, so the expected text uses that same clock.
-	when := textlog.FormatDate(time.Unix(date, 0))
+	// The window prints the process zone, so the instant is built in that zone.
+	// The expected bytes are fixed: single-digit fields stay unpadded (0x96).
+	date := time.Date(2026, 3, 5, 9, 4, 7, 0, time.Local).Unix()
+	const when = "5/3/2026 9:4:7"
 	eq(t, "writable: maxLen, writer and date", payload(func(m *netmsg.OutputMessage) {
 		putTextWindow(m, textWindowView{WindowTextID: 7, ClientID: 0x0A2D, MaxLen: 512, CanWrite: true,
 			Text: "Dear Bob", Writer: "Ana", Date: date})

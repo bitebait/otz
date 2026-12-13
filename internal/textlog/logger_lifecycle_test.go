@@ -28,7 +28,7 @@ func TestExternalRotationAcrossMidnight(t *testing.T) {
 	io.WriteString(l, "before midnight\n")
 	now = now.Add(time.Second)
 	io.WriteString(l, "after midnight\n")
-	wantArchive := "[31/12/2026 23:59:59] before midnight\n[1/1/2027 0:0:0] after midnight\n"
+	wantArchive := "[31/12/2026 23:59:59] before midnight\n[01/01/2027 00:00:00] after midnight\n"
 	if got := read(t, path); got != wantArchive {
 		t.Fatalf("output across midnight = %q, want %q", got, wantArchive)
 	}
@@ -41,7 +41,7 @@ func TestExternalRotationAcrossMidnight(t *testing.T) {
 	}
 	console.Reset()
 	io.WriteString(l, "while closed\n")
-	if got := console.String(); got != "[0:0:00] while closed\n" {
+	if got := console.String(); got != "[00:00:00] while closed\n" {
 		t.Fatalf("console while closed = %q", got)
 	}
 	if err := l.Open(); err != nil {
@@ -51,7 +51,7 @@ func TestExternalRotationAcrossMidnight(t *testing.T) {
 	if got := read(t, archive); got != wantArchive {
 		t.Fatalf("archive after reopen = %q, want %q", got, wantArchive)
 	}
-	if got := read(t, path); got != "[1/1/2027 0:0:0] after rotation\n" {
+	if got := read(t, path); got != "[01/01/2027 00:00:00] after rotation\n" {
 		t.Fatalf("new output after reopen = %q", got)
 	}
 }
@@ -72,7 +72,7 @@ func TestReopenTruncatesOnlyOutputLog(t *testing.T) {
 	l.IFile(LogFileAdmin, "after", true)
 	l.IFile(LogFileAssertions, "after", true)
 	io.WriteString(l, "after\n")
-	if got := read(t, dir+"out.log"); got != "[5/3/2026 9:4:7] after\n" {
+	if got := read(t, dir+"out.log"); got != "[05/03/2026 09:04:07] after\n" {
 		t.Fatalf("reopened output = %q", got)
 	}
 	for _, name := range []string{"admin.log", "client_assertions.log"} {
@@ -101,15 +101,15 @@ func TestWriteLongRecordsWithMixedLineEndings(t *testing.T) {
 	if n, err := io.WriteString(l, first); n != len(first) || err != nil {
 		t.Fatalf("first write = (%d, %v), want (%d, nil)", n, err, len(first))
 	}
-	if got := read(t, dir+"out.log"); got != "[5/3/2026 9:4:7] "+short+"\n" {
+	if got := read(t, dir+"out.log"); got != "[05/03/2026 09:04:07] "+short+"\n" {
 		t.Fatalf("output before second line ended has %d bytes", len(got))
 	}
 	second := exact[len(exact)-1:] + "\r\n" + long + "\rnext\n\n"
 	if n, err := io.WriteString(l, second); n != len(second) || err != nil {
 		t.Fatalf("second write = (%d, %v), want (%d, nil)", n, err, len(second))
 	}
-	const filePrefix = "[5/3/2026 9:4:7] "
-	const consolePrefix = "[9:4:07] "
+	const filePrefix = "[05/03/2026 09:04:07] "
+	const consolePrefix = "[09:04:07] "
 	wantFile := filePrefix + short + "\n" + filePrefix + exact + "\r\n" + filePrefix + long + "\r" + filePrefix + "next\n\n"
 	if got := read(t, dir+"out.log"); got != wantFile {
 		t.Errorf("output differs; got %d bytes, want %d", len(got), len(wantFile))
@@ -162,8 +162,8 @@ func TestConcurrentWritePreservesRecords(t *testing.T) {
 	close(start)
 	wg.Wait()
 
-	const filePrefix = "[5/3/2026 9:4:7] "
-	const consolePrefix = "[9:4:07] "
+	const filePrefix = "[05/03/2026 09:04:07] "
+	const consolePrefix = "[09:04:07] "
 	file := read(t, dir+"out.log")
 	if got := console.String(); got != strings.ReplaceAll(file, filePrefix, consolePrefix) {
 		t.Error("file and console differ in record order or content")
@@ -251,7 +251,7 @@ func TestOpenOutputPermissionDeniedAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	io.WriteString(l, "after recovery\n")
-	if got := read(t, path); got != "original\n[5/3/2026 9:4:7] after recovery\n" {
+	if got := read(t, path); got != "original\n[05/03/2026 09:04:07] after recovery\n" {
 		t.Fatalf("output after permission recovery = %q", got)
 	}
 }

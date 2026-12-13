@@ -11,6 +11,7 @@ import (
 	"github.com/bitebait/otz/internal/config"
 	"github.com/bitebait/otz/internal/datapack"
 	"github.com/bitebait/otz/internal/enums"
+	"github.com/bitebait/otz/internal/textlog"
 )
 
 // ChannelEntry describes an open chat channel.
@@ -203,14 +204,8 @@ func (c *chatChannel) talkNick(nick string, t enums.SpeakClasses, text string) b
 
 func (c *chatChannel) logLine(nick, text string) {
 	if c.hasFlag(chanFlagLogged) && c.file != nil {
-		c.file.WriteString("[" + formatDate(c.g.nowSeconds()) + "] " + nick + ": " + text + "\n")
+		c.file.WriteString("[" + textlog.FormatDate(time.Unix(c.g.nowSeconds(), 0).Local()) + "] " + nick + ": " + text + "\n")
 	}
-}
-
-func formatDate(t int64) string {
-	tm := time.Unix(t, 0).Local()
-	return strconv.Itoa(tm.Day()) + "/" + strconv.Itoa(int(tm.Month())) + "/" + strconv.Itoa(tm.Year()) + " " +
-		strconv.Itoa(tm.Hour()) + ":" + strconv.Itoa(tm.Minute()) + ":" + strconv.Itoa(tm.Second())
 }
 
 func (c *chatChannel) isInvited(p *Player) bool {

@@ -577,7 +577,7 @@ func fitWindowString(m *netmsg.OutputMessage, s string, reserved int) string {
 
 func (v textWindowView) strings() (text, writer, date string) {
 	if v.Date > 0 {
-		date = textlog.FormatDate(time.Unix(v.Date, 0))
+		date = textlog.FormatLegacyDate(time.Unix(v.Date, 0))
 	}
 	return limitWindowString(v.Text), v.Writer, date
 }

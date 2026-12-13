@@ -411,7 +411,7 @@ func readableText(s *itemDescriptionText, item *Item, lookDistance int32) bool {
 			if w := item.writer(); w != "" {
 				s.WriteString(w + " wrote")
 				if d := item.date(); d > 0 {
-					s.WriteString(" on " + textlog.FormatDate(time.Unix(d, 0)))
+					s.WriteString(" on " + textlog.FormatLegacyDate(time.Unix(d, 0)))
 				}
 				s.WriteString(": ")
 			} else {

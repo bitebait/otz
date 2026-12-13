@@ -3,6 +3,7 @@
 package world
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	"github.com/bitebait/otz/internal/enums"
 	"github.com/bitebait/otz/internal/items"
 	"github.com/bitebait/otz/internal/otb"
-	"github.com/bitebait/otz/internal/textlog"
 )
 
 func loadItemXMLFixture(t *testing.T, xml string) *items.Catalog {
@@ -56,7 +56,7 @@ func TestWrittenItemTypeDefaults(t *testing.T) {
 		distance int32
 		want     string
 	}{
-		{4, ".\nAlice wrote on " + textlog.FormatDate(time.Unix(2147483648, 0).In(time.Local)) + ": A printed letter."},
+		{4, ".\nAlice wrote on " + legacyDate(time.Unix(2147483648, 0).In(time.Local)) + ": A printed letter."},
 		{5, ".\nYou are too far away to read it"},
 	} {
 		var description itemDescriptionText
@@ -190,4 +190,10 @@ func TestEmptyItemNameLookup(t *testing.T) {
 	if got := itemNameDescription(&items.ItemType{ID: 100}, nil, -1, true); got != "an item of type 100, please report it to gamemaster" {
 		t.Errorf("unnamed type = %q", got)
 	}
+}
+
+// legacyDate spells the authorship date from its fields, so the expectation stays
+// independent of the production formatter. Fields are never zero padded.
+func legacyDate(t time.Time) string {
+	return fmt.Sprintf("%d/%d/%d %d:%d:%d", t.Day(), int(t.Month()), t.Year(), t.Hour(), t.Minute(), t.Second())
 }

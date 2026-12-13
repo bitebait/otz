@@ -26,11 +26,23 @@ func read(t *testing.T, p string) string {
 }
 
 func TestFormats(t *testing.T) {
-	if got := FormatDate(fixedNow()); got != "5/3/2026 9:4:7" {
+	if got := FormatDate(fixedNow()); got != "05/03/2026 09:04:07" {
 		t.Fatalf("FormatDate = %q", got)
 	}
-	if got := CurrentTimeString(fixedNow()); got != "9:4:07" {
+	if got := FormatDate(time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local)); got != "01/01/2027 00:00:00" {
+		t.Fatalf("FormatDate midnight = %q", got)
+	}
+	if got := FormatLegacyDate(fixedNow()); got != "5/3/2026 9:4:7" {
+		t.Fatalf("FormatLegacyDate = %q", got)
+	}
+	if got := FormatLegacyDate(time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local)); got != "1/1/2027 0:0:0" {
+		t.Fatalf("FormatLegacyDate midnight = %q", got)
+	}
+	if got := CurrentTimeString(fixedNow()); got != "09:04:07" {
 		t.Fatalf("CurrentTimeString = %q", got)
+	}
+	if got := CurrentTimeString(time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local)); got != "00:00:00" {
+		t.Fatalf("CurrentTimeString midnight = %q", got)
 	}
 	if got := CurrentTimeString(time.Date(2026, 1, 1, 23, 59, 59, 0, time.Local)); got != "23:59:59" {
 		t.Fatalf("CurrentTimeString = %q", got)
@@ -49,10 +61,10 @@ func TestLogAndFiles(t *testing.T) {
 	l.Log("f", LogTypeNotice, "no channel", "")
 	l.Log("g", LogTypeEvent, "e", "C")
 	l.Log("h", LogTypeWarning, "w", "C")
-	want := "[5/3/2026 9:4:7] (Error - ServicePort::open) NETWORK: bind failed\n" +
-		"[5/3/2026 9:4:7] (Notice - f) no channel\n" +
-		"[5/3/2026 9:4:7] (Event - g) C: e\n" +
-		"[5/3/2026 9:4:7] (Warning - h) C: w\n"
+	want := "[05/03/2026 09:04:07] (Error - ServicePort::open) NETWORK: bind failed\n" +
+		"[05/03/2026 09:04:07] (Notice - f) no channel\n" +
+		"[05/03/2026 09:04:07] (Event - g) C: e\n" +
+		"[05/03/2026 09:04:07] (Warning - h) C: w\n"
 	if got := read(t, dir+"admin.log"); got != want {
 		t.Fatalf("admin.log:\n%q\nwant\n%q", got, want)
 	}
@@ -64,7 +76,7 @@ func TestLogAndFiles(t *testing.T) {
 	}
 
 	l.EFile("extra.log", "hi", true)
-	if got := read(t, dir+"extra.log"); got != "[5/3/2026 9:4:7] hi\n" {
+	if got := read(t, dir+"extra.log"); got != "[05/03/2026 09:04:07] hi\n" {
 		t.Fatalf("eFile = %q", got)
 	}
 }
@@ -94,7 +106,7 @@ func TestLogger_EFileCreatesParentDirectories(t *testing.T) {
 	file := filepath.Join("talkactions", "staff", "Test Player.log")
 	l.EFile(file, "/save", true)
 	l.EFile(file, "/status", false)
-	want := "[5/3/2026 9:4:7] /save\n[5/3/2026 9:4:7] /status"
+	want := "[05/03/2026 09:04:07] /save\n[05/03/2026 09:04:07] /status"
 	if got := read(t, filepath.Join(dir, file)); got != want {
 		t.Fatalf("log content = %q, want %q", got, want)
 	}
@@ -173,7 +185,7 @@ func TestOutputLogPathAndTruncate(t *testing.T) {
 	}
 	l.Write([]byte("x\n"))
 	l.Close()
-	if got := read(t, abs); got != "[5/3/2026 9:4:7] x\n" {
+	if got := read(t, abs); got != "[05/03/2026 09:04:07] x\n" {
 		t.Fatalf("truncated + line = %q", got)
 	}
 
@@ -183,7 +195,7 @@ func TestOutputLogPathAndTruncate(t *testing.T) {
 	}
 	l.Write([]byte("y\n"))
 	l.Close()
-	if got := read(t, abs); got != "[5/3/2026 9:4:7] x\n[5/3/2026 9:4:7] y\n" {
+	if got := read(t, abs); got != "[05/03/2026 09:04:07] x\n[05/03/2026 09:04:07] y\n" {
 		t.Fatalf("append = %q", got)
 	}
 
@@ -217,11 +229,11 @@ func TestWriteLinesAndHook(t *testing.T) {
 	l.Write([]byte("par"))
 	l.Write([]byte("tial\nx\r"))
 	l.Write([]byte("\n"))
-	wantCon := "[9:4:07] before\n[9:4:07] partial\n[9:4:07] x\r\n"
+	wantCon := "[09:04:07] before\n[09:04:07] partial\n[09:04:07] x\r\n"
 	if con.String() != wantCon {
 		t.Fatalf("console = %q", con.String())
 	}
-	wantFile := "[5/3/2026 9:4:7] partial\n[5/3/2026 9:4:7] x\r\n"
+	wantFile := "[05/03/2026 09:04:07] partial\n[05/03/2026 09:04:07] x\r\n"
 	if got := read(t, dir+"out.log"); got != wantFile {
 		t.Fatalf("outputLog = %q", got)
 	}
@@ -236,7 +248,7 @@ func TestRedirectStdLog(t *testing.T) {
 	restore := l.RedirectStdLog()
 	log.Print("via log")
 	restore()
-	if con.String() != "[9:4:07] via log\n" {
+	if con.String() != "[09:04:07] via log\n" {
 		t.Fatalf("console = %q", con.String())
 	}
 	log.SetOutput(os.Stderr)
