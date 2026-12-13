@@ -153,8 +153,10 @@ type admissionBarrier struct {
 	probeSessions   map[uint32]grantIdentity
 	listeners       map[grantIdentity]int
 	direct          map[uint32]*directReplacement
-	// publishedIDs retains the player after the ticket record is retired.
-	publishedIDs map[uint64]uint32
+	// publishedIDs keeps a retired ticket until its session leaves. Viewers are keyed by connection.
+	publishedIDs       map[uint64]uint32
+	publishedBySession map[uint32][]uint64
+	publishedClients   map[SessionClient]uint64
 }
 
 func (b *admissionBarrier) clock() time.Time {
@@ -179,13 +181,15 @@ func (g *Game) EnableAdmissionBarrier(boot string, now func() time.Time) error {
 		boot: boot, epoch: 1, state: admissionFenceClosed,
 		publicDrain: AdmissionDrainDrained, probeDrain: AdmissionDrainDrained,
 		cutFixed: true, grantCleanup: true, now: now,
-		tickets:       make(map[uint64]*admissionTicket),
-		byClient:      make(map[SessionClient]*admissionTicket),
-		established:   make(map[uint32]struct{}),
-		probeSessions: make(map[uint32]grantIdentity),
-		listeners:     make(map[grantIdentity]int),
-		direct:        make(map[uint32]*directReplacement),
-		publishedIDs:  make(map[uint64]uint32),
+		tickets:            make(map[uint64]*admissionTicket),
+		byClient:           make(map[SessionClient]*admissionTicket),
+		established:        make(map[uint32]struct{}),
+		probeSessions:      make(map[uint32]grantIdentity),
+		listeners:          make(map[grantIdentity]int),
+		direct:             make(map[uint32]*directReplacement),
+		publishedIDs:       make(map[uint64]uint32),
+		publishedBySession: make(map[uint32][]uint64),
+		publishedClients:   make(map[SessionClient]uint64),
 	}
 	g.barrier = b
 	for _, p := range g.playerOrder {
@@ -463,14 +467,11 @@ func (g *Game) AdmissionTicketCurrent(id uint64) bool {
 // AdmissionTicketPublished stays true after the ticket is retired, until that session leaves.
 func (g *Game) AdmissionTicketPublished(id uint64) bool {
 	g.assertOnQueue("AdmissionTicketPublished")
-	if g.barrierOn() {
-		if _, ok := g.barrier.publishedIDs[id]; ok {
-			return true
-		}
+	if !g.barrierOn() {
+		return false
 	}
-	ticket := g.ticketForID(id)
-	// A player session is tracked in publishedIDs. This flag is only for a ticket with no player.
-	return ticket != nil && ticket.published && ticket.session == 0
+	_, ok := g.barrier.publishedIDs[id]
+	return ok
 }
 
 func (g *Game) admitTicket(client SessionClient, service AdmissionService, private bool) *admissionTicket {
@@ -663,6 +664,7 @@ func (g *Game) markConnectionPublished(client SessionClient) {
 		return
 	}
 	ticket.published = true
+	g.retainPublished(ticket, 0, client)
 	g.settleTicket(ticket)
 }
 
@@ -676,7 +678,7 @@ func (g *Game) markPublished(client SessionClient, p *Player) {
 	}
 	ticket.published = true
 	ticket.session = p.id
-	g.barrier.publishedIDs[ticket.id] = p.id
+	g.retainPublished(ticket, p.id, nil)
 	if ticket.private {
 		g.barrier.probeSessions[p.id] = ticket.identity
 		delete(g.barrier.established, p.id)
@@ -818,11 +820,10 @@ func (g *Game) forgetBarrierSession(p *Player) {
 	}
 	delete(g.barrier.established, p.id)
 	delete(g.barrier.probeSessions, p.id)
-	for id, playerID := range g.barrier.publishedIDs {
-		if playerID == p.id {
-			delete(g.barrier.publishedIDs, id)
-		}
+	for _, id := range g.barrier.publishedBySession[p.id] {
+		delete(g.barrier.publishedIDs, id)
 	}
+	delete(g.barrier.publishedBySession, p.id)
 	if ticket := g.ticketBySession(p.id); ticket != nil {
 		ticket.removed = true
 		g.settleTicket(ticket)

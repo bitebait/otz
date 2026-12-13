@@ -248,7 +248,7 @@ func (g *Game) detachViewer(v *castViewer, announce bool) {
 		}
 	}
 	delete(g.statements, v.client)
-	delete(g.castViewers, v.client)
+	g.forgetViewerClient(v.client)
 	v.owner.cast.viewers = slices.DeleteFunc(v.owner.cast.viewers, func(viewer *castViewer) bool { return viewer == v })
 	g.publishCasts()
 }
@@ -426,7 +426,7 @@ func (p *Player) castSay(text string) {
 func (p *Player) closeCast() {
 	for _, v := range p.cast.viewers {
 		delete(p.g.statements, v.client)
-		delete(p.g.castViewers, v.client)
+		p.g.forgetViewerClient(v.client)
 		v.client.Disconnect()
 	}
 	p.cast = castState{revision: p.cast.revision + 1, next: 1}

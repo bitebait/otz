@@ -254,6 +254,78 @@ func TestAdmissionBarrier_LiveTransportKeepsPublishedSession(t *testing.T) {
 	})
 }
 
+func TestAdmissionBarrier_ViewerStaysPublishedUntilDetach(t *testing.T) {
+	s := newScenario(t, "enableCast = true\nloginProtectionPeriod = 0\n")
+	id := aliceIdentity()
+	s.store.add(id.Name, s.record(id.GUID, position.New(110, 105, 7)))
+	s.login(id.Name, id.AccountID)
+	enableOpenBarrier(t, s, "boot-a")
+	s.must(func() {
+		owner := s.g.playerByGUID(id.GUID)
+		if owner == nil {
+			t.Fatal("owner is not in the world")
+		}
+		owner.SetCasting(true)
+		ticket, failure := s.g.AuthenticateCast(owner.name, "")
+		if failure != "" {
+			t.Fatal(failure)
+		}
+		first := &admissionTestClient{recClient: &recClient{name: "Viewer"}}
+		second := &admissionTestClient{recClient: &recClient{name: "Viewer Two"}}
+		firstID, err := s.g.OpenAdmissionTicket(first, AdmissionGame, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.g.loginViewer(LoginRequest{Mode: LoginViewer, Cast: ticket, IP: 1}, first)
+		if !first.has("viewer ") || s.g.ticketForID(firstID) != nil || !s.g.AdmissionTicketPublished(firstID) || len(owner.cast.viewers) != 1 {
+			t.Fatalf("live viewer ticket=%v published=%v viewers=%d events=%v", s.g.ticketForID(firstID) != nil, s.g.AdmissionTicketPublished(firstID), len(owner.cast.viewers), first.events())
+		}
+		secondID, err := s.g.OpenAdmissionTicket(second, AdmissionGame, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.g.loginViewer(LoginRequest{Mode: LoginViewer, Cast: ticket, IP: 2}, second)
+		if !second.has("viewer ") || !s.g.AdmissionTicketPublished(secondID) || len(owner.cast.viewers) != 2 {
+			t.Fatalf("second viewer published=%v viewers=%d events=%v", s.g.AdmissionTicketPublished(secondID), len(owner.cast.viewers), second.events())
+		}
+		closed := s.g.ApplyAdmissionControl(AdmissionControl{Op: "close", Boot: "boot-a", Epoch: 1})
+		if closed.Err != nil || !s.g.AdmissionTicketPublished(firstID) || !s.g.AdmissionTicketPublished(secondID) {
+			t.Fatalf("close: %+v first=%v second=%v", closed, s.g.AdmissionTicketPublished(firstID), s.g.AdmissionTicketPublished(secondID))
+		}
+		s.g.PlayerSay(owner.id, 0, enums.SPEAK_SAY, "", "still here")
+		if !first.has("say:Alice:") || !second.has("say:Alice:") || first.has("disconnect") || second.has("disconnect") {
+			t.Fatalf("viewers not delivered: first=%v second=%v", first.events(), second.events())
+		}
+		s.g.NoteAdmissionTransportClosed(first)
+		if !s.g.AdmissionTicketPublished(firstID) || s.g.castViewers[first] == nil {
+			t.Fatal("transport close dropped the live viewer")
+		}
+		indexed := uint64(1 << 20)
+		unindexed := indexed + 1
+		other := indexed + 2
+		s.g.barrier.publishedIDs[indexed] = owner.id
+		s.g.barrier.publishedBySession[owner.id] = append(s.g.barrier.publishedBySession[owner.id], indexed)
+		s.g.barrier.publishedIDs[unindexed] = owner.id
+		s.g.barrier.publishedIDs[other] = owner.id + 1
+		s.g.barrier.publishedBySession[owner.id+1] = append(s.g.barrier.publishedBySession[owner.id+1], other)
+		s.g.forgetBarrierSession(owner)
+		if s.g.AdmissionTicketPublished(indexed) || !s.g.AdmissionTicketPublished(unindexed) || !s.g.AdmissionTicketPublished(other) {
+			t.Fatal("session removal did not follow the player index")
+		}
+		if len(s.g.barrier.publishedBySession[owner.id]) != 0 || !s.g.AdmissionTicketPublished(firstID) || !s.g.AdmissionTicketPublished(secondID) {
+			t.Fatal("player removal cleared a viewer")
+		}
+		s.g.ViewerLogout(first)
+		if s.g.AdmissionTicketPublished(firstID) || s.g.castViewers[first] != nil || !s.g.AdmissionTicketPublished(secondID) {
+			t.Fatal("detach cleared the wrong viewer")
+		}
+		owner.SetCasting(false)
+		if s.g.AdmissionTicketPublished(secondID) || len(owner.cast.viewers) != 0 || !second.has("disconnect") {
+			t.Fatal("ending the cast left a published viewer")
+		}
+	})
+}
+
 func TestAdmissionBarrier_FinishBeforeBindDoesNotPublish(t *testing.T) {
 	s := newScenario(t, "loginProtectionPeriod = 0\n")
 	id := aliceIdentity()
