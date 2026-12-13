@@ -159,16 +159,6 @@ func (g *Game) recvWithin(timeout time.Duration) ([]Event, error) {
 	return g.readSocket(timeout)
 }
 
-// Unread keeps events ahead of the next receive.
-// They are returned even when the deadline has already passed, and the
-// socket is left unread. A frame that is only in the socket is not kept.
-func (g *Game) Unread(events []Event) {
-	if g == nil || len(events) == 0 {
-		return
-	}
-	g.pending = append(g.pending, append([]Event(nil), events...)...)
-}
-
 // Service reads one frame while another session of the same pair is busy.
 // The server closes a game connection that never answers a ping, and the
 // events stay queued so the owner still sees them.

@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -67,6 +68,12 @@ func check(t *testing.T, err error) {
 }
 
 func TestConnHalfCloseDeadlineAndPeerAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		testConnHalfCloseDeadlineAndPeerAddress(t)
+	})
+}
+
+func testConnHalfCloseDeadlineAndPeerAddress(t *testing.T) {
 	client, server := dialPair(t, "127.0.0.2")
 	peer, ok := server.RemoteAddr().(*net.TCPAddr)
 	if !ok || !peer.IP.Equal(net.ParseIP("127.0.0.2").To4()) || peer.Port == 0 {
@@ -195,50 +202,66 @@ func dialPair(t *testing.T, src string) (client, server net.Conn) {
 }
 
 func TestExpireEmptyReadDoesNotWaitOrDropQueuedBytes(t *testing.T) {
-	var idle net.Conn
-	if ExpireEmptyRead(idle, true) {
-		t.Fatal("nil conn armed")
-	}
-	client, remote := dialPair(t, "")
-	if !ExpireEmptyRead(client, true) {
-		t.Fatal("idle read was not armed")
-	}
-	if _, err := remote.Write([]byte{1, 2}); err != nil {
-		t.Fatal(err)
-	}
-	buf := make([]byte, 2)
-	if n, err := client.Read(buf); err != nil || n != 2 || buf[0] != 1 || buf[1] != 2 {
-		t.Fatalf("queued read: %d %v %v", n, buf[:n], err)
-	}
-	if _, err := remote.Write([]byte{3}); err != nil {
-		t.Fatal(err)
-	}
-	if err := client.SetReadDeadline(time.Unix(1, 0)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.Read(buf); !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("past deadline: %v", err)
-	}
-	if err := client.SetReadDeadline(time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := client.Read(buf); err != nil || n != 1 || buf[0] != 3 {
-		t.Fatalf("bytes after past deadline: %d %v %v", n, buf[:n], err)
-	}
-	if err := client.SetReadDeadline(time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := client.Read(buf)
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		if !errors.Is(err, os.ErrDeadlineExceeded) {
-			t.Fatalf("idle read: %v", err)
+	synctest.Test(t, func(t *testing.T) {
+		var idle net.Conn
+		if ExpireEmptyRead(idle, true) {
+			t.Fatal("nil conn armed")
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("idle read waited")
-	}
+		client, remote := dialPair(t, "")
+		if !ExpireEmptyRead(client, true) {
+			t.Fatal("idle read was not armed")
+		}
+		buf := make([]byte, 2)
+		for _, wait := range []time.Duration{20 * time.Millisecond, 100 * time.Millisecond} {
+			if _, err := remote.Write([]byte{1, 2}); err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			if err := client.SetReadDeadline(start.Add(wait)); err != nil {
+				t.Fatal(err)
+			}
+			n, err := client.Read(buf)
+			if err != nil || n != 2 || buf[0] != 1 || buf[1] != 2 || !time.Now().Equal(start) {
+				t.Fatalf("future %s: n=%d err=%v clock=%s", wait, n, err, time.Since(start))
+			}
+		}
+		if _, err := remote.Write([]byte{9, 8}); err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now()
+		if err := client.SetReadDeadline(now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Read(buf); !errors.Is(err, os.ErrDeadlineExceeded) || !time.Now().Equal(now) {
+			t.Fatalf("deadline equal to the clock: %v", err)
+		}
+		if err := client.SetReadDeadline(time.Now().Add(20 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := client.Read(buf); err != nil || n != 2 || buf[0] != 9 || buf[1] != 8 {
+			t.Fatalf("reread after equal deadline: %d %v %v", n, buf[:n], err)
+		}
+		if _, err := remote.Write([]byte{3}); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.SetReadDeadline(time.Unix(1, 0)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Read(buf); !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatalf("past deadline: %v", err)
+		}
+		if err := client.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := client.Read(buf); err != nil || n != 1 || buf[0] != 3 {
+			t.Fatalf("bytes after past deadline: %d %v %v", n, buf[:n], err)
+		}
+		start := time.Now()
+		if err := client.SetReadDeadline(start.Add(100 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Read(buf); !errors.Is(err, os.ErrDeadlineExceeded) || !time.Now().Equal(start) {
+			t.Fatalf("empty queue advanced the clock: %v %s", err, time.Since(start))
+		}
+	})
 }

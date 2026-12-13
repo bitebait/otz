@@ -280,6 +280,12 @@ func eventToken(e testclient.Event) string {
 // A zero run timeout does not block: only a frame already queued counts,
 // and the view decides the refusal.
 func (p *realPlayer) openChannel(id uint16) bool {
+	return p.openChannelWithPoll(id, p.poll)
+}
+
+// openChannelWithPoll reads through poll so a fixture can stage the next
+// frame between calls. The live path passes the player's own poll.
+func (p *realPlayer) openChannelWithPoll(id uint16, poll func(time.Duration, string) []testclient.Event) bool {
 	started := time.Now()
 	if !p.send("open_channel", func() error { return p.game.OpenChannel(id) }) {
 		return false
@@ -290,7 +296,7 @@ func (p *realPlayer) openChannel(id uint16) bool {
 	}
 	drained := false
 	for p.canReceive() {
-		events := p.poll(wait, "open_channel")
+		events := poll(wait, "open_channel")
 		if p.channelJoined(id) || channelShown(events, id) {
 			p.r.action("open_channel", true, true, time.Since(started))
 			return true
