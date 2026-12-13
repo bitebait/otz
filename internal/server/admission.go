@@ -560,7 +560,12 @@ func (a *admissionCtrl) startIngress(sock *boundSocket) {
 			if err != nil {
 				return
 			}
-			a.receive(c, sock.class)
+			// done closes with Accept. The ticket runs on the manager wait
+			// group, so Stop can return while the gate is still opening it.
+			// A manager that is already stopping closes the stream here.
+			if !a.m.goTracked(func() { a.receive(c, sock.class) }) {
+				_ = c.Close()
+			}
 		}
 	}()
 }

@@ -242,6 +242,118 @@ func TestAdmission_RevokeClosesOnlyThatStream(t *testing.T) {
 	}
 }
 
+func TestAdmission_StopReturnsWhileOpenTicketWaits(t *testing.T) {
+	gate := newFence("boot")
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var released atomic.Bool
+	var opened atomic.Bool
+	unblock := func() {
+		if released.CompareAndSwap(false, true) {
+			close(release)
+		}
+	}
+	gate.onOpen = func() {
+		close(entered)
+		<-release
+		opened.Store(true)
+	}
+	m, a, dir := grantPrivatePair(t, gate)
+	t.Cleanup(func() {
+		unblock()
+		m.Stop()
+		m.Wait()
+	})
+	c, err := net.Dial("unix", filepath.Join(dir, "l.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	select {
+	case <-entered:
+	case <-servertest.Deadline(t):
+		t.Fatal("ticket was not opened")
+	}
+	stopped := make(chan struct{})
+	go func() {
+		m.Stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-servertest.Deadline(t):
+		t.Fatal("stop waited for the ticket")
+	}
+	if opened.Load() || a.ingress.Load() != 0 {
+		t.Fatalf("opened %v ingress %d", opened.Load(), a.ingress.Load())
+	}
+	unblock()
+	select {
+	case id := <-gate.finished:
+		if id == 0 {
+			t.Fatal("ticket id 0")
+		}
+	case <-servertest.Deadline(t):
+		t.Fatal("ticket did not finish")
+	}
+	if !opened.Load() {
+		t.Fatal("ticket did not return")
+	}
+}
+
+func TestAdmission_StoppedIngressClosesWithoutATicket(t *testing.T) {
+	gate := newFence("boot")
+	m, _, dir := grantPrivatePair(t, gate)
+	t.Cleanup(func() {
+		m.mu.Lock()
+		m.stopping = false
+		m.mu.Unlock()
+		m.Stop()
+		m.Wait()
+	})
+	m.mu.Lock()
+	m.stopping = true
+	m.mu.Unlock()
+	c, err := net.Dial("unix", filepath.Join(dir, "l.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	_ = c.SetDeadline(time.Now().Add(servertest.FailureWait(t)))
+	var buf [8]byte
+	if _, err := c.Read(buf[:]); err == nil {
+		t.Fatal("stopped ingress left the stream open")
+	}
+	gate.mu.Lock()
+	n := gate.next
+	gate.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("tickets %d", n)
+	}
+}
+
+func grantPrivatePair(t *testing.T, gate *fenceGate) (*Manager, *admissionCtrl, string) {
+	t.Helper()
+	dir := shortSockDir(t)
+	login := Service{ID: 0x01, Name: "login protocol", Admission: AdmissionLogin, New: func(*Conn) Protocol { return newHold() }}
+	game := Service{ID: 0x0A, SingleSocket: true, Name: "game protocol", Admission: AdmissionGame, New: func(*Conn) Protocol { return newHold() }}
+	m := NewManager(Options{StopGrace: time.Hour})
+	if err := m.Add(login, 7171, netipLoop()); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Add(game, 7172, netipLoop()); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.EnableAdmissionControl(filepath.Join(dir, "control.sock"), gate); err != nil {
+		t.Fatal(err)
+	}
+	a := m.admission()
+	if _, ok := a.execute(admissionRequest{V: 1, Op: "grant", Boot: "boot", Epoch: 1, Lease: 1, TTL: 60000}); !ok {
+		t.Fatal("grant")
+	}
+	return m, a, dir
+}
+
 func mode(t *testing.T, path string) os.FileMode {
 	t.Helper()
 	fi, err := os.Lstat(path)
