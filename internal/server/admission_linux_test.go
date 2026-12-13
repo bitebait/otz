@@ -7,7 +7,6 @@ package server
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -20,7 +19,7 @@ import (
 )
 
 func TestAdmission_UnixSocketModesAndOccupiedGameSocket(t *testing.T) {
-	dir := shortSockDir(t)
+	dir := servertest.ShortSocketDir(t)
 	loose := filepath.Join(dir, "loose")
 	if err := os.Mkdir(loose, 0o755); err != nil {
 		t.Fatal(err)
@@ -98,7 +97,7 @@ func TestAdmission_UnixSocketModesAndOccupiedGameSocket(t *testing.T) {
 
 func TestAdmission_PrivateStreamSkipsThePublicBucket(t *testing.T) {
 	ck := newAtomicClock(time.Unix(1_700_000_000, 0))
-	dir := shortSockDir(t)
+	dir := servertest.ShortSocketDir(t)
 	var calls atomic.Int32
 	var remoteIP atomic.Uint32
 	var localUnix atomic.Bool
@@ -200,7 +199,7 @@ func TestAdmission_PrivateStreamSkipsThePublicBucket(t *testing.T) {
 }
 
 func TestAdmission_RevokeClosesOnlyThatStream(t *testing.T) {
-	dir := shortSockDir(t)
+	dir := servertest.ShortSocketDir(t)
 	held := newHold()
 	game := Service{
 		ID: 0x0A, SingleSocket: true, Name: "game protocol", Admission: AdmissionGame,
@@ -409,7 +408,7 @@ func TestAdmission_StalePrivateAcceptDoesNotJoinTheNextGrant(t *testing.T) {
 }
 
 func TestAdmission_ControlSocketRevokeReturnsSnapshotOrRejects(t *testing.T) {
-	dir := shortSockDir(t)
+	dir := servertest.ShortSocketDir(t)
 	m := NewManager(Options{})
 	registerAdmissionServices(t, m)
 	t.Cleanup(func() { m.Stop(); m.Wait() })
@@ -469,7 +468,7 @@ func TestAdmission_ControlSocketRevokeReturnsSnapshotOrRejects(t *testing.T) {
 
 func grantPrivatePair(t *testing.T, gate *fenceGate) (*Manager, *admissionCtrl, string) {
 	t.Helper()
-	dir := shortSockDir(t)
+	dir := servertest.ShortSocketDir(t)
 	login := Service{ID: 0x01, Name: "login protocol", Admission: AdmissionLogin, New: func(*Conn) Protocol { return newHold() }}
 	game := Service{ID: 0x0A, SingleSocket: true, Name: "game protocol", Admission: AdmissionGame, New: func(*Conn) Protocol { return newHold() }}
 	m := NewManager(Options{StopGrace: time.Hour})
@@ -498,18 +497,22 @@ func mode(t *testing.T, path string) os.FileMode {
 	return fi.Mode().Perm()
 }
 
-func shortSockDir(t *testing.T) string {
-	t.Helper()
-	// sockaddr_un stores 108 bytes. The process temp directory does not fit.
-	dir := filepath.Join("/tmp", fmt.Sprintf("adm-%d-%d", os.Getpid(), time.Now().UnixNano()))
-	if err := os.Mkdir(dir, 0o700); err != nil {
+func TestShortSocketDirHoldsTheControlSocket(t *testing.T) {
+	dir := servertest.ShortSocketDir(t)
+	path := filepath.Join(dir, "control.sock")
+	ln, err := net.Listen("unix", path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	if err := os.Chmod(dir, 0o700); err != nil {
+	c, err := net.Dial("unix", path)
+	if err != nil {
+		_ = ln.Close()
 		t.Fatal(err)
 	}
-	return dir
+	_ = c.Close()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func netipLoop() []netip.Addr {

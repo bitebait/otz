@@ -8,7 +8,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -44,18 +43,19 @@ type unixRig struct {
 	boot    string
 }
 
-func shortSocketDir(t *testing.T) string {
-	t.Helper()
-	// sockaddr_un stores 108 bytes, so the process temp directory does not fit.
-	dir := filepath.Join("/tmp", fmt.Sprintf("adm-%d-%d", os.Getpid(), time.Now().UnixNano()))
-	if err := os.Mkdir(dir, 0o700); err != nil {
+func TestShortSocketDirFitsControlSocket(t *testing.T) {
+	dir := servertest.ShortSocketDir(t)
+	path := filepath.Join(dir, "c.sock")
+	if len(path) > 107 {
+		t.Fatalf("socket path length = %d", len(path))
+	}
+	ln, err := net.Listen("unix", path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := ln.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return dir
 }
 
 func newUnixRig(t *testing.T) *unixRig { return newUnixRigWith(t, nil) }
@@ -64,7 +64,7 @@ func newUnixRig(t *testing.T) *unixRig { return newUnixRigWith(t, nil) }
 // the production enableAdmissionControl path unchanged.
 func newUnixRigWith(t *testing.T, wrap func(admissionGate) server.AdmissionGate) *unixRig {
 	t.Helper()
-	r := &unixRig{dir: shortSocketDir(t)}
+	r := &unixRig{dir: servertest.ShortSocketDir(t)}
 	r.control = filepath.Join(r.dir, "c.sock")
 	r.sm = server.NewManager(server.Options{Listen: func(netip.AddrPort) (net.Listener, error) {
 		return net.Listen("tcp4", "127.0.0.1:0")
