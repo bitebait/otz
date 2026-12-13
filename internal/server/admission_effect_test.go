@@ -99,6 +99,103 @@ func TestAdmission_LateIndeterminateKeepsTheDrainFailed(t *testing.T) {
 	}
 }
 
+func TestAdmission_InvertedFinishKeepsTheDrainFailed(t *testing.T) {
+	gate := newFence("boot")
+	gate.state = "open"
+	id, err := gate.OpenTicket(false)
+	if err != nil || id == 0 {
+		t.Fatalf("open ticket: %v", err)
+	}
+	if err := gate.Finish(id, AdmissionOutcome{Indeterminate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := gate.Finish(id, AdmissionOutcome{}); err != nil {
+		t.Fatal(err)
+	}
+	if !gate.failed {
+		t.Fatal("weaker finish cleared the failed drain")
+	}
+}
+
+func TestAdmission_OverlappedFinishKeepsTheWorseEffect(t *testing.T) {
+	gate := newFence("boot")
+	gate.state = "open"
+	m := NewManager(Options{})
+	a := installFence(t, m, gate)
+	t.Cleanup(func() { m.Stop(); m.Wait() })
+	c := newConn(m, &closeStubSocket{}, nil)
+	if !a.track(c, false, AdmissionLogin) {
+		t.Fatal("track")
+	}
+	outcomes := []AdmissionOutcome{{}, {Indeterminate: true}}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(len(outcomes))
+	for _, outcome := range outcomes {
+		go func(outcome AdmissionOutcome) {
+			defer wg.Done()
+			<-start
+			c.FinishAdmission(outcome)
+		}(outcome)
+	}
+	close(start)
+	wg.Wait()
+	got := gate.copyOutcomes()
+	if !gate.failed || len(got) == 0 {
+		t.Fatalf("outcomes %+v failed %v", got, gate.failed)
+	}
+	worse := false
+	for _, outcome := range got {
+		if worse && outcome == (AdmissionOutcome{}) {
+			t.Fatalf("weaker finish followed a worse one: %+v", got)
+		}
+		if outcome.Indeterminate || (outcome.Persistent && !outcome.Committed) {
+			worse = true
+		}
+	}
+}
+
+func TestAdmission_ExpireAdmissionLeavesTheCaller(t *testing.T) {
+	ck := newAtomicClock(time.Unix(1_700_000_000, 0))
+	gate := newFence("boot")
+	m := NewManager(Options{Now: ck.now})
+	a := installFence(t, m, gate)
+	t.Cleanup(func() { m.Stop(); m.Wait() })
+	due := ck.now()
+	a.mu.Lock()
+	a.grant = grantKey{boot: "boot", epoch: 1, lease: 3}
+	a.deadline = due
+	a.mu.Unlock()
+	release := make(chan struct{})
+	entered := make(chan struct{})
+	var once sync.Once
+	letGo := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(letGo)
+	gate.onApply = func(cmd AdmissionCommand) {
+		if cmd.Op != "revoke" {
+			return
+		}
+		close(entered)
+		<-release
+	}
+	returned := make(chan struct{})
+	go func() {
+		m.ExpireAdmission("boot", 1, 3, due)
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-servertest.Deadline(t):
+		t.Fatal("expiry waited on the caller")
+	}
+	select {
+	case <-entered:
+	case <-servertest.Deadline(t):
+		t.Fatal("revoke did not start")
+	}
+	letGo()
+}
+
 func TestAdmission_TrackMissesAGrantCleanedDuringOpen(t *testing.T) {
 	ck := newAtomicClock(time.Unix(1_700_000_000, 0))
 	gate := newFence("boot")

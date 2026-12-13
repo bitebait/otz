@@ -56,8 +56,9 @@ type AdmissionDecision struct {
 }
 
 // AdmissionOutcome is the effect of one ticket.
-// The zero value declares no effect. Persistent work counts only with Committed set.
-// Indeterminate keeps the drain failed and outranks any earlier effect.
+// The zero value declares no effect. Persistent without Committed is an
+// unfinished save and outranks a commit. Indeterminate keeps the drain failed
+// and outranks any earlier effect.
 type AdmissionOutcome struct {
 	Committed     bool
 	Indeterminate bool
@@ -67,6 +68,8 @@ type AdmissionOutcome struct {
 // AdmissionGate is the game-queue fence. Each call runs on that queue.
 // The socket side waits outside it. SetCleanup runs on the queue and must
 // only schedule work; the server closes listeners after it returns.
+// Finish may run more than once for one ticket. A later call does not replace
+// a more severe outcome: the worse effect stays in force.
 type AdmissionGate interface {
 	Apply(cmd AdmissionCommand) AdmissionDecision
 	OpenTicket(private bool) (uint64, error)
@@ -95,17 +98,11 @@ func (m *Manager) EnableAdmissionControl(path string, gate AdmissionGate) error 
 
 // ExpireAdmission closes the private listeners when this grant is still current
 // and both deadlines have passed. A newer grant is left in place.
-// A call made from AdmissionGate.Apply does not wait on the command lock that
-// Apply's caller still holds. The expiry continues on a tracked goroutine and
-// only then revokes the same grant.
+// Expiry always runs on a tracked goroutine before revoke, so Apply never runs
+// on the caller, including when the caller is the game queue.
 func (m *Manager) ExpireAdmission(boot string, epoch, lease uint64, deadline time.Time) {
 	a := m.admission()
 	if a == nil || boot == "" || lease == 0 || deadline.IsZero() {
-		return
-	}
-	if a.cmdMu.TryLock() {
-		defer a.cmdMu.Unlock()
-		a.expire(boot, epoch, lease, deadline)
 		return
 	}
 	m.goTracked(func() { a.expireWaiting(boot, epoch, lease, deadline) })
@@ -812,6 +809,10 @@ func (a *admissionCtrl) finish(c *Conn, outcome AdmissionOutcome) {
 	if c == nil {
 		return
 	}
+	// Hold the ticket lock across the rank update and Finish. Release the
+	// controller lock first so the gate can re-enter the controller.
+	c.admissionDeliver.Lock()
+	defer c.admissionDeliver.Unlock()
 	a.mu.Lock()
 	if live := a.byConn[c]; live != nil && !live.done {
 		live.done = true

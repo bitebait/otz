@@ -594,6 +594,7 @@ func (g *fenceGate) Finish(id uint64, outcome AdmissionOutcome) error {
 	ticket.finished = true
 	g.outcomes = append(g.outcomes, outcome)
 	g.finishes = append(g.finishes, id)
+	// A later, weaker effect must not clear a failed drain.
 	if outcome.Indeterminate || (outcome.Persistent && !outcome.Committed) {
 		g.failed = true
 	}

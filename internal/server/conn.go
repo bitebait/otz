@@ -86,11 +86,12 @@ type Conn struct {
 	closeReason atomic.Uint32
 
 	// The fence ticket outlives removal from the controller map so a later effect
-	// can still be reported. Rank is monotonic: a worse result replaces silence or
-	// a declared commit, and silence never replaces a result.
-	admissionID   uint64
-	admissionRank uint32
-	admissionSent bool
+	// can still be reported. admissionDeliver orders Finish for this ticket: a
+	// worse result replaces silence or a commit, and silence never replaces one.
+	admissionID      uint64
+	admissionRank    uint32
+	admissionSent    bool
+	admissionDeliver sync.Mutex
 }
 
 func newConn(m *Manager, nc net.Conn, p *port) *Conn {
