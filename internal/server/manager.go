@@ -726,12 +726,12 @@ func (p *port) admit(nc net.Conn, firstDeadline time.Time, reservation *connecti
 	if !m.acceptConnection(addrToUint32(effectiveAddr(nc))) {
 		return false
 	}
-	return p.launch(nc, firstDeadline, reservation, false, AdmissionUnspecified)
+	return p.launch(nc, firstDeadline, reservation, false, AdmissionUnspecified, grantKey{})
 }
 
 // admitPrivate starts a credentialed stream without the public connection bucket.
 // A false result leaves the socket with the caller.
-func (p *port) admitPrivate(nc net.Conn, class AdmissionClass) bool {
+func (p *port) admitPrivate(nc net.Conn, class AdmissionClass, lease grantKey) bool {
 	m := p.m
 	var firstDeadline time.Time
 	if timeout := m.opts.FirstPacketTimeout; timeout > 0 {
@@ -747,20 +747,20 @@ func (p *port) admitPrivate(nc net.Conn, class AdmissionClass) bool {
 			return false
 		}
 	}
-	if p.launch(nc, firstDeadline, reservation, true, class) {
+	if p.launch(nc, firstDeadline, reservation, true, class, lease) {
 		return true
 	}
 	m.rejectConnection(nc, reservation)
 	return true
 }
 
-func (p *port) launch(nc net.Conn, firstDeadline time.Time, reservation *connectionReservation, private bool, class AdmissionClass) bool {
+func (p *port) launch(nc net.Conn, firstDeadline time.Time, reservation *connectionReservation, private bool, class AdmissionClass, lease grantKey) bool {
 	m := p.m
 	c := m.createConnection(nc, p, firstDeadline, reservation)
 	if c == nil {
 		return false
 	}
-	if !m.trackAdmission(c, private, class) {
+	if !m.trackAdmission(c, private, class, lease) {
 		c.start()
 		c.Abort()
 		return true

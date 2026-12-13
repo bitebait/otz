@@ -74,7 +74,7 @@ func TestAdmission_LateIndeterminateKeepsTheDrainFailed(t *testing.T) {
 	t.Cleanup(func() { m.Stop(); m.Wait() })
 
 	early := newConn(m, &closeStubSocket{}, nil)
-	if !a.track(early, false, AdmissionLogin) {
+	if !a.track(early, false, AdmissionLogin, grantKey{}) {
 		t.Fatal("early track")
 	}
 	early.FinishAdmission(AdmissionOutcome{Indeterminate: true})
@@ -84,7 +84,7 @@ func TestAdmission_LateIndeterminateKeepsTheDrainFailed(t *testing.T) {
 	}
 
 	late := newConn(m, &closeStubSocket{}, nil)
-	if !a.track(late, false, AdmissionLogin) {
+	if !a.track(late, false, AdmissionLogin, grantKey{}) {
 		t.Fatal("late track")
 	}
 	late.finish()
@@ -124,7 +124,7 @@ func TestAdmission_OverlappedFinishKeepsTheWorseEffect(t *testing.T) {
 	a := installFence(t, m, gate)
 	t.Cleanup(func() { m.Stop(); m.Wait() })
 	c := newConn(m, &closeStubSocket{}, nil)
-	if !a.track(c, false, AdmissionLogin) {
+	if !a.track(c, false, AdmissionLogin, grantKey{}) {
 		t.Fatal("track")
 	}
 	outcomes := []AdmissionOutcome{{}, {Indeterminate: true}}
@@ -213,7 +213,7 @@ func TestAdmission_TrackMissesAGrantCleanedDuringOpen(t *testing.T) {
 	gate.mu.Unlock()
 	gate.onOpen = func() { a.cleanup(key.boot, key.epoch, key.lease) }
 	c := newConn(m, &closeStubSocket{}, nil)
-	if a.track(c, true, AdmissionLogin) {
+	if a.track(c, true, AdmissionLogin, key) {
 		t.Fatal("tracked a stream after cleanup")
 	}
 	a.mu.Lock()
@@ -358,7 +358,19 @@ func attachPrivate(t *testing.T, a *admissionCtrl) *Conn {
 	a.setPeerHook(func(net.Conn) bool { return true })
 	left, right := net.Pipe()
 	t.Cleanup(func() { left.Close(); right.Close() })
-	a.receive(right, AdmissionLogin)
+	a.mu.Lock()
+	var sock *boundSocket
+	for _, owned := range a.owned {
+		if owned.class == AdmissionLogin {
+			sock = owned
+			break
+		}
+	}
+	a.mu.Unlock()
+	if sock == nil {
+		t.Fatal("login listener")
+	}
+	a.receive(right, sock)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for c, live := range a.byConn {

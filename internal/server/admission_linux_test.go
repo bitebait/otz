@@ -6,6 +6,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -329,6 +330,81 @@ func TestAdmission_StoppedIngressClosesWithoutATicket(t *testing.T) {
 	gate.mu.Unlock()
 	if n != 0 {
 		t.Fatalf("tickets %d", n)
+	}
+}
+
+func TestAdmission_StalePrivateAcceptDoesNotJoinTheNextGrant(t *testing.T) {
+	gate := newFence("boot")
+	m, a, dir := grantPrivatePair(t, gate)
+	release := make(chan struct{})
+	var released atomic.Bool
+	free := func() {
+		if released.CompareAndSwap(false, true) {
+			close(release)
+		}
+	}
+	t.Cleanup(func() {
+		free()
+		m.Stop()
+		m.Wait()
+	})
+	started := make(chan struct{})
+	var first atomic.Bool
+	a.setPeerHook(func(net.Conn) bool {
+		if first.CompareAndSwap(false, true) {
+			close(started)
+			<-release
+		}
+		return true
+	})
+	c, err := net.Dial("unix", filepath.Join(dir, "g.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	select {
+	case <-started:
+	case <-servertest.Deadline(t):
+		t.Fatal("credential check did not start")
+	}
+	a.execute(admissionRequest{V: 1, Op: "revoke", Boot: "boot", Epoch: 1, Lease: 1})
+	select {
+	case got := <-gate.confirmed:
+		if got.boot != "boot" || got.epoch != 1 || got.lease != 1 {
+			t.Fatalf("cleanup boot %s epoch %d lease %d", got.boot, got.epoch, got.lease)
+		}
+	case <-servertest.Deadline(t):
+		t.Fatal("cleanup did not return")
+	}
+	if _, ok := a.execute(admissionRequest{V: 1, Op: "grant", Boot: "boot", Epoch: 1, Lease: 2, TTL: 60000}); !ok {
+		t.Fatal("second grant")
+	}
+	gate.mu.Lock()
+	before := gate.next
+	gate.mu.Unlock()
+	free()
+	_ = c.SetDeadline(time.Now().Add(servertest.FailureWait(t)))
+	var buf [8]byte
+	_, err = c.Read(buf[:])
+	var timeout interface{ Timeout() bool }
+	if err == nil || (errors.As(err, &timeout) && timeout.Timeout()) {
+		t.Fatal("old stream stayed open")
+	}
+	next := grantKey{boot: "boot", epoch: 1, lease: 2}
+	a.mu.Lock()
+	streams := len(a.streams[next])
+	var private int
+	for _, live := range a.byConn {
+		if live.private {
+			private++
+		}
+	}
+	a.mu.Unlock()
+	gate.mu.Lock()
+	after := gate.next
+	gate.mu.Unlock()
+	if streams != 0 || private != 0 || after != before {
+		t.Fatalf("streams %d private %d tickets %d want %d", streams, private, after, before)
 	}
 }
 

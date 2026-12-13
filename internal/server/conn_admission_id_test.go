@@ -17,7 +17,7 @@ func TestConn_AdmissionTicketIDReadsTheTrackedTicket(t *testing.T) {
 	gate := newFence("boot")
 	gate.state = "open"
 	a := installFence(t, m, gate)
-	if !a.track(c, false, AdmissionGame) {
+	if !a.track(c, false, AdmissionGame, grantKey{}) {
 		t.Fatal("track failed")
 	}
 	a.mu.Lock()

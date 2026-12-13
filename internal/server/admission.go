@@ -182,6 +182,7 @@ type boundSocket struct {
 	path  string
 	ino   uint64
 	class AdmissionClass
+	lease grantKey // published with a.owned; a late receive must not join a later grant
 	ln    net.Listener
 	done  chan struct{}
 	once  sync.Once
@@ -265,12 +266,12 @@ func (m *Manager) finishAdmission(c *Conn) {
 	}
 }
 
-func (m *Manager) trackAdmission(c *Conn, private bool, class AdmissionClass) bool {
+func (m *Manager) trackAdmission(c *Conn, private bool, class AdmissionClass, lease grantKey) bool {
 	a := m.admission()
 	if a == nil {
 		return true
 	}
-	return a.track(c, private, class)
+	return a.track(c, private, class, lease)
 }
 
 func (a *admissionCtrl) shutdown() {
@@ -512,6 +513,8 @@ func (a *admissionCtrl) grantSockets(req admissionRequest) (AdmissionDecision, b
 		game.releaseOnce(a)
 		return AdmissionDecision{}, false
 	}
+	login.lease = id
+	game.lease = id
 	a.grant = id
 	a.deadline = a.now().Add(time.Duration(req.TTL) * time.Millisecond)
 	a.owned = []*boundSocket{login, game}
@@ -563,25 +566,25 @@ func (a *admissionCtrl) startIngress(sock *boundSocket) {
 			// done closes with Accept. The ticket runs on the manager wait
 			// group, so Stop can return while the gate is still opening it.
 			// A manager that is already stopping closes the stream here.
-			if !a.m.goTracked(func() { a.receive(c, sock.class) }) {
+			if !a.m.goTracked(func() { a.receive(c, sock) }) {
 				_ = c.Close()
 			}
 		}
 	}()
 }
 
-func (a *admissionCtrl) receive(c net.Conn, class AdmissionClass) {
+func (a *admissionCtrl) receive(c net.Conn, sock *boundSocket) {
 	if !a.peerAllowed(c) {
 		_ = c.Close()
 		return
 	}
-	p, ok := a.ingressTarget(class)
+	p, lease, ok := a.ingressTarget(sock)
 	if !ok {
 		_ = c.Close()
 		return
 	}
 	wrapped := &privateConn{Conn: c, remote: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)}}
-	if !p.admitPrivate(wrapped, class) {
+	if !p.admitPrivate(wrapped, sock.class, lease) {
 		_ = c.Close()
 	}
 }
@@ -603,20 +606,23 @@ func (a *admissionCtrl) peerAllowed(c net.Conn) bool {
 	return allowPeerOS(c)
 }
 
-func (a *admissionCtrl) ingressTarget(class AdmissionClass) (*port, bool) {
+func (a *admissionCtrl) ingressTarget(sock *boundSocket) (*port, grantKey, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.grantOpen() {
-		return nil, false
+	if sock == nil || sock.lease != a.grant || !a.grantOpen() {
+		return nil, grantKey{}, false
 	}
-	switch class {
+	var p *port
+	switch sock.class {
 	case AdmissionLogin:
-		return a.loginPort, a.loginPort != nil
+		p = a.loginPort
 	case AdmissionGame:
-		return a.gamePort, a.gamePort != nil
-	default:
-		return nil, false
+		p = a.gamePort
 	}
+	if p == nil {
+		return nil, grantKey{}, false
+	}
+	return p, sock.lease, true
 }
 
 func (a *admissionCtrl) privatePorts() map[AdmissionClass]*port {
@@ -684,14 +690,14 @@ func (a *admissionCtrl) abortUnpublished() {
 	}
 }
 
-func (a *admissionCtrl) track(c *Conn, private bool, class AdmissionClass) bool {
-	var identity grantKey
+func (a *admissionCtrl) track(c *Conn, private bool, class AdmissionClass, lease grantKey) bool {
 	if private {
-		key, ok := a.currentGrant()
-		if !ok {
+		a.mu.Lock()
+		match := lease == a.grant && a.grantOpen()
+		a.mu.Unlock()
+		if !match {
 			return false
 		}
-		identity = key
 	}
 	id, err := a.gate.OpenTicket(private)
 	if err != nil || id == 0 {
@@ -699,10 +705,14 @@ func (a *admissionCtrl) track(c *Conn, private bool, class AdmissionClass) bool 
 		return false
 	}
 	a.mu.Lock()
-	if private && (a.grant != identity || !a.grantOpen()) {
+	if private && (a.grant != lease || !a.grantOpen()) {
 		a.mu.Unlock()
 		_ = a.gate.Finish(id, AdmissionOutcome{})
 		return false
+	}
+	var identity grantKey
+	if private {
+		identity = lease
 	}
 	a.byConn[c] = &liveAdmit{id: id, class: class, private: private, identity: identity}
 	c.admissionID = id
