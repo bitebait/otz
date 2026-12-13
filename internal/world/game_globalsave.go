@@ -107,7 +107,21 @@ func (g *Game) finishGlobalSave() {
 	if g.curState() == GAMESTATE_SHUTDOWN {
 		return
 	}
+	if g.saves.ordered != nil && g.saves.rentStore != nil {
+		g.recordGlobalSaveMaintenance()
+		if g.curState() == GAMESTATE_SHUTDOWN {
+			return
+		}
+		g.beginPreparedMonsterReload()
+		return
+	}
 	g.saves.globalRent, g.saves.globalRentFailed = false, false
+	g.recordGlobalSaveMaintenance()
+	g.reloadInfo(RELOAD_ALL, 0)
+	g.finishGlobalSaveAfterReload()
+}
+
+func (g *Game) recordGlobalSaveMaintenance() {
 	g.traceStep("globalsave:payHouses")
 	if g.Moderation != nil {
 		g.Moderation.ClearTemporials()
@@ -115,7 +129,12 @@ func (g *Game) finishGlobalSave() {
 	if g.cfgBool(config.InitPremiumUpdate) {
 		g.updatePremiumDays()
 	}
-	g.reloadInfo(RELOAD_ALL, 0)
+}
+
+func (g *Game) finishGlobalSaveAfterReload() {
+	if g.curState() == GAMESTATE_SHUTDOWN {
+		return
+	}
 	g.traceStep("globalsave:reload")
 	for i := range g.globalSaveMsg {
 		g.globalSaveMsg[i] = false

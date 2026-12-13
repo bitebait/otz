@@ -1305,7 +1305,7 @@ func TestReasonsRendered(t *testing.T) {
 		"TestRemoveMoneyRefusedChangePreservesAllCoins",
 		"internal/script/luaapi_world.go:610-612",
 		"src/game.cpp:6072-6102,6239-6249,6274-6275",
-		"internal/world/game_state.go:495-502,508-512,532-537,590-605",
+		"internal/world/game_state.go:496-503,509-513,533-538,584-599",
 		"TestReloadAllUsesRegularPartsResult",
 		"| D351 | deviation (bug) | `house_data`<br>`tiles`<br>`tile_items`<br>`player_depotitems` |",
 		"src/iomapserialize.cpp:557-628,825-847",

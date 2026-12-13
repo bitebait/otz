@@ -133,7 +133,8 @@ func newCountingMonsters(t *testing.T, g *Game) *countingMonsters {
 	dir := t.TempDir() + "/"
 	index := dir + "monster/monsters.xml"
 	source := &countingMonsters{
-		g: g, dir: dir, index: index, root: &struct{}{}, next: &struct{}{},
+		// Non-zero allocations stay distinct. A zero-size value can share one address.
+		g: g, dir: dir, index: index, root: new(int), next: new(int),
 		files: map[string]string{}, fail: map[string]error{},
 	}
 	g.Reloader = source
