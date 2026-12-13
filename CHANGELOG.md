@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- OTZ lowers `GOGC` once after startup, to no less than 60, when the live heap is above 768 MiB and neither `GOGC` nor `GOMEMLIMIT` is set in the environment, even to an empty value or `off`. A heap up to 768 MiB keeps the Go default, and so does a heap a few MiB above it, because the percentage is rounded to 100 (for example at 769 MiB). The adjustment never sets a memory limit.
 - Each release publishes an attested OTZ container image for `linux/amd64` and `linux/arm64` at `ghcr.io/bitebait/otz`, tagged `vX.Y.Z` and `X.Y.Z`; `latest` moves only to the newest stable Git tag, after the image is attested and both version tags are confirmed at that digest, and before you publish the draft release. Version tags are never rewritten: a run fails once the release exists. An interrupted run resumes only when both version tags point to the same digest and both architectures were built from the commit of that run. The release is created as a draft until you publish it. Docker Compose builds `otz:local` by default and runs a published image or digest when you set `OTZ_IMAGE`. See [Operate](docs/en/OPERATIONS.md#choose-the-otz-image).
 - Set `VERSION` when building with `build.sh` or `build.bat` to embed a release version.
 - Set `antiPushDelay` in milliseconds to limit how often players can move items between ground tiles or between an inventory slot and the tile under them. The setting is off by default and can be reloaded.

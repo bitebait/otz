@@ -14,5 +14,5 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout io.Writer) int {
-	return boot.Main(args, stdin, stdout)
+	return boot.MainWithAfterStartupGC(args, stdin, stdout, newStartupGC().tune)
 }

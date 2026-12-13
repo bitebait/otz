@@ -24,7 +24,11 @@ import (
 // Run starts the game loop, handles signals, and waits for shutdown.
 func (s *Server) Run() error { return s.run(context.Background()) }
 
-func (s *Server) run(ctx context.Context) error {
+func (s *Server) run(ctx context.Context) error { return s.runWithAfterStartupGC(ctx, nil) }
+
+// runWithAfterStartupGC runs the server and calls afterStartupGC once, right after
+// the startup memory release and before the game queue starts accepting work.
+func (s *Server) runWithAfterStartupGC(ctx context.Context, afterStartupGC func()) error {
 	s.lifecycleMu.Lock()
 	if s.queueDone != nil {
 		s.lifecycleMu.Unlock()
@@ -51,6 +55,9 @@ func (s *Server) run(ctx context.Context) error {
 
 	// Release startup allocations before the game queue starts accepting connections.
 	debug.FreeOSMemory()
+	if afterStartupGC != nil {
+		afterStartupGC()
+	}
 
 	go func() { defer close(qdone); s.Queue.Run() }()
 	s.Queue.Post(func() {
@@ -189,6 +196,13 @@ func (s *Server) shutdownComplete(start time.Time, err error) {
 
 // Main runs the command line entry point and returns its process status.
 func Main(args []string, stdin io.Reader, stdout io.Writer) (exitCode int) {
+	return MainWithAfterStartupGC(args, stdin, stdout, nil)
+}
+
+// MainWithAfterStartupGC is Main with a hook that runs once, after the startup
+// memory release and before the server accepts work. Commands that do not start
+// the server never call it.
+func MainWithAfterStartupGC(args []string, stdin io.Reader, stdout io.Writer, afterStartupGC func()) (exitCode int) {
 	if stdout == nil {
 		stdout = os.Stdout
 	}
@@ -244,7 +258,7 @@ func Main(args []string, stdin io.Reader, stdout io.Writer) (exitCode int) {
 		Stdout:        stdout,
 		ForceLoopback: os.Getenv("TFS_FORCE_LOOPBACK") == "1",
 	})
-	if err != nil || s.Run() != nil {
+	if err != nil || s.runWithAfterStartupGC(context.Background(), afterStartupGC) != nil {
 		return 1
 	}
 	return 0
