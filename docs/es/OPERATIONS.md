@@ -201,27 +201,19 @@ Define `metricsListen = "127.0.0.1:9090"` para activar el servidor HTTP interno:
 - `GET /metrics`: métricas en formato Prometheus.
 - `pprof` (diagnóstico de CPU y memoria) solo existe con `enablePprof = true`, en una dirección de loopback. Déjalo desactivado, salvo en investigaciones puntuales.
 
-Los contadores de guardado del mundo usan `type` (`full`, `shallow`) y `outcome` (`committed`, `rolled_back`, `indeterminate`). Los contadores por fase también usan `phase`.
+- `tfs_world_save_total` cuenta los guardados del mundo finalizados por `type` (`full`, `shallow`) y `outcome` (`committed`, `rolled_back`, `indeterminate`).
+- `tfs_world_save_phase_runs_total` cuenta las ejecuciones y `tfs_world_save_phase_seconds_total` suma los segundos, con las mismas etiquetas `type` y `outcome`, más `phase`.
 
-- `tfs_world_save_total` Guardados del mundo finalizados.
-- `tfs_world_save_phase_runs_total` Ejecuciones de cada fase del guardado.
-- `tfs_world_save_phase_seconds_total` Segundos acumulados en cada fase del guardado.
+Con `metricsListen` definido, tres gauges describen las tramas de salida que esperan una escritura en el socket. La trama que se está escribiendo no cuenta. Las tres series aparecen juntas cuando los servicios de red ya están activos. Si todas las colas están vacías, una lectura válida informa tres ceros. Si en ese momento no se puede leer alguna conexión, la lectura omite las tres.
 
-Con `metricsListen` definido, tres gauges describen las tramas de salida que esperan una escritura en el socket, sumadas entre todas las conexiones. La trama que se está escribiendo no cuenta.
+- `tfs_conn_write_queue_frames` Tramas que aún ocupan un lugar en la cola, sumadas entre todas las conexiones.
+- `tfs_conn_write_queue_bytes` Su tamaño en el cable, en bytes, sumado entre todas las conexiones.
+- `tfs_conn_write_queue_oldest_age_seconds` Antigüedad en segundos de la trama más vieja en cola de cualquier conexión (el máximo, no una suma).
 
-- `tfs_conn_write_queue_frames` Tramas que aún ocupan un lugar en la cola.
-- `tfs_conn_write_queue_bytes` Su tamaño en el cable, en bytes.
-- `tfs_conn_write_queue_oldest_age_seconds` Antigüedad de la trama más vieja en cola, en segundos.
+- En una instalación nativa, consulta las métricas en el equipo con `curl -fsS http://127.0.0.1:9090/metrics`. Compara `tfs_go_memory_managed_bytes` y `tfs_go_gc_heap_live_bytes` con el límite efectivo `tfs_go_gc_memory_limit_bytes`. Usa la tasa de `tfs_go_gc_cycles_total` para comparar la frecuencia de recolección. `tfs_go_gc_pause_seconds` publica recuentos acumulados por intervalo y el total para estimar percentiles. Go no proporciona la suma de las pausas de este histograma. Con Compose, el recolector de métricas debe compartir el espacio de red del contenedor de OTZ para consultar su puerto de loopback.
+- La tasa de `tfs_go_cpu_gc_seconds_total` estima el tiempo de CPU que consume la recolección de basura. Divide la tasa de `tfs_go_cpu_gc_mark_assist_seconds_total` por la primera para estimar qué parte corresponde a las gorutinas que ayudan en la fase de marcado.
 
-Las tres series aparecen juntas cuando los servicios de red ya están activos. Si en ese momento no se puede leer alguna conexión, la lectura omite las tres.
-
-En una instalación nativa, consulta las métricas en el equipo con `curl -fsS http://127.0.0.1:9090/metrics`. Compara `tfs_go_memory_managed_bytes` y `tfs_go_gc_heap_live_bytes` con el límite efectivo `tfs_go_gc_memory_limit_bytes`. Usa la tasa de `tfs_go_gc_cycles_total` para comparar la frecuencia de recolección. `tfs_go_gc_pause_seconds` publica recuentos acumulados por intervalo y el total para estimar percentiles. Go no proporciona la suma de las pausas de este histograma. Con Compose, el recolector de métricas debe compartir el espacio de red del contenedor de OTZ para consultar su puerto de loopback.
-
-La tasa de `tfs_go_cpu_gc_seconds_total` estima el tiempo de CPU que consume la recolección de basura. Divide la tasa de `tfs_go_cpu_gc_mark_assist_seconds_total` por la primera para estimar qué parte corresponde a las gorutinas que ayudan en la fase de marcado.
-
-Con `metricsListen` activado, cada consulta publica las métricas de Go sobre la memoria que examina el recolector de basura. Los valores se expresan en bytes.
-
-- `tfs_go_gc_scan_bytes` es el total que Go informa como memoria sujeta a examen.
+- `tfs_go_gc_scan_bytes` indica la memoria total sujeta a revisión por el recolector. Cada consulta recoge estas cuatro métricas en bytes. Cero es válido y las métricas que no están disponibles se omiten.
 - `tfs_go_gc_scan_heap_bytes` indica cuánta memoria del heap está sujeta a examen.
 - `tfs_go_gc_scan_stack_bytes` indica cuánta memoria de las pilas se examinó en el ciclo anterior.
 - `tfs_go_gc_scan_globals_bytes` indica cuánta memoria de las variables globales está sujeta a examen.

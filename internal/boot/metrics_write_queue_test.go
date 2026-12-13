@@ -34,6 +34,8 @@ func TestMetricsWriteQueueGauges(t *testing.T) {
 		valid bool
 		queue server.WriteQueueSnapshot
 		want  string
+		// samples are the exact series lines that must be present.
+		samples []string
 	}{
 		{
 			name: "occupied queue", valid: true,
@@ -44,10 +46,12 @@ func TestMetricsWriteQueueGauges(t *testing.T) {
 				"# TYPE tfs_conn_write_queue_bytes gauge\ntfs_conn_write_queue_bytes 1234\n" +
 				"# HELP tfs_conn_write_queue_oldest_age_seconds Age in seconds of the oldest output frame that still occupies a write queue slot.\n" +
 				"# TYPE tfs_conn_write_queue_oldest_age_seconds gauge\ntfs_conn_write_queue_oldest_age_seconds 1.5\n",
+			samples: []string{"tfs_conn_write_queue_frames 3\n", "tfs_conn_write_queue_bytes 1234\n", "tfs_conn_write_queue_oldest_age_seconds 1.5\n"},
 		},
 		{
 			name: "empty queue publishes zeros", valid: true,
-			want: "tfs_conn_write_queue_frames 0\n",
+			want:    "# TYPE tfs_conn_write_queue_frames gauge\ntfs_conn_write_queue_frames 0\n",
+			samples: []string{"tfs_conn_write_queue_frames 0\n", "tfs_conn_write_queue_bytes 0\n", "tfs_conn_write_queue_oldest_age_seconds 0\n"},
 		},
 		{name: "unavailable sample omits the group", queue: server.WriteQueueSnapshot{Frames: 9}},
 	} {
@@ -61,6 +65,11 @@ func TestMetricsWriteQueueGauges(t *testing.T) {
 			}
 			if !strings.Contains(body, tc.want) {
 				t.Fatalf("missing %q in:\n%s", tc.want, body)
+			}
+			for _, sample := range tc.samples {
+				if !strings.Contains(body, "\n"+sample) {
+					t.Fatalf("missing sample %q in:\n%s", sample, body)
+				}
 			}
 			runtimeAt := strings.Index(body, "# HELP tfs_go_")
 			groupAt := strings.Index(body, "# HELP "+writeQueueSeries+"frames ")

@@ -201,27 +201,19 @@ Defina `metricsListen = "127.0.0.1:9090"` para ligar o servidor HTTP interno:
 - `GET /metrics`: métricas no formato Prometheus.
 - `pprof` (diagnóstico de CPU e memória) só existe com `enablePprof = true`, em endereço de loopback. Deixe desligado, salvo em investigações pontuais.
 
-Os contadores de salvamento do mundo usam `type` (`full`, `shallow`) e `outcome` (`committed`, `rolled_back`, `indeterminate`). Os contadores por fase também usam `phase`.
+- `tfs_world_save_total` conta os salvamentos do mundo concluídos por `type` (`full`, `shallow`) e `outcome` (`committed`, `rolled_back`, `indeterminate`).
+- `tfs_world_save_phase_runs_total` conta as execuções e `tfs_world_save_phase_seconds_total` soma os segundos, com os mesmos rótulos `type` e `outcome`, mais `phase`.
 
-- `tfs_world_save_total` Salvamentos de mundo concluídos.
-- `tfs_world_save_phase_runs_total` Execuções de cada fase do salvamento.
-- `tfs_world_save_phase_seconds_total` Segundos acumulados em cada fase do salvamento.
+Com `metricsListen` definido, três gauges descrevem os quadros de saída que aguardam uma escrita no socket. O quadro que está sendo escrito não conta. As três séries aparecem juntas depois que os serviços de rede sobem. Com todas as filas vazias, uma leitura válida informa três zeros. Se alguma conexão não puder ser lida naquele instante, a leitura omite as três.
 
-Com `metricsListen` definido, três gauges descrevem os quadros de saída que aguardam uma escrita no socket, somados entre todas as conexões. O quadro que está sendo escrito não conta.
+- `tfs_conn_write_queue_frames` Quadros que ainda ocupam uma vaga na fila, somados entre todas as conexões.
+- `tfs_conn_write_queue_bytes` Tamanho deles no fio, em bytes, somado entre todas as conexões.
+- `tfs_conn_write_queue_oldest_age_seconds` Idade em segundos do quadro mais antigo na fila de qualquer conexão (o máximo, não uma soma).
 
-- `tfs_conn_write_queue_frames` Quadros que ainda ocupam uma vaga na fila.
-- `tfs_conn_write_queue_bytes` Tamanho deles no fio, em bytes.
-- `tfs_conn_write_queue_oldest_age_seconds` Idade do quadro mais antigo na fila, em segundos.
+- Numa instalação nativa, consulte as métricas na própria máquina com `curl -fsS http://127.0.0.1:9090/metrics`. Compare `tfs_go_memory_managed_bytes` e `tfs_go_gc_heap_live_bytes` com o limite efetivo `tfs_go_gc_memory_limit_bytes`. Use a taxa de `tfs_go_gc_cycles_total` para comparar a frequência de coleta. `tfs_go_gc_pause_seconds` publica contagens acumuladas por faixa e o total para estimar percentis. O Go não fornece a soma das pausas desse histograma. No Compose, o coletor de métricas precisa compartilhar o espaço de rede do contêiner do OTZ para acessar a porta em loopback.
+- A taxa de `tfs_go_cpu_gc_seconds_total` estima o tempo de CPU gasto na coleta de lixo. Divida a taxa de `tfs_go_cpu_gc_mark_assist_seconds_total` pela primeira para estimar a parcela gasta pelas goroutines que ajudam na fase de marcação.
 
-As três séries aparecem juntas depois que os serviços de rede sobem. Se alguma conexão não puder ser lida naquele instante, a leitura omite as três.
-
-Numa instalação nativa, consulte as métricas na própria máquina com `curl -fsS http://127.0.0.1:9090/metrics`. Compare `tfs_go_memory_managed_bytes` e `tfs_go_gc_heap_live_bytes` com o limite efetivo `tfs_go_gc_memory_limit_bytes`. Use a taxa de `tfs_go_gc_cycles_total` para comparar a frequência de coleta. `tfs_go_gc_pause_seconds` publica contagens acumuladas por faixa e o total para estimar percentis. O Go não fornece a soma das pausas desse histograma. No Compose, o coletor de métricas precisa compartilhar o espaço de rede do contêiner do OTZ para acessar a porta em loopback.
-
-A taxa de `tfs_go_cpu_gc_seconds_total` estima o tempo de CPU gasto na coleta de lixo. Divida a taxa de `tfs_go_cpu_gc_mark_assist_seconds_total` pela primeira para estimar a parcela gasta pelas goroutines que ajudam na fase de marcação.
-
-Com `metricsListen` ativado, cada consulta publica as métricas de varredura do coletor de lixo do Go em bytes.
-
-- `tfs_go_gc_scan_bytes` é o total de memória sujeita à varredura informado pelo Go.
+- `tfs_go_gc_scan_bytes` é o total de memória sujeita à varredura do coletor. Cada consulta coleta estas quatro métricas em bytes. Zero é válido e métricas indisponíveis são omitidas.
 - `tfs_go_gc_scan_heap_bytes` mede a memória do heap sujeita à varredura.
 - `tfs_go_gc_scan_stack_bytes` mede a memória das pilhas varrida no ciclo anterior.
 - `tfs_go_gc_scan_globals_bytes` mede a memória das variáveis globais sujeita à varredura.

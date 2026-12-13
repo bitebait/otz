@@ -201,27 +201,19 @@ Set `metricsListen = "127.0.0.1:9090"` to turn on the internal HTTP server:
 - `GET /metrics`: metrics in Prometheus format.
 - `pprof` (CPU and memory diagnostics) exists only with `enablePprof = true`, on a loopback address. Leave it off except for specific investigations.
 
-World save counters in `/metrics` use `type` (`full`, `shallow`) and `outcome` (`committed`, `rolled_back`, `indeterminate`). The phase counters also use `phase`.
+- `tfs_world_save_total` counts completed world saves by `type` (`full`, `shallow`) and `outcome` (`committed`, `rolled_back`, `indeterminate`).
+- `tfs_world_save_phase_runs_total` counts runs and `tfs_world_save_phase_seconds_total` sums the seconds spent, both by the same `type` and `outcome`, plus `phase`.
 
-- `tfs_world_save_total` Completed world saves.
-- `tfs_world_save_phase_runs_total` Runs of each save phase.
-- `tfs_world_save_phase_seconds_total` Total seconds spent in each save phase.
+With `metricsListen` set, three gauges describe the output frames that wait for a socket write. The frame being written is not counted. The three series appear together once the network services are up. When every queue is empty, a valid scrape reports three zeros. A scrape leaves all three out when any connection cannot be read at that moment.
 
-With `metricsListen` set, three gauges describe the output frames that wait for a socket write, summed over all connections. The frame being written is not counted.
+- `tfs_conn_write_queue_frames` Frames that still hold a queue slot, summed over all connections.
+- `tfs_conn_write_queue_bytes` Their size on the wire, in bytes, summed over all connections.
+- `tfs_conn_write_queue_oldest_age_seconds` Age in seconds of the oldest queued frame on any connection (the maximum, not a sum).
 
-- `tfs_conn_write_queue_frames` Frames that still hold a queue slot.
-- `tfs_conn_write_queue_bytes` Their size on the wire, in bytes.
-- `tfs_conn_write_queue_oldest_age_seconds` Age of the oldest queued frame, in seconds.
+- For a native install, read the metrics on the host with `curl -fsS http://127.0.0.1:9090/metrics`. Compare `tfs_go_memory_managed_bytes` and `tfs_go_gc_heap_live_bytes` with the effective `tfs_go_gc_memory_limit_bytes`. Use the rate of `tfs_go_gc_cycles_total` to compare GC frequency. `tfs_go_gc_pause_seconds` exposes cumulative buckets and a count for estimating percentiles. The Go runtime supplies no pause sum for this histogram. With Compose, use a scraper that shares the OTZ container’s network namespace to reach the loopback listener.
+- The rate of `tfs_go_cpu_gc_seconds_total` estimates CPU time spent on garbage collection. Divide the rate of `tfs_go_cpu_gc_mark_assist_seconds_total` by that rate to estimate the share of GC CPU time that goroutines spend assisting the mark phase.
 
-The three series appear together once the network services are up. A scrape leaves all three out when any connection cannot be read at that moment.
-
-For a native install, read the metrics on the host with `curl -fsS http://127.0.0.1:9090/metrics`. Compare `tfs_go_memory_managed_bytes` and `tfs_go_gc_heap_live_bytes` with the effective `tfs_go_gc_memory_limit_bytes`. Use the rate of `tfs_go_gc_cycles_total` to compare GC frequency. `tfs_go_gc_pause_seconds` exposes cumulative buckets and a count for estimating percentiles. The Go runtime supplies no pause sum for this histogram. With Compose, use a scraper that shares the OTZ container’s network namespace to reach the loopback listener.
-
-The rate of `tfs_go_cpu_gc_seconds_total` estimates CPU time spent on garbage collection. Divide the rate of `tfs_go_cpu_gc_mark_assist_seconds_total` by that rate to estimate the share of GC CPU time that goroutines spend assisting the mark phase.
-
-With `metricsListen` enabled, each scrape reports the Go runtime's GC scan gauges in bytes.
-
-- `tfs_go_gc_scan_bytes` is the total reported by Go for memory subject to scanning.
+- `tfs_go_gc_scan_bytes` is the total memory subject to GC scanning. Each scrape reports four scan gauges in bytes. Zero is valid, and unavailable gauges are omitted.
 - `tfs_go_gc_scan_heap_bytes` is the heap memory subject to scanning.
 - `tfs_go_gc_scan_stack_bytes` is the stack memory scanned during the previous GC cycle.
 - `tfs_go_gc_scan_globals_bytes` is the global variable memory subject to scanning.
