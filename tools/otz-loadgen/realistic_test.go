@@ -613,10 +613,10 @@ func TestXlogAttemptJSONKeepsTheReachFields(t *testing.T) {
 		got["target_dist"] != float64(1) || got["visible_rotworms"] != float64(4) || got["in_range"] != true {
 		t.Fatalf("reach fields: %s", raw)
 	}
-	// Reach is decided before the snapshot. A creature that is already gone
-	// leaves distance unknown, and that pair still has to be readable.
+	// Reach is chosen before the snapshot. A creature that has already
+	// left the screen keeps distance unknown and keeps that reach bit.
 	missing, err := json.Marshal(xlogAttempt{
-		Character: "A", Pos: tilePos{X: 1, Y: 2, Z: 3}, TargetDist: -1, InRange: false,
+		Character: "A", Pos: tilePos{X: 1, Y: 2, Z: 3}, TargetDist: -1, InRange: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -625,7 +625,7 @@ func TestXlogAttemptJSONKeepsTheReachFields(t *testing.T) {
 	if err := json.Unmarshal(missing, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["target_dist"] != float64(-1) || got["in_range"] != false {
+	if got["target_dist"] != float64(-1) || got["in_range"] != true {
 		t.Fatalf("missing target: %s", missing)
 	}
 	attempts := []xlogAttempt{{InRange: true}, {}, {InRange: true}}

@@ -559,16 +559,16 @@ func TestFirstPacketRefusals(t *testing.T) {
 	}
 	good := func(c *tclient) { c.sendFirst(2, 860, false, "acc", "Hero", "secret") }
 	cases := []tc{
-		{"wrong version", nil, func(c *tclient) { c.sendFirst(2, 859, false, "acc", "Hero", "secret") }, 0x14, "Only clients with protocol 8.6 allowed!", ""},
-		{"starting", func(e *env) { e.status.SetState(world.GAMESTATE_STARTUP) }, good, 0x14, "Gameworld is just starting up, please wait.", ""},
-		{"init", func(e *env) { e.status.SetState(world.GAMESTATE_INIT) }, good, 0x14, "Gameworld is just starting up, please wait.", ""},
-		{"maintenance", func(e *env) { e.status.SetState(world.GAMESTATE_MAINTAIN) }, good, 0x14, "Gameworld is under maintenance, please re-connect in a while.", ""},
-		{"banned IP", func(e *env) { e.store.ipBan = true }, good, 0x14, "Your IP is banished!", ""},
-		{"missing account", nil, func(c *tclient) { c.sendFirst(2, 860, false, "nope", "Hero", "secret") }, 0x14, "Invalid account name.", ""},
-		{"wrong password", nil, func(c *tclient) { c.sendFirst(2, 860, false, "acc", "Hero", "wrong") }, 0x14, "Invalid password.", ""},
-		{"character from another account", nil, func(c *tclient) { c.sendFirst(2, 860, false, "acc", "Stranger", "secret") }, 0x14, "Invalid password.", ""},
-		{"empty name without account manager or cast", nil, func(c *tclient) { c.sendFirst(2, 860, false, "", "Hero", "") }, 0x0A, "Invalid account name.", ""},
-		{"cast without list", nil, nil, 0x14, "Cast not found.\nPlease refresh your login list.", "enableCast = true\n"},
+		{name: "wrong version", send: func(c *tclient) { c.sendFirst(2, 859, false, "acc", "Hero", "secret") }, code: 0x14, text: "Only clients with protocol 8.6 allowed!"},
+		{name: "starting", setup: func(e *env) { e.status.SetState(world.GAMESTATE_STARTUP) }, send: good, code: 0x14, text: "Gameworld is just starting up, please wait."},
+		{name: "init", setup: func(e *env) { e.status.SetState(world.GAMESTATE_INIT) }, send: good, code: 0x14, text: "Gameworld is just starting up, please wait."},
+		{name: "maintenance", setup: func(e *env) { e.status.SetState(world.GAMESTATE_MAINTAIN) }, send: good, code: 0x14, text: "Gameworld is under maintenance, please re-connect in a while."},
+		{name: "banned IP", setup: func(e *env) { e.store.ipBan = true }, send: good, code: 0x14, text: "Your IP is banished!"},
+		{name: "missing account", send: func(c *tclient) { c.sendFirst(2, 860, false, "nope", "Hero", "secret") }, code: 0x14, text: "Invalid account name."},
+		{name: "wrong password", send: func(c *tclient) { c.sendFirst(2, 860, false, "acc", "Hero", "wrong") }, code: 0x14, text: "Invalid password."},
+		{name: "character from another account", send: func(c *tclient) { c.sendFirst(2, 860, false, "acc", "Stranger", "secret") }, code: 0x14, text: "Invalid password."},
+		{name: "empty name without account manager or cast", send: func(c *tclient) { c.sendFirst(2, 860, false, "", "Hero", "") }, code: 0x0A, text: "Invalid account name."},
+		{name: "cast without list", code: 0x14, text: "Cast not found.\nPlease refresh your login list.", lua: "enableCast = true\n"},
 	}
 	for _, k := range cases {
 		t.Run(k.name, func(t *testing.T) {
