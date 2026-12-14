@@ -608,7 +608,14 @@ func opIs(op byte) confirmation {
 }
 
 func (p *realPlayer) send(name string, send func() error) bool {
-	if p.r.pacer.ctx.Err() != nil || p.broken {
+	return p.deliver(name, send, true)
+}
+
+// deliver writes one client action. respectCancel refuses work after the run
+// ends. The closing balance read passes false and is limited to canReceive,
+// so that question is not dropped when the run context has already ended.
+func (p *realPlayer) deliver(name string, send func() error, respectCancel bool) bool {
+	if p.broken || (respectCancel && p.r.pacer.ctx.Err() != nil) || (!respectCancel && !p.canReceive()) {
 		return false
 	}
 	if err := send(); err != nil {

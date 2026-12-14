@@ -333,8 +333,19 @@ func bankAmount(text string) (int64, bool) {
 }
 
 func (p *realPlayer) queryBalance() (int64, bool) {
+	return p.readBalance(true)
+}
+
+// readBalance asks the banker for the current balance. respectCancel false
+// still sends while the session can receive, including after the run ends.
+// A missing answer leaves balanceOK false and the reconciliation fails.
+func (p *realPlayer) readBalance(respectCancel bool) (int64, bool) {
 	var value int64
-	ok := p.do("bank_balance", func() error { return p.game.SayToNPC("balance") }, p, func(e testclient.Event) bool {
+	started := time.Now()
+	if !p.deliver("bank_balance", func() error { return p.game.SayToNPC("balance") }, respectCancel) {
+		return 0, false
+	}
+	ok := p.wait("bank_balance", func(e testclient.Event) bool {
 		if !p.npc(p.r.bankNPC)(e) {
 			return false
 		}
@@ -343,7 +354,11 @@ func (p *realPlayer) queryBalance() (int64, bool) {
 			value = n
 		}
 		return found
-	})
+	}, p.r.timeout)
+	p.r.action("bank_balance", true, ok, time.Since(started))
+	if !ok && !p.canReceive() {
+		p.r.noteNoEffect("bank_balance", "session")
+	}
 	return value, ok
 }
 
@@ -394,7 +409,7 @@ func (p *realPlayer) bank(deposit bool) {
 	var final int64
 	var balanceOK bool
 	if p.canReceive() {
-		final, balanceOK = p.queryBalance()
+		final, balanceOK = p.readBalance(false)
 		p.settle(nil)
 	}
 	after := p.carried()

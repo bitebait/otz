@@ -2998,12 +2998,138 @@ func TestRealisticBankDrain(t *testing.T) {
 			p.r.result.Admitted, p.r.result.DurationSeconds = 1, p.r.duration.Seconds()
 			r := p.r.finishReport(t.Context(), false)
 			balance, deposit, confirm := r.Actions["bank_balance"], r.Actions["deposit"], r.Actions["bank_confirm"]
-			if speech.Load() != tc.cancelAt || logouts.Load() != 1 ||
-				balance.Sent != 1 || balance.Confirmed != 1 || deposit.Sent != 1 || deposit.Confirmed != 0 ||
+			// The closing balance is still asked after cancel. This fixture does not answer it.
+			if speech.Load() != tc.cancelAt+1 || logouts.Load() != 1 ||
+				balance.Sent != 2 || balance.Confirmed != 1 || deposit.Sent != 1 || deposit.Confirmed != 0 ||
 				confirm.Sent != wantConfirm.Sent || confirm.Confirmed != wantConfirm.Confirmed ||
 				r.Complete != (wantUnobservable == 0) ||
 				r.Failures["bank_balance_unobservable"] != wantUnobservable || len(r.Failures) != wantUnobservable {
 				t.Fatalf("speech=%d logouts=%d complete=%v actions=%v failures=%v", speech.Load(), logouts.Load(), r.Complete, r.Actions, r.Failures)
+			}
+		})
+	}
+}
+
+func TestRealisticBankClosingBalance(t *testing.T) {
+	// The closing balance read still goes out after the run context ends.
+	// The report fails when that answer is missing or does not match the coins.
+	const npc = "Fixture Banker"
+	catalog := realisticCatalog(t)
+	a := account{"soak-account", "soak-password", "Soak Merchant"}
+	for _, tc := range []struct {
+		name         string
+		finalText    string
+		wantBalance  actionCount
+		wantDeposit  actionCount
+		wantFailure  int
+		wantGoldMiss int
+		wantComplete bool
+	}{
+		{
+			name:         "reconciled after cancel",
+			finalText:    "Your account balance is 6 gold coins.",
+			wantBalance:  actionCount{Sent: 2, Confirmed: 2},
+			wantDeposit:  actionCount{Sent: 1, Confirmed: 1},
+			wantComplete: true,
+		},
+		{
+			name:        "omitted balance",
+			wantBalance: actionCount{Sent: 2, Confirmed: 1},
+			wantDeposit: actionCount{Sent: 1},
+			wantFailure: 1,
+		},
+		{
+			name:         "diverged balance",
+			finalText:    "Your account balance is 5 gold coins.",
+			wantBalance:  actionCount{Sent: 2, Confirmed: 2},
+			wantDeposit:  actionCount{Sent: 1, Confirmed: 1},
+			wantGoldMiss: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var speech atomic.Int32
+			var closingAfterCancel atomic.Bool
+			addr := loadgenFixture(t, "bank", a, new(atomic.Int32), func(c *server.Conn, op byte) {
+				if op == 0x14 {
+					c.Close()
+					return
+				}
+				if op != 0x96 {
+					return
+				}
+				n := speech.Add(1)
+				if n == 4 {
+					cancel()
+				}
+				if n == 5 && ctx.Err() != nil {
+					closingAfterCancel.Store(true)
+				}
+				var reply string
+				switch n {
+				case 1:
+					reply = "Welcome"
+				case 2:
+					reply = "Your account balance is 5 gold coins."
+				case 3:
+					reply = "Deposit 1 gold coin?"
+				case 4:
+					reply = "You have deposited 1 gold coin."
+				case 5:
+					reply = tc.finalText
+				default:
+					return
+				}
+				if reply == "" {
+					return
+				}
+				put(c, func(o *netmsg.OutputMessage) {
+					if n == 4 {
+						o.PutU8(0x72)
+						o.PutU8(bagWindow)
+						o.PutU8(0)
+						fixtureBagItem(o, 300, 1)
+					}
+					o.PutU8(0xAA)
+					o.PutU32(1)
+					o.PutString(npc)
+					o.PutU16(0)
+					o.PutU8(byte(enums.SPEAK_PRIVATE_NP))
+					o.PutPosition(position.New(100, 100, 7))
+					o.PutString(reply)
+				})
+			})
+			p := realisticFixturePlayer(t, addr, a, catalog)
+			p.r.pacer.ctx = ctx
+			p.r.bankNPC = npc
+			p.r.timeout = 200 * time.Millisecond
+			p.profile = merchant
+			dialRealisticFixture(t, p)
+			v := p.game.V
+			v.Containers[bagWindow] = &testclient.Container{Items: []testclient.Item{{ClientID: 300, Count: 2}}}
+			v.Creatures[2] = &testclient.Creature{Name: npc}
+			v.CreaturePos[2] = v.Pos
+			p.bank(true)
+			if got := p.carried()[300]; got != 1 {
+				t.Fatalf("carried gold: got %d, want 1", got)
+			}
+			p.disconnect("logout")
+			p.r.bots, p.r.duration = 1, time.Second
+			p.r.result.Admitted, p.r.result.DurationSeconds = 1, p.r.duration.Seconds()
+			r := p.r.finishReport(t.Context(), false)
+			balance, deposit := r.Actions["bank_balance"], r.Actions["deposit"]
+			confirm := r.Actions["bank_confirm"]
+			same := func(got, want actionCount) bool { return got.Sent == want.Sent && got.Confirmed == want.Confirmed }
+			if !closingAfterCancel.Load() || speech.Load() != 5 ||
+				!same(balance, tc.wantBalance) || !same(deposit, tc.wantDeposit) ||
+				!same(confirm, actionCount{Sent: 1, Confirmed: 1}) ||
+				r.Complete != tc.wantComplete ||
+				r.Failures["bank_balance_unobservable"] != tc.wantFailure || len(r.Failures) != tc.wantFailure ||
+				r.Conservation.BankGoldMismatch != tc.wantGoldMiss {
+				t.Fatalf("speech=%d after=%v complete=%v balance=%+v deposit=%+v confirm=%+v goldMiss=%d failures=%v",
+					speech.Load(), closingAfterCancel.Load(), r.Complete, balance, deposit, confirm,
+					r.Conservation.BankGoldMismatch, r.Failures)
 			}
 		})
 	}
