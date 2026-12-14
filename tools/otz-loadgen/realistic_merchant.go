@@ -148,6 +148,17 @@ func (p *realPlayer) checkShop(final bool) bool {
 	}
 	if pending == nil {
 		before := p.merchantStock
+		// A pure loss can be the corpse drop. That drop is one frame ahead of
+		// the removal opcode, the same gap the hunter already waits out.
+		// A view fixture has no account and no socket, so it reports at once.
+		if !maps.Equal(carried, before) && p.account.name != "" && coveredByDeath(carried.after(before), nil) {
+			p.awaitDeath(deathDrainLimit)
+			if p.noteRemoval() {
+				p.merchantStock = p.carried()
+				return false
+			}
+			carried = p.carried()
+		}
 		p.merchantStock = carried
 		if maps.Equal(carried, before) {
 			return true
@@ -161,7 +172,9 @@ func (p *realPlayer) checkShop(final bool) bool {
 	delta := carried.after(p.merchantStock)
 	gold, items := delta.split(p.r.catalog)
 	confirmed := pending.sawGoods && (pending.goods != pending.cash || len(delta) != 0)
-	if confirmed && gold == pending.price {
+	// The goods total can repeat the old cash before the coins move.
+	// A coin delta that already matches the price is that sale or purchase.
+	if confirmed && gold == pending.price && pending.goods != pending.cash {
 		gold = pending.goods - pending.cash
 	}
 	refused := pending.refused && !confirmed && len(delta) == 0
@@ -175,6 +188,12 @@ func (p *realPlayer) checkShop(final bool) bool {
 	}
 	if !confirmed && !refused && (!pending.sawGoods || len(delta) != 0) {
 		p.failure("npc_missing_confirmation", pending.name, errors.New("shop settlement could not be confirmed"))
+	}
+	// A silent window that is still unchanged at the deadline is a miss.
+	// The offer is remembered so the same sale or purchase is not sent again.
+	if !confirmed && !refused && pending.sawGoods && len(delta) == 0 && pending.goods == pending.cash {
+		p.r.noteNoEffect(pending.name, "unchanged")
+		p.rememberOffer(pending.buy, pending.clientID, pending.subType)
 	}
 	p.merchantStock = carried
 	p.shopPending = nil
@@ -285,13 +304,14 @@ func (p *realPlayer) shop(buy bool) {
 				}
 			}
 		}
-		// Any shop window is the server's answer. A window whose gold and
-		// items did not change is a miss, not a second deadline.
+		// Speech plus an unchanged window is a miss. A silent window can still
+		// be followed by the coins and the item, so the sale or purchase stays
+		// open until the deadline instead of looking like an idle stock change.
 		p.wait(name, func(e testclient.Event) bool {
 			return pending.refused || e.Op == 0x7B
 		}, p.r.timeout, noteSpeech)
 		p.settle(noteSpeech)
-		if pending.sawGoods && !pending.refused && pending.goods == cash && len(p.carried().after(before)) == 0 {
+		if pending.sawGoods && !pending.refused && pending.goods == cash && len(p.carried().after(before)) == 0 && len(npcLines) > 0 {
 			elapsed := time.Since(pending.started)
 			if !pending.responded.IsZero() {
 				elapsed = pending.responded.Sub(pending.started)
@@ -300,12 +320,8 @@ func (p *realPlayer) shop(buy bool) {
 			p.r.noteNoEffect(name, "unchanged")
 			p.rememberOffer(buy, offer.ClientID, offer.SubType)
 			p.shopPending = nil
-			if len(npcLines) == 0 {
-				p.collectNPCSpeech(2 * time.Second)
-			} else {
-				for _, text := range npcLines {
-					p.r.noteNPCMessage(text)
-				}
+			for _, text := range npcLines {
+				p.r.noteNPCMessage(text)
 			}
 			return
 		}
@@ -707,26 +723,6 @@ func (p *realPlayer) exchange(peer *realPlayer, x, y offerItem) {
 			p.recordMismatch(ledgerMismatch{Action: "trade", Stage: "exchange", Note: "wrong trade ownership",
 				GoldDelta: gold, ItemDelta: other, WantGold: wantGold, WantItems: wantItems})
 			p.failure("trade_wrong_ownership", "trade", errors.New("trade settled with incorrect item ownership"))
-		}
-	}
-}
-
-// collectNPCSpeech keeps NPC lines that arrive after a shop miss.
-// The first line ends the wait: the miss itself was already timed at the shop window.
-func (p *realPlayer) collectNPCSpeech(window time.Duration) {
-	end := time.Now().Add(window)
-	for p.canReceive() && time.Now().Before(end) {
-		left := time.Until(end)
-		events := p.poll(min(left, 25*time.Millisecond), "npc")
-		spoke := false
-		for _, event := range events {
-			if event.Op == 0xAA && event.Text != "" && strings.EqualFold(event.Name, p.r.shopNPC) {
-				p.r.noteNPCMessage(event.Text)
-				spoke = true
-			}
-		}
-		if spoke {
-			return
 		}
 	}
 }

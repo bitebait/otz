@@ -2573,6 +2573,113 @@ func TestRealisticShopDrain(t *testing.T) {
 	}
 }
 
+func TestRealisticShopStaleGoods(t *testing.T) {
+	const npc = "Fixture Shop"
+	catalog := realisticCatalog(t)
+	a := account{"soak-account", "soak-password", "Soak Merchant"}
+	cases := []struct {
+		name           string
+		sendLateStock  bool
+		wantGold       int64
+		wantItems      stock
+		wantSell       actionCount
+		wantNoEffect   int
+		wantRemembered bool
+	}{
+		{
+			name:          "late stock",
+			sendLateStock: true,
+			wantGold:      2,
+			wantItems:     stock{7636: -1},
+			wantSell:      actionCount{Sent: 1, Confirmed: 1},
+		},
+		{
+			name:           "silent miss",
+			wantItems:      stock{},
+			wantSell:       actionCount{Sent: 1},
+			wantNoEffect:   1,
+			wantRemembered: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sendLateStock := tc.sendLateStock
+			var speech int
+			addr := loadgenFixture(t, "shop", a, new(atomic.Int32), func(c *server.Conn, op byte) {
+				switch op {
+				case 0x96:
+					speech++
+					if speech == 1 {
+						put(c, func(o *netmsg.OutputMessage) {
+							o.PutU8(0xAA)
+							o.PutU32(1)
+							o.PutString(npc)
+							o.PutU16(0)
+							o.PutU8(byte(enums.SPEAK_PRIVATE_NP))
+							o.PutPosition(position.New(100, 100, 7))
+							o.PutString("Welcome")
+						})
+					} else if speech == 2 {
+						put(c, func(o *netmsg.OutputMessage) {
+							o.PutU8(0x7A)
+							o.PutU8(1)
+							o.PutU16(303)
+							o.PutU8(0)
+							o.PutString("vial")
+							o.PutU32(0)
+							o.PutU32(0)
+							o.PutU32(2)
+						})
+					}
+				case 0x7B:
+					put(c, func(o *netmsg.OutputMessage) {
+						o.PutU8(0x7B)
+						o.PutU32(0)
+						o.PutU8(0)
+					})
+				case 0x7C:
+					if !sendLateStock {
+						return
+					}
+					put(c, func(o *netmsg.OutputMessage) {
+						o.PutU8(0x72)
+						o.PutU8(bagWindow)
+						o.PutU8(0)
+						fixtureBagItem(o, 300, 2)
+					})
+				}
+			})
+			p := realisticFixturePlayer(t, addr, a, catalog)
+			p.r.shopNPC = npc
+			p.r.timeout = 300 * time.Millisecond
+			p.profile = merchant
+			dialRealisticFixture(t, p)
+			v := p.game.V
+			v.Containers[bagWindow] = &testclient.Container{Items: []testclient.Item{{ClientID: 303}}}
+			v.Creatures[2] = &testclient.Creature{Name: npc}
+			v.CreaturePos[2] = v.Pos
+			p.shop(false)
+			if p.shopPending == nil {
+				t.Fatal("stale goods closed the sale before the stock moved")
+			}
+			// The shop deadline decides the miss. The extra second only stops a hung poll.
+			for deadline := time.Now().Add(p.r.timeout + time.Second); p.shopPending != nil && time.Now().Before(deadline); {
+				p.poll(10*time.Millisecond, "settle")
+				p.checkMerchant(false)
+			}
+			r := p.r.result
+			l := &r.Conservation
+			if p.shopPending != nil || l.NetNPCGold != tc.wantGold || !reflect.DeepEqual(l.NetNPCItems, tc.wantItems) ||
+				l.NPCMismatch != 0 || r.Actions["sell"] != tc.wantSell || r.NoEffect["sell"] != tc.wantNoEffect ||
+				r.Failures["merchant_unexpected_delta"] != 0 || len(r.Failures) != 0 ||
+				p.offerDead(false, 303, 0) != tc.wantRemembered {
+				t.Fatalf("%s: pending=%v sell=%+v ledger=%+v no_effect=%v failures=%v remembered=%v",
+					tc.name, p.shopPending != nil, r.Actions["sell"], l, r.NoEffect, r.Failures, p.offerDead(false, 303, 0))
+			}
+		})
+	}
+}
+
 // waitClose treats the test deadline as a hang guard. The caller decides
 // success from the packets the operation observed.
 func waitClose(t *testing.T, fn func()) {
@@ -3145,6 +3252,48 @@ func TestRealisticMerchantUnexpectedDelta(t *testing.T) {
 	bag.Items = []testclient.Item{{ClientID: 300, Count: 2}}
 	if p.checkMerchant(false) || !p.checkMerchant(false) || p.r.result.Failures["merchant_unexpected_delta"] != 1 {
 		t.Fatalf("unexpected stock delta was not reported exactly once: %v", p.r.result.Failures)
+	}
+}
+
+func TestRealisticMerchantDeathDrop(t *testing.T) {
+	catalog := realisticCatalog(t)
+	conn := newHeldConn()
+	t.Cleanup(func() { _ = conn.Close() })
+	p := realisticFixturePlayer(t, "", account{"soak-account", "soak-password", "Soak Merchant"}, catalog)
+	p.profile = merchant
+	p.game = testclient.SessionConn(conn, time.Second)
+	bag := &testclient.Container{Items: []testclient.Item{{ClientID: 303}}}
+	p.game.V.Containers[bagWindow] = bag
+	if !p.checkMerchant(false) {
+		t.Fatal("merchant baseline was not established")
+	}
+	bag.Items = nil
+	conn.deliver(plainFrame([]byte{0x28}))
+	if p.checkMerchant(false) || p.r.result.Failures["merchant_unexpected_delta"] != 0 || len(p.r.result.Failures) != 0 ||
+		!p.dead || p.r.result.Actions["death"].Confirmed != 1 {
+		t.Fatalf("death drop: dead=%v death=%+v failures=%v", p.dead, p.r.result.Actions["death"], p.r.result.Failures)
+	}
+}
+
+func TestRealisticMerchantLossWithoutRemoval(t *testing.T) {
+	catalog := realisticCatalog(t)
+	conn := newHeldConn()
+	t.Cleanup(func() { _ = conn.Close() })
+	p := realisticFixturePlayer(t, "", account{"soak-account", "soak-password", "Soak Merchant"}, catalog)
+	p.profile = merchant
+	p.game = testclient.SessionConn(conn, time.Second)
+	bag := &testclient.Container{Items: []testclient.Item{{ClientID: 303}}}
+	p.game.V.Containers[bagWindow] = bag
+	if !p.checkMerchant(false) {
+		t.Fatal("merchant baseline was not established")
+	}
+	bag.Items = nil
+	started := time.Now()
+	if p.checkMerchant(false) || !p.checkMerchant(false) || p.r.result.Failures["merchant_unexpected_delta"] != 1 || p.dead {
+		t.Fatalf("unexplained loss: dead=%v failures=%v", p.dead, p.r.result.Failures)
+	}
+	if waited := time.Since(started); waited < deathDrainLimit {
+		t.Fatalf("loss was reported before the removal window: %s", waited)
 	}
 }
 
