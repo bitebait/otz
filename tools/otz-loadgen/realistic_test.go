@@ -3715,8 +3715,8 @@ func realisticData(t *testing.T) string {
 		id, cid      uint16
 		group, flags byte
 	}{
-		{100, 200, 2, 0}, {101, 201, 2, 0}, {2148, 300, 0, 128}, {2461, fixtureLeatherHelmet, 0, 0},
-		{2594, 304, 2, 0}, {7618, 302, 0, 0}, {7636, 303, 0, 0},
+		{100, 200, 2, 0}, {101, 201, 2, 0}, {1987, 2853, 2, 0}, {2148, 300, 0, 128},
+		{2461, fixtureLeatherHelmet, 0, 0}, {2594, 304, 2, 0}, {7618, 302, 0, 0}, {7636, 303, 0, 0},
 	} {
 		body = append(body, 0xFE, item.group, item.flags, 0, 0, 0, 0x10, 2, 0)
 		body = binary.LittleEndian.AppendUint16(body, item.id)
@@ -3725,7 +3725,7 @@ func realisticData(t *testing.T) string {
 		body = append(body, 0xFF)
 	}
 	body = append(body, 0xFF)
-	xml := `<items><item id="100" name="bag"/><item id="101" name="dead rat"/>
+	xml := `<items><item id="100" name="bag"/><item id="1987" name="brown bag"/><item id="101" name="dead rat"/>
 	<item id="2148" name="gold coin"><attribute key="worth" value="1"/></item>
 	<item id="2461" name="leather helmet"/>
 	<item id="2594" name="depot"><attribute key="type" value="depot"/></item>
