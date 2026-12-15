@@ -56,7 +56,7 @@ Configure these optional controls in `config.lua` or in the production profile. 
 
 ## Try Docker Compose locally
 
-From the repository root, run `bash deploy/docker-local.sh` with Bash, OpenSSL, and Docker Compose 2.24.1 or later. On Windows, enable the WSL 2 backend in Docker Desktop, clone the repository in your WSL home directory, and run the command there. Connect your 8.60 client to `127.0.0.1:7171`. Run `bash deploy/docker-local.sh stop` to stop the stack and keep the database. Keep the generated `.env.otz-local` with the local volumes.
+From the repository root, run `bash deploy/docker-local.sh` with Bash, OpenSSL, Docker Compose 2.24.1 or later, and Docker Buildx (`docker-buildx-plugin` on Linux, or Docker Desktop). On Windows, enable the WSL 2 backend in Docker Desktop, clone the repository in your WSL home directory, and run the command there. Connect your 8.60 client to `127.0.0.1:7171`. Run `bash deploy/docker-local.sh stop` to stop the stack and keep the database. Keep the generated `.env.otz-local` with the local volumes.
 
 ## Docker Compose (VPS)
 

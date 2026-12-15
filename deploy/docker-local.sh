@@ -22,6 +22,12 @@ if (( 10#$major < 2 || (10#$major == 2 && (10#$minor < 24 || (10#$minor == 24 &&
   printf 'Docker Compose 2.24.1 or later is required (found %s).\n' "$compose_version" >&2
   exit 2
 fi
+if [[ "$action" == up ]]; then
+  if ! buildx_version=$(docker buildx version 2>/dev/null) || [[ -z "$buildx_version" ]]; then
+    printf 'Docker Buildx is required to build the local OTZ image. Install the docker-buildx-plugin package or update Docker Desktop.\n' >&2
+    exit 2
+  fi
+fi
 
 env_file=.env.otz-local
 if [[ ! -f "$env_file" && "$action" == up ]]; then

@@ -40,6 +40,8 @@ Os dois scripts mostram o progresso da compilação e usam o Go com CGO desativa
 
 Os executáveis para Windows incluem o ícone do OTZ, mesmo com `go build ./cmd/otz` direto na raiz do repositório. Os pacotes para Linux e macOS incluem o logo em `docs/assets/otz-mark.svg`.
 
+Para compilar e rodar a pilha local com Docker Compose (`bash deploy/docker-local.sh`), instale Bash, OpenSSL, Docker Compose 2.24.1 ou mais recente e Docker Buildx (`docker-buildx-plugin` no Linux, ou Docker Desktop). Veja [Teste local com Docker Compose](OPERATIONS.md#teste-local-com-docker-compose).
+
 ## Iniciar com SQLite
 
 Antes de iniciar, bloqueie o acesso às portas TCP `7171` e `7172` no firewall ou use os comandos abaixo para testar só na sua máquina. A configuração anuncia `127.0.0.1`, escuta em `0.0.0.0` (todas as interfaces IPv4) e habilita o Account Manager com conta `1` e senha `1`.

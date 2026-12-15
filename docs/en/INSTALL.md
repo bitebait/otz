@@ -40,6 +40,8 @@ Both scripts show build progress and compile with CGO disabled. Double-clicking 
 
 Windows builds include the OTZ icon, even with a direct `go build ./cmd/otz` from the source root. The Linux and macOS packages include the logo at `docs/assets/otz-mark.svg`.
 
+To build and run the local Docker Compose stack (`bash deploy/docker-local.sh`), install Bash, OpenSSL, Docker Compose 2.24.1 or later, and Docker Buildx (`docker-buildx-plugin` on Linux, or Docker Desktop). See [Try Docker Compose locally](OPERATIONS.md#try-docker-compose-locally).
+
 ## Start with SQLite
 
 Before starting, block access to TCP ports `7171` and `7172` at the firewall or use the local-only commands below. The template advertises `127.0.0.1`, listens on `0.0.0.0` (all IPv4 interfaces), and enables Account Manager with account `1` and password `1`.

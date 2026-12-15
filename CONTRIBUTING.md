@@ -30,7 +30,7 @@ or their subpackages. This check includes platform-specific files.
 ## Local Docker checks
 
 Run `bash deploy/docker-local.sh` from the repository root with Bash, OpenSSL,
-and Docker Compose 2.24.1 or later. On Windows, use Docker Desktop with the
+Docker Compose 2.24.1 or later, and Docker Buildx. On Windows, use Docker Desktop with the
 WSL 2 backend and run the command in WSL. Connect an 8.60 client to `127.0.0.1:7171` and use
 account number `1` and password `1` to open Account Manager.
 

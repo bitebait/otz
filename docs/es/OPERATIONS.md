@@ -56,7 +56,7 @@ Configura estos controles opcionales en `config.lua` o en el perfil de producci�
 
 ## Probar Docker Compose en local
 
-Desde la raíz del repositorio, ejecuta `bash deploy/docker-local.sh` con Bash, OpenSSL y Docker Compose 2.24.1 o posterior. En Windows, activa WSL 2 en Docker Desktop, clona el repositorio en tu directorio personal de WSL y ejecuta allí el comando. Conecta tu cliente 8.60 a `127.0.0.1:7171`. Para detener los contenedores y conservar la base de datos, ejecuta `bash deploy/docker-local.sh stop`. Guarda el archivo generado `.env.otz-local` junto con los volúmenes locales.
+Desde la raíz del repositorio, ejecuta `bash deploy/docker-local.sh` con Bash, OpenSSL, Docker Compose 2.24.1 o posterior y Docker Buildx (`docker-buildx-plugin` en Linux, o Docker Desktop). En Windows, activa WSL 2 en Docker Desktop, clona el repositorio en tu directorio personal de WSL y ejecuta allí el comando. Conecta tu cliente 8.60 a `127.0.0.1:7171`. Para detener los contenedores y conservar la base de datos, ejecuta `bash deploy/docker-local.sh stop`. Guarda el archivo generado `.env.otz-local` junto con los volúmenes locales.
 
 ## Docker Compose (VPS)
 
