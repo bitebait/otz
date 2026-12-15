@@ -20,7 +20,7 @@ You need an 8.60 client. To build from source, install Git and the Go version in
 ### 1. Fresh local test (SQLite)
 
 1. Download and extract the Windows, Linux, or macOS package from [GitHub Releases](https://github.com/bitebait/otz/releases/latest) (or build from the repository root with `.\build.bat` on Windows or `./build.sh` on Linux/macOS; see [Install](docs/en/INSTALL.md)).
-2. Run `.\otz.exe` (or double-click `otz.exe`) on Windows, or `./otz` on Linux/macOS. On an empty folder, OTZ creates `config.lua` from `config.lua.dist` and initializes `theforgottenserver.s3db` using the minimal starter world in [`data/`](data/README.md) (one town, a spawn area, and Account Manager for local testing).
+2. Keep TCP `7171`/`7172` private at the firewall or start with `TFS_FORCE_LOOPBACK=1` ([Start with SQLite](docs/en/INSTALL.md#start-with-sqlite)). Run `.\otz.exe` (or double-click `otz.exe`) on Windows, or `./otz` on Linux/macOS, as a regular user. On an empty folder, OTZ creates `config.lua` from `config.lua.dist` and initializes `theforgottenserver.s3db` using the minimal starter world in [`data/`](data/README.md) (one town, a spawn area, and Account Manager for local testing).
 3. Connect your 8.60 client to `127.0.0.1:7171`, log in with account `1` and password `1`, and use **Account Manager** to create your account and character.
 
 ### 2. Test on an existing TFS 0.4 server

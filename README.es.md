@@ -20,7 +20,7 @@ Necesitas un cliente 8.60. Para compilar desde el código fuente, instala Git y 
 ### 1. Prueba local limpia (SQLite)
 
 1. Descarga y extrae el paquete para Windows, Linux o macOS desde [GitHub Releases](https://github.com/bitebait/otz/releases/latest) (o compila desde la raíz del repositorio con `.\build.bat` en Windows o `./build.sh` en Linux/macOS; consulta [Instalación](docs/es/INSTALL.md)).
-2. Ejecuta `.\otz.exe` (o haz doble clic en `otz.exe`) en Windows, o `./otz` en Linux/macOS. En una carpeta limpia, OTZ crea `config.lua` a partir de `config.lua.dist` e inicializa `theforgottenserver.s3db` con el mundo mínimo inicial incluido en [`data/`](data/README.md) (una ciudad, zona de aparición y Account Manager para pruebas locales).
+2. Mantén los puertos TCP `7171`/`7172` privados en el firewall o arranca con `TFS_FORCE_LOOPBACK=1` ([Iniciar con SQLite](docs/es/INSTALL.md#iniciar-con-sqlite)). Ejecuta `.\otz.exe` (o haz doble clic en `otz.exe`) en Windows, o `./otz` en Linux/macOS, con un usuario normal. En una carpeta limpia, OTZ crea `config.lua` a partir de `config.lua.dist` e inicializa `theforgottenserver.s3db` con el mundo mínimo inicial incluido en [`data/`](data/README.md) (una ciudad, zona de aparición y Account Manager para pruebas locales).
 3. Conecta tu cliente 8.60 a `127.0.0.1:7171`, entra con cuenta `1` y contraseña `1`, y usa el **Account Manager** para crear tu cuenta y tu personaje.
 
 ### 2. Probar en un servidor TFS 0.4 ya existente
