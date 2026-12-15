@@ -687,6 +687,41 @@ func TestMerchantRemovalDoesNotFailTheAction(t *testing.T) {
 	}
 }
 
+func TestTradeClosedByDeathAcceptsOnlyPureLoss(t *testing.T) {
+	loss := stock{1987: -2, 2050: -1}
+	cases := []struct {
+		name                    string
+		own, other              stock
+		ownRemoved, peerRemoved bool
+		accept                  bool
+	}{
+		{name: "pure loss with death", own: loss, other: stock{1987: -1}, ownRemoved: true, peerRemoved: true, accept: true},
+		{name: "pure loss on the removed player", own: loss, ownRemoved: true, accept: true},
+		{name: "gain", own: stock{1987: 1}, ownRemoved: true, peerRemoved: true, accept: false},
+		{name: "loss without removal", own: loss, accept: false},
+		{name: "loss on a living player", own: stock{1987: -1}, peerRemoved: true, accept: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &realisticRun{result: realisticReport{report: report{
+				Actions: map[string]actionCount{}, Failures: map[string]int{},
+			}}}
+			player := func(removed bool) *realPlayer {
+				return &realPlayer{profile: merchant, r: r, game: &testclient.Game{V: &testclient.View{Removed: removed}}}
+			}
+			got := player(tc.ownRemoved).tradeClosedByDeath(player(tc.peerRemoved), tc.own, tc.other)
+			wantEffect, wantDeath := 0, 0
+			if tc.accept {
+				wantEffect, wantDeath = 1, 1
+			}
+			death := r.result.Actions["death"].Confirmed
+			if got != tc.accept || len(r.result.Failures) != 0 || r.result.NoEffect["trade"] != wantEffect || death < wantDeath || (!tc.accept && death != 0) {
+				t.Fatalf("closed=%v want %v failures=%v death=%d noeffect=%v", got, tc.accept, r.result.Failures, death, r.result.NoEffect)
+			}
+		})
+	}
+}
+
 func TestRemovalBehindLongBacklogIsDeath(t *testing.T) {
 	// The removal is past the first buffered frames, on both read paths.
 	const framesBeforeRemoval = 33

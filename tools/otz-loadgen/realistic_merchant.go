@@ -758,10 +758,19 @@ func (p *realPlayer) rememberTrade(a, b uint16) {
 	p.deadTrades[tradePair(a, b)] = struct{}{}
 }
 
-// tradeClosedByDeath records a removal that left both packs unchanged.
-// The exchange must not compare or fail that pair.
+// tradeClosedByDeath records a removal when both packs are unchanged or only
+// lost items. A gain is still compared. A loss on a player who stays in game
+// is still compared. The drop can arrive one frame before the removal, so a
+// live session waits the same window an idle shop uses for a corpse drop.
 func (p *realPlayer) tradeClosedByDeath(peer *realPlayer, own, other stock) bool {
-	if len(own) != 0 || len(other) != 0 {
+	if !coveredByDeath(own, nil) || !coveredByDeath(other, nil) {
+		return false
+	}
+	p.awaitTradeRemoval(own)
+	if peer != nil {
+		peer.awaitTradeRemoval(other)
+	}
+	if !lossHasRemoval(p, own) || !lossHasRemoval(peer, other) {
 		return false
 	}
 	ownGone := p.game != nil && p.game.V.Removed
@@ -777,6 +786,23 @@ func (p *realPlayer) tradeClosedByDeath(peer *realPlayer, own, other stock) bool
 	}
 	p.r.noteNoEffect("trade", "removed")
 	return true
+}
+
+// awaitTradeRemoval waits for the removal that follows a corpse drop.
+// A view fixture has no account and no socket, so it does not wait.
+func (p *realPlayer) awaitTradeRemoval(delta stock) {
+	if p == nil || len(delta) == 0 || p.account.name == "" {
+		return
+	}
+	p.awaitDeath(deathDrainLimit)
+}
+
+// lossHasRemoval is true when a pack did not change, or its owner is already gone.
+func lossHasRemoval(p *realPlayer, delta stock) bool {
+	if len(delta) == 0 {
+		return true
+	}
+	return p != nil && p.game != nil && p.game.V.Removed
 }
 
 // tradeErrorText is the refusal sent before both trade windows close.
