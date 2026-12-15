@@ -242,3 +242,157 @@ func TestPrepareMonsterReloadXMLCancellation(t *testing.T) {
 		})
 	}
 }
+
+func TestXMLLoaderCleansCacheKeysAndPreservesRawPath(t *testing.T) {
+	dir := t.TempDir()
+	cleanDoc := filepath.Join(dir, "monster.xml")
+	cleanErr := filepath.Join(dir, "missing.xml")
+	cleanOther := filepath.Join(dir, "other", "monster.xml")
+
+	rawDocFirst := dir + string(filepath.Separator) + "sub/../monster.xml"
+	rawErrFirst := dir + "/./missing.xml"
+	rawOther := dir + "/other/./monster.xml"
+
+	docMain := &tools.XMLDoc{Root: &tools.XMLNode{Name: "monster"}}
+	docOther := &tools.XMLDoc{Root: &tools.XMLNode{Name: "other"}}
+	readErr := errors.New("missing monster")
+
+	var rawCalls []string
+	read := func(path string) (*tools.XMLDoc, error) {
+		rawCalls = append(rawCalls, path)
+		switch filepath.Clean(path) {
+		case cleanDoc:
+			return docMain, nil
+		case cleanOther:
+			return docOther, nil
+		default:
+			return nil, readErr
+		}
+	}
+	cached := CacheXMLLoader(read)
+
+	cases := []struct {
+		name      string
+		path      string
+		wantDoc   *tools.XMLDoc
+		wantErr   error
+		wantCalls []string
+	}{
+		{
+			name:      "seed raw document path",
+			path:      rawDocFirst,
+			wantDoc:   docMain,
+			wantCalls: []string{rawDocFirst},
+		},
+		{
+			name:      "clean document path hits cache",
+			path:      cleanDoc,
+			wantDoc:   docMain,
+			wantCalls: []string{rawDocFirst},
+		},
+		{
+			name:      "duplicate slash document path hits cache",
+			path:      dir + "//monster.xml",
+			wantDoc:   docMain,
+			wantCalls: []string{rawDocFirst},
+		},
+		{
+			name:      "seed raw error path",
+			path:      rawErrFirst,
+			wantErr:   readErr,
+			wantCalls: []string{rawDocFirst, rawErrFirst},
+		},
+		{
+			name:      "clean error path hits cache",
+			path:      cleanErr,
+			wantErr:   readErr,
+			wantCalls: []string{rawDocFirst, rawErrFirst},
+		},
+		{
+			name:      "distinct cleaned path misses cache",
+			path:      rawOther,
+			wantDoc:   docOther,
+			wantCalls: []string{rawDocFirst, rawErrFirst, rawOther},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := cached.Read(tc.path)
+			if got != tc.wantDoc {
+				t.Errorf("document for %q = %v, want %v", tc.path, got, tc.wantDoc)
+			}
+			if err != tc.wantErr {
+				t.Errorf("error for %q = %v, want %v", tc.path, err, tc.wantErr)
+			}
+			if !slices.Equal(rawCalls, tc.wantCalls) {
+				t.Errorf("backing reads = %v, want %v", rawCalls, tc.wantCalls)
+			}
+		})
+	}
+}
+
+func TestPrepareMonsterReloadXMLCleansCacheKeys(t *testing.T) {
+	dir := t.TempDir()
+	cleanIndex := filepath.Join(dir, "monster", "monsters.xml")
+	cleanDef := filepath.Join(dir, "monster", "nested", "a.xml")
+	prepareIndex := dir + string(filepath.Separator) + "monster/./monsters.xml"
+	splitDir, _ := filepath.Split(prepareIndex)
+	wantRawDef := splitDir + "nested/./a.xml"
+
+	sources := map[string]string{
+		cleanIndex: `<monsters>
+			<monster name="A" file="nested/./a.xml"/>
+			<monster name="B" file="nested/sub/../a.xml"/>
+		</monsters>`,
+		cleanDef: `<monster name="Shared"><health now="5" max="6"/></monster>`,
+	}
+
+	var rawCalls []string
+	read := func(path string) (*tools.XMLDoc, error) {
+		rawCalls = append(rawCalls, path)
+		body, ok := sources[filepath.Clean(path)]
+		if !ok {
+			return nil, &fs.PathError{Op: "read", Path: path, Err: fs.ErrNotExist}
+		}
+		return tools.ParseXML(path, []byte(body))
+	}
+
+	prepared, err := PrepareMonsterReloadXML(t.Context(), prepareIndex, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCalls := []string{prepareIndex, wantRawDef}
+	if !slices.Equal(rawCalls, wantCalls) {
+		t.Fatalf("preparation reads = %v, want %v", rawCalls, wantCalls)
+	}
+
+	loaded, warnings, err := LoadMonstersWith(cleanIndex, nil, MonsterOptions{ReadXML: prepared})
+	if err != nil || len(warnings) != 0 || loaded.Len() != 2 {
+		t.Fatalf("prepared load: len = %d, warnings = %v, error = %v", loaded.Len(), warnings, err)
+	}
+
+	missCases := []struct {
+		name string
+		path string
+	}{
+		{name: "uncleaned sibling path", path: dir + string(filepath.Separator) + "monster/./other.xml"},
+		{name: "parent directory basename collision", path: dir + "/monster/nested/../a.xml"},
+		{name: "separate directory same filename", path: filepath.Join(dir, "other", "a.xml")},
+	}
+	for _, tc := range missCases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := prepared.Read(tc.path)
+			if doc != nil || !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("unprepared %q: doc = %v, err = %v", tc.path, doc, err)
+			}
+			var pathErr *fs.PathError
+			if !errors.As(err, &pathErr) || pathErr.Op != "read" || pathErr.Path != tc.path {
+				t.Errorf("PathError = %#v, want op=read path=%q", pathErr, tc.path)
+			}
+		})
+	}
+	if !slices.Equal(rawCalls, wantCalls) {
+		t.Errorf("backing reads after replay and misses = %v, want %v", rawCalls, wantCalls)
+	}
+}

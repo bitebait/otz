@@ -5,6 +5,7 @@ package datapack
 import (
 	"context"
 	"io/fs"
+	"path/filepath"
 	"sync"
 
 	"github.com/bitebait/otz/internal/tools"
@@ -18,10 +19,11 @@ type xmlReadResult struct {
 type xmlReadCache map[string]xmlReadResult
 
 func (cache xmlReadCache) read(path string, load XMLLoader) (*tools.XMLDoc, error) {
-	result, ok := cache[path]
+	key := filepath.Clean(path)
+	result, ok := cache[key]
 	if !ok {
 		result.doc, result.err = load.Read(path)
-		cache[path] = result
+		cache[key] = result
 	}
 	return result.doc, result.err
 }
@@ -65,7 +67,7 @@ func PrepareMonsterReloadXML(ctx context.Context, path string, read XMLLoader) (
 	}
 
 	return func(path string) (*tools.XMLDoc, error) {
-		result, ok := cache[path]
+		result, ok := cache[filepath.Clean(path)]
 		if !ok {
 			return nil, &fs.PathError{Op: "read", Path: path, Err: fs.ErrNotExist}
 		}
