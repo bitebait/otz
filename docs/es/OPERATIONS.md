@@ -221,8 +221,6 @@ Con `metricsListen` definido, tres gauges describen las tramas de salida que esp
 - `tfs_go_sched_latencies_seconds` mide cuánto esperan las gorutinas que ya están listas para ejecutarse. Go ofrece recuentos acumulados por intervalo y un total para estimar percentiles.
 - `tfs_dispatch_task_duration_seconds` mide cuánto tardan las tareas de la cola del juego, incluido el trabajo que se ejecuta al terminarlas. El tiempo de espera en cola queda fuera. Los intervalos acumulados empiezan en 0,1 ms y permiten estimar percentiles por debajo de 1 ms. El histograma está activo cuando configuras `metricsListen`, incluso con `slowTickThresholdMs = 0`.
 
-`otz-loadgen queue-profile` comprueba, en una dirección de loopback, un cliente lento, una escritura parcial o una ráfaga de cuadros de mapa grandes. En un clon, `go run ./tools/otz-loadgen queue-profile -h` muestra la ayuda en la salida de error y termina con código 0 y la salida estándar vacía. Una ejecución terminada imprime un JSON en la salida estándar. Una entrada inválida termina con código 2, escribe el motivo en la salida de error y deja la salida estándar vacía. El comando no abre el puerto de métricas.
-
 `deploy/grafana-dashboard.json` incluye un panel de ejemplo para Grafana. `slowScriptThresholdMs` y `slowTickThresholdMs` registran en el log los scripts Lua y los ciclos del juego que superen el límite en milisegundos.
 
 En Docker Compose, el puerto de métricas no se publica. En una instalación nativa, consulta las métricas desde fuera de la VPS con un túnel SSH (`ssh -L 9090:127.0.0.1:9090 usuario@vps`) en lugar de abrir el puerto.

@@ -7,42 +7,43 @@
 
 [English](README.md) · [Español](README.es.md) · **Português**
 
-O OTZ é uma engine OpenTibia 8.60 escrita em Go para datapacks de TFS 0.4. Implementa protocolo 8.60, API Lua do TFS 0.4, combate, magias, monstros, NPCs, casas e leilões, guildas e guerras, trocas, depot, correio, raids e Cast em um único executável, sem exigir um ambiente C++.
-O OTZ está em desenvolvimento ativo. Já roda datapacks testados de TFS 0.4 e tem integração validada com sites externos de contas (AAC). Servidores customizados e casos específicos ainda podem apresentar problemas. A comunidade pode ajudar testando, relatando bugs e contribuindo com melhorias.
+[Site e docs](https://otzengine.dev/pt-br/) · [Releases](https://github.com/bitebait/otz/releases/latest) · [Changelog](https://otzengine.dev/pt-br/changelog/) · [Compatibilidade](docs/pt-BR/COMPATIBILITY.md) · [Servidor público de testes](https://test.otzengine.dev) · [Discussions](https://github.com/bitebait/otz/discussions) · [Benchmarks](https://otzengine.dev/pt-br/compare/)
+
+**Rode seu servidor TFS 0.4 em uma engine moderna em Go.** O OTZ é um novo servidor OpenTibia 8.60 escrito em Go, baseado no TFS 0.4. Traga seu datapack, banco SQL e site AAC em um executável único para Windows (com ícone do OTZ), Linux e macOS, sem compilador C++, Boost ou autotools.
+
+Implementa o protocolo 8.60, a API Lua do TFS 0.4, combate, magias, monstros, NPCs, casas e leilões, guildas e guerras, trocas, depot, correio, raids e Cast, junto com integrações testadas com MyAAC, Gesior2012 e Znote AAC.
 
 ## Início rápido
 
 Você precisa de um cliente 8.60. Para compilar a partir do código-fonte, instale o Git e a versão do Go indicada em [go.mod](go.mod).
 
-### 1. Teste limpo (do zero, com SQLite)
+### 1. Teste local limpo (SQLite)
 
-1. Baixe e extraia o pacote para Windows, Linux ou macOS em [GitHub Releases](https://github.com/bitebait/otz/releases/latest) (confira nas notas da versão os avisos de configuração), ou compile na raiz do repositório com `./build.sh` (Linux/macOS) ou `.\build.bat` (Windows). Os dois scripts mostram o progresso da compilação. O executável do Windows já vem com o ícone do OTZ. Defina `VERSION` para incluir uma versão de lançamento (veja [Instalação](docs/pt-BR/INSTALL.md)).
-2. Bloqueie o acesso externo às portas de login e jogo antes de iniciar o OTZ pela primeira vez. Rode `./otz` (Linux/macOS) ou `.\otz.exe` / duplo clique em `otz.exe` (Windows) com um usuário comum para criar `config.lua` a partir de `config.lua.dist` e o banco SQLite (`theforgottenserver.s3db`) se ainda não existirem.
+1. Baixe e extraia o pacote para Windows, Linux ou macOS em [GitHub Releases](https://github.com/bitebait/otz/releases/latest) (ou compile na raiz do repositório com `.\build.bat` no Windows ou `./build.sh` no Linux/macOS; veja [Instalação](docs/pt-BR/INSTALL.md)).
+2. Rode `.\otz.exe` (ou dê duplo clique em `otz.exe`) no Windows, ou `./otz` no Linux/macOS. Em uma pasta limpa, o OTZ cria `config.lua` a partir de `config.lua.dist` e inicializa `theforgottenserver.s3db` usando o mundo mínimo inicial em [`data/`](data/README.md) (uma cidade, área de spawn e Account Manager para testes locais).
 3. Conecte seu cliente 8.60 em `127.0.0.1:7171`, entre com conta `1` e senha `1` e use o **Account Manager** para criar sua conta e seu personagem.
-
-Para usar outro nome de banco SQLite, copie `config.lua.dist` para `config.lua`, ajuste `sqlFile` e inicialize com `./otz --init-sqlite local.s3db` (`.\otz.exe --init-sqlite local.s3db`).
-
-Rode `./otz --help` para ver todas as opções. As opções com valor aceitam `--opção VALOR` e `--opção=VALOR`. Se o valor contiver `=`, use a forma separada (`--config profiles/a=b.lua`). As cores, o arquivo de PID e o idioma das dicas de `--check` estão em [Operação](docs/pt-BR/OPERATIONS.md#opções-de-linha-de-comando).
 
 ### 2. Testar num servidor TFS 0.4 já existente
 
-1. Trabalhe sempre numa cópia separada de `data/`, `mods/`, `config.lua` e do banco de dados. Não importe `schemas/*.sql` por cima de um banco com dados nem rode `--init-sqlite` nessa cópia.
-2. Aponte o `config.lua` da cópia para o banco copiado e rode `./otz --check` (`.\otz.exe --check`). Essa verificação somente leitura confere chaves de configuração, caminhos, tabelas SQL usadas pelos scripts, sintaxe Lua e codificação de texto antes de abrir portas ou alterar o banco.
-3. Corrija eventuais erros apontados e suba a cópia com `./otz` (`.\otz.exe`) para validar login, salvamento e reinício antes de migrar um servidor em uso.
+1. Copie `data/`, `mods/`, `config.lua` e seu banco de dados para uma pasta de teste (não rode `--init-sqlite` nem importe `schemas/*.sql` sobre um banco existente).
+2. Aponte o `config.lua` para esse banco e rode `.\otz.exe --check` (Windows PowerShell) ou `./otz --check` (Linux/macOS) para conferir chaves de configuração, caminhos, tabelas SQL usadas pelos scripts, sintaxe Lua e codificação 8.60 sem abrir portas nem alterar arquivos. No Linux, `./otz --check --fix-case` mostra ajustes de maiúsculas nos nomes dos arquivos e pede confirmação antes de renomear cada um.
+3. Corrija os erros apontados e inicie com `.\otz.exe` ou `./otz` para conferir login, salvamento e reinício.
 
-Para testar o Docker Compose localmente, rode `bash deploy/docker-local.sh` na raiz do repositório. Veja a [configuração local](docs/pt-BR/OPERATIONS.md#teste-local-com-docker-compose) ou o [guia para VPS](docs/pt-BR/OPERATIONS.md#docker-compose-vps). As imagens de cada versão para `linux/amd64` e `linux/arm64` são publicadas em `ghcr.io/bitebait/otz` ([escolher a imagem](docs/pt-BR/OPERATIONS.md#escolher-a-imagem-do-otz)). Para usar um site de contas com MySQL ou MariaDB, o [guia de instalação](docs/pt-BR/INSTALL.md#usar-com-um-site-de-contas-externo-aac) mostra a configuração do MyAAC, testado de ponta a ponta com Gesior Shop System. Para Gesior2012 e Znote AAC, foram conferidos alguns fluxos e os esquemas de banco de dados.
+Para subir OTZ e MariaDB localmente com Docker Compose, rode `bash deploy/docker-local.sh` na raiz do repositório ([teste local](docs/pt-BR/OPERATIONS.md#teste-local-com-docker-compose) · [guia para VPS](docs/pt-BR/OPERATIONS.md#docker-compose-vps)). Imagens multiarquitetura (`linux/amd64`, `linux/arm64`) são publicadas em `ghcr.io/bitebait/otz` ([escolher a imagem](docs/pt-BR/OPERATIONS.md#escolher-a-imagem-do-otz)). Com MySQL ou MariaDB e site externo de contas, [Instalação](docs/pt-BR/INSTALL.md#usar-com-um-site-de-contas-externo-aac) traz a configuração testada do MyAAC + Gesior Shop System, além de fluxos conferidos para Gesior2012 e Znote AAC.
+
+Rodou o `--check` no seu datapack TFS 0.4? Poste um resumo de 3 linhas (revisão do datapack, sistema/banco e resultado do `--check`) na [Discussion #1](https://github.com/bitebait/otz/discussions/1). Use **Watch -> Releases only** ou **Star** para acompanhar novas versões.
+
+<img src="docs/assets/otz-cli.png" alt="Prévia da inicialização do OTZ com SQLite" width="520">
 
 ## Compatibilidade com datapacks
 
-O OTZ usa o TFS 0.4 `r3777` como referência de comportamento e API, com `1.499` de `1.500` itens mapeados implementados (incluindo `77` opcodes 8.60 de entrada e `139` de saída, `399` funções da API Lua, `234` chaves do `config.lua` e `31` tabelas SQL; apenas o `ProtocolHTTP` legado e desativado fica de fora). Os testes cobriram os datapacks `r3749`, `r3777`, `r3884` e `r3973` em SQLite, `r3777` e `r3884` em MariaDB 11, e `r3884` em MySQL 8 (modo estrito). No `r3749`, remova a vírgula final do arquivo original `data/lib/000-constant.lua` em uma cópia do datapack.
+O OTZ usa o TFS 0.4 `r3777` como referência de comportamento e API, com `1.499` de `1.500` itens mapeados implementados (`77` opcodes 8.60 de entrada e `139` de saída, `399` funções da API Lua, `234` chaves do `config.lua` e `31` tabelas SQL; apenas o `ProtocolHTTP` legado e sem uso fica de fora). Os testes cobriram `r3749`, `r3777`, `r3884` e `r3973` em SQLite, `r3777` e `r3884` em MariaDB 11, e `r3884` em MySQL 8 (modo estrito). No `r3749`, remova primeiro a vírgula sobrando do arquivo original `data/lib/000-constant.lua`.
 
-O OTZ lê `pickupable`, `text` e `date` das definições de itens do `r3884`. Se o item não tiver texto ou data próprios, usa os do tipo. Se você apagar o texto de um item editável, ele continua vazio depois de salvar e recarregar.
+Datapacks OTX2 completos ainda não foram validados; teste scripts, banco e site juntos antes de migrar um servidor ativo. Opções selecionadas de TFS 0.3.7 e OTX2 (como AutoLoot e regras de fields para monstros) ficam opcionais no `config.lua`. Veja [Compatibilidade](docs/pt-BR/COMPATIBILITY.md) para detalhes por revisão e limites atuais.
 
-O modo espectador Cast vem ativado em `config.lua.dist` (`enableCast = true`). Com `displayPlayersLogging = true`, o console do servidor escreve as linhas de login e logout dos jogadores. Recursos extras de TFS 0.3.7 e OTX2 (como AutoLoot e opções de fields para monstros) ficam opcionais no `config.lua`. Veja detalhes por revisão, notas para scripts customizados e alcance atual em [Compatibilidade](docs/pt-BR/COMPATIBILITY.md).
+## Principais correções sobre o TFS 0.4
 
-## Principais correções herdadas do TFS 0.4
-
-Além de manter as regras de jogo do TFS 0.4, o OTZ corrige defeitos antigos herdados do servidor de referência:
+Além de manter as regras de jogo do TFS 0.4, o OTZ corrige defeitos clássicos herdados do servidor de referência:
 
 1. **Segurança:** bloqueia injeção de código Lua, falhas de escape SQL, estouros de buffer e leituras de pacotes ou mapas malformados.
 2. **Itens e economia:** trocas, casas, banco, correio offline e guerras gravam de forma atômica; remoção de dinheiro e compras em NPC validam o pagamento antes da entrega; itens em contêineres removidos do mapa são resgatados para a casa ou depot ao iniciar.
@@ -54,22 +55,26 @@ Veja a tabela completa de [correções herdadas do TFS 0.4](docs/pt-BR/COMPATIBI
 
 ## Por que Go
 
-- **Binário único e compilação direta.** Escrito em Go puro (`CGO_ENABLED=0`), o OTZ gera um executável estático só com o Go instalado, sem Boost, autotools ou bibliotecas externas. Os pacotes prontos vêm com somas SHA-256 e atestado de compilação.
-- **Segurança de memória e concorrência previsível:** uma fila ordenada de escritor único com recuperação de falhas isola o estado do jogo e do Lua da rede, evitando quedas por corrupção de memória e mantendo pacotes modulares fáceis de ler e alterar.
-- **Eficiência em tempo de execução:** O OTZ usa a versão estável do Go e reduz o trabalho ao mover criaturas entre tiles, ler a área visível por blocos, buscar magias instantâneas com um índice e alocar tabelas Lua, além de atualizar os prazos de leitura com menos frequência durante rajadas de pacotes. Quando `GOGC` e `GOMEMLIMIT` ficam sem definir, o OTZ ajusta o coletor de lixo uma vez após a inicialização quando o heap é grande.
-- **Feito para testar e fazer fuzzing localmente:** valide alterações num clone limpo com `go test ./...`, detecção de corrida de dados (`-race`), `-tags=tfsassert` e `81` alvos de fuzzing nativos em Go cobrindo protocolo, mapa, itens, Lua e persistência.
-- **Checagens na inicialização e diagnóstico completo:** ao iniciar, o OTZ confere a configuração e os caminhos, abre o banco e pode criar o banco SQLite padrão. Use `--check` para o diagnóstico completo em modo somente leitura, que inclui sintaxe Lua, tabelas SQL usadas pelos scripts e codificação de texto do protocolo 8.60. Mostra os problemas do datapack com o arquivo e, quando disponível, a linha ou a posição em bytes.
-  No terminal interativo do Linux, `--check --fix-case` mostra os ajustes de maiúsculas e minúsculas nos nomes dos arquivos do datapack e pede confirmação para cada um.
-- **Segurança e admissão:** Admin e Manager restritos ao acesso local, além de senhas opcionais com `bcrypt` e atualização automática no login, suporte a PROXY protocol v1/v2 para proxies confiáveis e limites de conexão e pacotes por IP/sessão. Uma falha de RSA fecha a conexão, e avisos repetidos do mesmo endereço entram no log no máximo uma vez por minuto (veja [Operação](docs/pt-BR/OPERATIONS.md)).
-- **Operação no dia a dia:** encerramento limpo com salvamento completo do mundo, `/healthz` e `/metrics` (Prometheus), opcionais e restritos a loopback por padrão no perfil de produção, logs de scripts e ticks lentos, além de Docker Compose, unidade `systemd` isolada e script de backup online. O `/metrics` informa a contagem e a duração dos salvamentos do mundo por tipo e resultado, além da fila de escrita (quadros e bytes somados entre conexões, idade do quadro mais antigo e zeros quando vazia).
+- **Binário único e compilação direta:** escrito em Go puro, gera um executável estático só com o Go instalado, sem Boost, autotools ou bibliotecas externas. Os pacotes prontos vêm com arquivo `SHA256SUMS.txt` e atestação de compilação do GitHub.
+- **Segurança de memória e concorrência previsível:** uma fila ordenada de escritor único com recuperação de falhas isola o estado do jogo e do Lua da rede, evitando quedas por corrupção de memória e mantendo pacotes modulares fáceis de ler e evoluir.
+- **Diagnóstico e operação prontos:** `--check` somente leitura, encerramento limpo com salvamento completo do mundo, `/healthz` e `/metrics` (Prometheus) opcionais em loopback, logs de scripts e ticks lentos, Admin e Manager restritos ao acesso local, senhas opcionais com `bcrypt`, PROXY protocol v1/v2, limites de conexão e pacotes por IP, Docker Compose, unidade `systemd` protegida e script de backup online.
+- **Pronto para testar num clone limpo:** valide alterações localmente com `go test ./...`, verificação de concorrência do Go (`-race`), `-tags=tfsassert` e `81` alvos de fuzzing nativos em Go cobrindo protocolo, mapa, itens, Lua e persistência.
 
-<img src="docs/assets/otz-cli.png" alt="Prévia da inicialização do OTZ com SQLite" width="520">
+<details>
+<summary>Detalhes do CLI, tempo de execução e compatibilidade</summary>
+
+- **Caminho SQLite customizado e opções do CLI:** copie `config.lua.dist` para `config.lua`, ajuste `sqlFile` e rode `./otz --init-sqlite local.s3db` (`.\otz.exe --init-sqlite local.s3db`). Rode `./otz --help` para ver todas as opções: opções com valor aceitam `--opção VALOR` e `--opção=VALOR` (se o valor contiver `=`, use a forma separada como `--config profiles/a=b.lua`). Os scripts de compilação aceitam `VERSION` para gravar uma versão de lançamento; cores, arquivo de PID e idioma das dicas de `--check` ficam em [Operação](docs/pt-BR/OPERATIONS.md#opções-de-linha-de-comando).
+- **Eficiência e ajuste automático de GC:** o OTZ reduz o trabalho no movimento entre tiles, na leitura de área visível por blocos, na busca indexada de magias instantâneas, na alocação de tabelas Lua e nos prazos de leitura durante rajadas de rede. Quando `GOGC` e `GOMEMLIMIT` ficam sem definir, o OTZ ajusta o coletor de lixo uma vez após a inicialização em heaps grandes.
+- **Campos extras do `r3884` e opções de console:** `items.xml` lê `pickupable`, `text` e `date` (itens sem texto ou data próprios herdam do tipo, e apagar o texto de um item editável mantém o campo vazio após salvar e recarregar). O modo espectador Cast vem ativado em `config.lua.dist` (`enableCast = true`), e `displayPlayersLogging = true` imprime linhas de login e logout dos jogadores no console.
+- **Logs de admissão e visibilidade no `/metrics`:** uma falha de RSA fecha a conexão na hora e limita avisos repetidos do mesmo endereço a no máximo uma vez por minuto. Com `/metrics` ativo, o servidor expõe contagem e duração dos salvamentos do mundo por tipo e resultado, além dos totais e da idade da fila de escrita (veja [Operação](docs/pt-BR/OPERATIONS.md)).
+
+</details>
 
 ## Documentação
 
 - [Instalação](docs/pt-BR/INSTALL.md): pacotes prontos, compilação a partir do código-fonte, MySQL/MariaDB e exemplo de site de contas (AAC).
-- [Migração](docs/pt-BR/MIGRATION.md): como testar um servidor TFS 0.4 ou OTX2 numa cópia, chaves de texto no storage, recursos opcionais e sites de contas (AAC).
-- [Operação](docs/pt-BR/OPERATIONS.md): Docker Compose, systemd, limites de conexão, intervalo opcional para mover itens (`antiPushDelay`), logs, backups, monitoramento, conferências de fila em loopback e o [save global diário](docs/pt-BR/OPERATIONS.md#save-global-diário).
+- [Migração](docs/pt-BR/MIGRATION.md): testes de um servidor TFS 0.4 ou OTX2, chaves de texto no storage, recursos opcionais e sites de contas (AAC).
+- [Operação](docs/pt-BR/OPERATIONS.md): Docker Compose, systemd, limites de conexão, intervalo opcional para mover itens (`antiPushDelay`), logs, backup, monitoramento e o [save global diário](docs/pt-BR/OPERATIONS.md#save-global-diário).
 - [Compatibilidade](docs/pt-BR/COMPATIBILITY.md): revisões testadas, tabela de correções herdadas do TFS 0.4, AACs, codificação de texto e limites atuais.
 - [Contribuir](CONTRIBUTING.md): arquitetura, testes, medições locais e pull requests. Relate falhas de segurança em privado via [SECURITY.md](SECURITY.md).
 
@@ -77,9 +82,7 @@ Veja a tabela completa de [correções herdadas do TFS 0.4](docs/pt-BR/COMPATIBI
 
 ## Desenvolvendo com agentes de IA
 
-Agentes de código podem ler [AGENTS.md](AGENTS.md) (também importado por [CLAUDE.md](CLAUDE.md)) junto com [CONTRIBUTING.md](CONTRIBUTING.md) para consultar a estrutura do repositório, os comandos de compilação e teste num clone limpo, as regras de arquitetura e os critérios de compatibilidade.
-
-Revise todo o código gerado pelo agente e execute as verificações localmente antes de abrir um pull request.
+Agentes de código podem ler [AGENTS.md](AGENTS.md) (também importado por [CLAUDE.md](CLAUDE.md)) junto com [CONTRIBUTING.md](CONTRIBUTING.md) para consultar a estrutura do repositório, os comandos de compilação e teste num clone limpo, as regras de arquitetura e os critérios de compatibilidade. Revise todo o código gerado e execute as verificações localmente antes de abrir um pull request.
 
 ## Créditos e licença
 
