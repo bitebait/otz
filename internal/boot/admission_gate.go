@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"path/filepath"
+	"path"
 
 	"github.com/bitebait/otz/internal/dispatch"
 	"github.com/bitebait/otz/internal/persist"
@@ -160,8 +160,8 @@ func admissionBootID() (string, error) {
 // enableAdmissionControl starts the opt-in control socket on the game queue.
 // Both fences start closed, before StartAccepting runs.
 func (s *Server) enableAdmissionControl(sm *server.Manager) error {
-	path := s.opts.AdmissionControlSocket
-	if path == "" {
+	sockPath := s.opts.AdmissionControlSocket
+	if sockPath == "" {
 		return nil
 	}
 	boot, err := admissionBootID()
@@ -171,10 +171,11 @@ func (s *Server) enableAdmissionControl(sm *server.Manager) error {
 	if err := s.Game.EnableAdmissionBarrier(boot, nil); err != nil {
 		return err
 	}
-	return sm.EnableAdmissionControl(path, admissionGate{queue: s.Queue, game: s.Game})
+	return sm.EnableAdmissionControl(sockPath, admissionGate{queue: s.Queue, game: s.Game})
 }
 
 // admissionFlagProblem explains why --admission-control-socket cannot start, or returns "".
+// After rejecting non-Linux targets, POSIX slash semantics apply regardless of the host OS.
 func admissionFlagProblem(goos string, cli cliArgs) string {
 	if !cli.admissionSet {
 		return ""
@@ -184,7 +185,7 @@ func admissionFlagProblem(goos string, cli cliArgs) string {
 		return "--admission-control-socket applies only when the server runs."
 	case goos != "linux":
 		return "--admission-control-socket is supported only on Linux."
-	case !filepath.IsAbs(cli.admissionSocket):
+	case !path.IsAbs(cli.admissionSocket):
 		return "--admission-control-socket requires an absolute path."
 	}
 	return ""

@@ -91,9 +91,13 @@ func TestAdmissionFlagProblem(t *testing.T) {
 	}{
 		{"flag absent", "windows", cliArgs{}, ""},
 		{"linux absolute", "linux", cliArgs{admissionSet: true, admissionSocket: "/run/otz/c.sock"}, ""},
+		{"linux root socket", "linux", cliArgs{admissionSet: true, admissionSocket: "/c.sock"}, ""},
 		{"windows refuses", "windows", cliArgs{admissionSet: true, admissionSocket: "/run/otz/c.sock"}, "only on Linux"},
 		{"macos refuses", "darwin", cliArgs{admissionSet: true, admissionSocket: "/run/otz/c.sock"}, "only on Linux"},
 		{"linux relative", "linux", cliArgs{admissionSet: true, admissionSocket: "c.sock"}, "absolute path"},
+		{"linux relative subdir", "linux", cliArgs{admissionSet: true, admissionSocket: "./run/otz/c.sock"}, "absolute path"},
+		{"linux windows drive path", "linux", cliArgs{admissionSet: true, admissionSocket: `C:\run\otz\c.sock`}, "absolute path"},
+		{"linux unc path", "linux", cliArgs{admissionSet: true, admissionSocket: `\\server\share\c.sock`}, "absolute path"},
 		{"linux empty", "linux", cliArgs{admissionSet: true}, "absolute path"},
 		{"check mode", "linux", cliArgs{mode: cliCheck, admissionSet: true, admissionSocket: "/run/otz/c.sock"}, "only when the server runs"},
 		{"init sqlite mode", "linux", cliArgs{mode: cliInitSQLite, admissionSet: true, admissionSocket: "/run/otz/c.sock"}, "only when the server runs"},
