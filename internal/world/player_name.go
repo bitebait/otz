@@ -142,6 +142,30 @@ func alternatePlayerName(name string, source tools.NameSource) (string, bool) {
 	return tools.ProjectClientName(name)
 }
 
+// resolveExactOnlinePlayer returns the live character whose stored name is
+// exactly name. A non-ASCII Latin-1 selector can match a second spelling, so
+// that lookup stays with the directory. An account manager and a character
+// without a persistent id are not stored identities.
+func (g *Game) resolveExactOnlinePlayer(name string, source tools.NameSource) (*Player, bool) {
+	if source == tools.NameSourceLatin1 && !isASCIIName(name) {
+		return nil, false
+	}
+	target, status := g.resolveOnlineName(name, source, nil)
+	if status != tools.NameFound || target.IsAccountManager() || target.guid == 0 || target.name != name {
+		return nil, false
+	}
+	return target, true
+}
+
+// resolvePrivateChannelName resolves the character selected for a private
+// conversation. An exact live spelling does not read the directory.
+func (g *Game) resolvePrivateChannelName(name string, source tools.NameSource) (persist.PlayerNameIdentity, tools.NameStatus, error) {
+	if target, found := g.resolveExactOnlinePlayer(name, source); found {
+		return persist.PlayerNameIdentity{NameHit: tools.NameHit{Canonical: target.name}}, tools.NameFound, nil
+	}
+	return g.resolveDirectoryName(name, source, false)
+}
+
 func (g *Game) resolveDirectoryName(name string, source tools.NameSource, multiworld bool) (persist.PlayerNameIdentity, tools.NameStatus, error) {
 	if resolver, ok := g.Directory.(persist.PlayerNameResolver); ok {
 		return resolver.ResolvePlayerName(name, source, multiworld)

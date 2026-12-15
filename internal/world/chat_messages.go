@@ -117,7 +117,7 @@ func (g *Game) PlayerOpenPrivateChannelFrom(pid uint32, name string, source tool
 		var canonical string
 		var ok bool
 		if _, typed := g.Directory.(persist.PlayerNameResolver); typed {
-			hit, status, err := g.resolveDirectoryName(name, source, false)
+			hit, status, err := g.resolvePrivateChannelName(name, source)
 			canonical, ok = hit.Canonical, err == nil && status == tools.NameFound
 		} else {
 			canonical, ok = g.Directory.PlayerExistsByName(name, false, true)

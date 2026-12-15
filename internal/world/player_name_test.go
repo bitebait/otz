@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/bitebait/otz/internal/config"
@@ -329,6 +330,110 @@ func TestAdmissionRechecksAuthenticatedName(t *testing.T) {
 			noIdentity.Identity = persist.AdmissionRequest{}
 			if got := q.read(noIdentity, admissionPreload); got.found || got.identity.GUID != 0 {
 				t.Fatal("preloaded a wire request without an authenticated identity")
+			}
+		})
+	}
+}
+
+func exactOnlineFixture(t *testing.T, online string, guid uint32, manager uint8, removed bool, candidates []tools.NameCandidate) (*Game, *Player, *recClient, *nameTestDirectory) {
+	t.Helper()
+	g := NewGame(nil, nil)
+	clockAt(g, 0)
+	client := &recClient{}
+	sender := nameTestPlayer(g, "Alice", 1, client)
+	target := nameTestPlayer(g, online, guid, nil)
+	target.acctManager = manager
+	target.removed = removed
+	directory := &nameTestDirectory{candidates: candidates}
+	g.Directory = directory
+	return g, sender, client, directory
+}
+
+func TestPlayerOpenPrivateChannelFromExactOnlineName(t *testing.T) {
+	const missing = "A player with this name does not exist."
+	bob := []tools.NameCandidate{{GUID: 2, Name: "Bob"}}
+	eloi := []tools.NameCandidate{{GUID: 3, Name: "\u00c9loi"}, {GUID: 4, Name: "\xC9loi"}}
+	for _, row := range []struct {
+		label      string
+		online     string
+		guid       uint32
+		manager    uint8
+		removed    bool
+		selector   string
+		source     tools.NameSource
+		directory  []tools.NameCandidate
+		wantOpen   string
+		wantCancel string
+		wantCalls  int
+		burn       bool
+	}{
+		{label: "exact ASCII from Latin-1", online: "Bob", guid: 2, selector: "Bob", source: tools.NameSourceLatin1, directory: bob, wantOpen: "openpriv:Bob", burn: true},
+		{label: "exact ASCII from internal", online: "Bob", guid: 2, selector: "Bob", source: tools.NameSourceInternal, directory: bob, wantOpen: "openpriv:Bob", burn: true},
+		{label: "exact UTF-8 from raw", online: "\u00c9loi", guid: 3, selector: "\u00c9loi", source: tools.NameSourceRaw, directory: eloi, wantOpen: "openpriv:\u00c9loi"},
+		{label: "exact UTF-8 from internal", online: "\u00c9loi", guid: 3, selector: "\u00c9loi", source: tools.NameSourceInternal, directory: eloi, wantOpen: "openpriv:\u00c9loi"},
+		{label: "offline exact spelling wins over online case", online: "Bob", guid: 2, selector: "BOB", source: tools.NameSourceRaw, directory: []tools.NameCandidate{{GUID: 2, Name: "Bob"}, {GUID: 8, Name: "BOB"}}, wantOpen: "openpriv:BOB", wantCalls: 1},
+		{label: "Latin-1 non-ASCII selector collides", online: "\u00c9loi", guid: 3, selector: "\xC9loi", source: tools.NameSourceLatin1, directory: eloi, wantCancel: missing, wantCalls: 1},
+		{label: "offline name", online: "Bob", guid: 2, selector: "\xC9loi Offline", source: tools.NameSourceLatin1, directory: []tools.NameCandidate{{GUID: 2, Name: "Bob"}, {GUID: 5, Name: "\u00c9loi Offline"}}, wantOpen: "openpriv:\u00c9loi Offline", wantCalls: 1},
+		{label: "unknown name", online: "Bob", guid: 2, selector: "Fantasma", source: tools.NameSourceInternal, directory: bob, wantCancel: missing, wantCalls: 1},
+		{label: "name longer than 32 bytes", online: "Bob", guid: 2, selector: strings.Repeat("a", 33), source: tools.NameSourceInternal, directory: bob, wantCancel: missing},
+		{label: "account manager", online: "Account Manager", guid: 6, manager: managerNamelock, selector: "Account Manager", source: tools.NameSourceInternal, directory: []tools.NameCandidate{{GUID: 6, Name: "Account Manager"}}, wantOpen: "openpriv:Account Manager", wantCalls: 1},
+		{label: "no persistent id", online: "Bob", guid: 0, selector: "Bob", source: tools.NameSourceInternal, directory: []tools.NameCandidate{{GUID: 7, Name: "Bob"}}, wantOpen: "openpriv:Bob", wantCalls: 1},
+		{label: "removed player", online: "Bob", guid: 2, removed: true, selector: "Bob", source: tools.NameSourceInternal, directory: bob, wantOpen: "openpriv:Bob", wantCalls: 1},
+	} {
+		t.Run(row.label, func(t *testing.T) {
+			g, sender, client, directory := exactOnlineFixture(t, row.online, row.guid, row.manager, row.removed, row.directory)
+			attempts := 1
+			if row.burn {
+				attempts = nameLookupCapacity
+			}
+			for range attempts {
+				g.PlayerOpenPrivateChannelFrom(sender.id, row.selector, row.source)
+			}
+			if directory.calls != row.wantCalls || row.wantOpen != "" && client.count(row.wantOpen) != attempts || row.wantCancel != "" && client.count("cancel:"+row.wantCancel) != 1 {
+				t.Fatalf("open %q = %d calls, events %q; want %d calls", row.selector, directory.calls, client.events(), row.wantCalls)
+			}
+			if row.wantOpen != "" && client.has("cancel:") {
+				t.Fatalf("open %q also cancelled: %q", row.selector, client.events())
+			}
+			if !row.burn {
+				return
+			}
+			g.PlayerOpenPrivateChannelFrom(sender.id, row.selector, row.source)
+			if directory.calls != 0 || client.count(row.wantOpen) != nameLookupCapacity || !client.has("cancel:You are exhausted.") {
+				t.Fatalf("budget after exact online opens = %d calls, events %q", directory.calls, client.events())
+			}
+		})
+	}
+}
+
+func TestPlayerAddVIPFromExactOnlineStillUsesDirectory(t *testing.T) {
+	bob := []tools.NameCandidate{{GUID: 2, Name: "Bob"}}
+	for _, row := range []struct {
+		label     string
+		online    string
+		guid      uint32
+		selector  string
+		source    tools.NameSource
+		directory []tools.NameCandidate
+		wantGUID  uint32
+		wantCalls int
+		wantText  string
+	}{
+		{label: "exact ASCII from Latin-1", online: "Bob", guid: 2, selector: "Bob", source: tools.NameSourceLatin1, directory: bob, wantGUID: 2, wantCalls: 1},
+		{label: "exact ASCII from internal", online: "Bob", guid: 2, selector: "Bob", source: tools.NameSourceInternal, directory: bob, wantGUID: 2, wantCalls: 1},
+		{label: "different case still reads the directory", online: "Bob", guid: 2, selector: "BOB", source: tools.NameSourceRaw, directory: []tools.NameCandidate{{GUID: 2, Name: "Bob"}, {GUID: 8, Name: "BOB"}}, wantGUID: 8, wantCalls: 1},
+		{label: "Latin-1 non-ASCII selector still reads the directory", online: "\u00c9loi", guid: 3, selector: "\xC9loi", source: tools.NameSourceLatin1, directory: []tools.NameCandidate{{GUID: 3, Name: "\u00c9loi"}, {GUID: 4, Name: "\xC9loi"}}, wantCalls: 1, wantText: "A player with that name does not exist."},
+	} {
+		t.Run(row.label, func(t *testing.T) {
+			g, sender, client, directory := exactOnlineFixture(t, row.online, row.guid, 0, false, row.directory)
+			g.Config = nameTestConfig(t, "latin1")
+			g.PlayerAddVIPFrom(sender.id, row.selector, row.source)
+			var want []uint32
+			if row.wantGUID != 0 {
+				want = []uint32{row.wantGUID}
+			}
+			if directory.calls != row.wantCalls || !slices.Equal(sender.vipList, want) || row.wantText != "" && !client.has(row.wantText) {
+				t.Fatalf("VIP %q = %d calls, list %v, events %q; want %d calls and list %v", row.selector, directory.calls, sender.vipList, client.events(), row.wantCalls, want)
 			}
 		})
 	}
