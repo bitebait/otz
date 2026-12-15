@@ -222,6 +222,9 @@ func (r *realisticRun) finishReport(parent context.Context, ops bool) realisticR
 		n.LatencyMS = stats
 		r.result.Actions[name] = n
 	}
+	if err := parent.Err(); err != nil {
+		r.noteCancelled(err)
+	}
 	var sent, failures int
 	for _, action := range r.result.Actions {
 		sent += action.Sent
@@ -354,6 +357,19 @@ func latencyStatsOf(hist map[time.Duration]int) *latencyStats {
 }
 
 const maxFailureDetails = 256
+
+// noteCancelled counts a run that stopped early. An earlier failure stays first.
+func (r *realisticRun) noteCancelled(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.result.Failures["run_cancelled"]++
+	if r.result.FirstFailure != nil {
+		return
+	}
+	detail := runCancelled("run_cancelled", err)
+	detail.AtSeconds = time.Since(r.start).Seconds()
+	r.result.FirstFailure = &detail
+}
 
 func (r *realisticRun) recordFailure(failure failureDetail) {
 	r.mu.Lock()

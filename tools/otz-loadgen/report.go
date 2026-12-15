@@ -59,6 +59,17 @@ func (r *report) recordRefusal(category, detail string) {
 	r.FailureDetails[category][detail]++
 }
 
+// runCancelled is the report row for a run that stopped before it finished.
+// An earlier failure stays the first one.
+func runCancelled(category string, err error) failureDetail {
+	return failureDetail{
+		Category: category,
+		Phase:    "shutdown",
+		Error:    err.Error(),
+		Detail:   "The run was cancelled before it finished.",
+	}
+}
+
 func (r *round) collectResults(out *report, results <-chan outcome, bots int) {
 	for range bots {
 		out.addOutcome(<-results)
@@ -67,8 +78,12 @@ func (r *round) collectResults(out *report, results <-chan outcome, bots int) {
 		out.MinActive = out.PeakActive - out.Losses
 	}
 	out.FirstFailure = r.firstFailure
-	if r.ctx.Err() != nil {
+	if err := r.ctx.Err(); err != nil {
 		out.Failures["round_cancelled"]++
+		if out.FirstFailure == nil {
+			detail := runCancelled("round_cancelled", err)
+			out.FirstFailure = &detail
+		}
 	}
 	out.Complete = r.ctx.Err() == nil && out.MinActive == r.bots && out.DurationSeconds == r.duration.Seconds()
 	for _, name := range actionNames {

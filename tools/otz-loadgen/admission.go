@@ -20,7 +20,11 @@ const (
 )
 
 func (r *round) loginCharacter(a account) (string, account, string, string, error) {
-	reply, err := testclient.Login(r.login, testclient.LoginParams{Account: a.name, Password: a.password, Timeout: r.timeout})
+	ctx := r.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	reply, err := testclient.LoginContext(ctx, r.login, testclient.LoginParams{Account: a.name, Password: a.password, Timeout: r.timeout})
 	if err != nil {
 		return "", a, "login_transport", "", err
 	}

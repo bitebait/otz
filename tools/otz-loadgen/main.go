@@ -14,7 +14,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/bitebait/otz/internal/items"
 	"github.com/bitebait/otz/internal/testclient"
@@ -25,7 +24,9 @@ type account struct {
 }
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// Stop runs after the report is written. NotifyContext keeps the signals
+	// captured until then, so a second signal does not restore the default disposition.
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals()...)
 	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
