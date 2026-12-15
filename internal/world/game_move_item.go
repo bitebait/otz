@@ -793,6 +793,10 @@ func (g *Game) tryPlayerItemMove(p *Player, pid uint32, move playerItemMove, fro
 }
 
 func (g *Game) internalTeleport(c *Creature, it *Item, to position.Position, force bool, flags uint32, full bool) enums.ReturnValue {
+	if !g.beginTeleport(c, it) {
+		return enums.RET_NOTPOSSIBLE
+	}
+	defer g.endTeleport(c, it)
 	switch {
 	case c != nil:
 		if to == c.Position() {

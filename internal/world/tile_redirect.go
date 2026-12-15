@@ -2,7 +2,12 @@
 
 package world
 
-import "github.com/bitebait/otz/internal/enums"
+import (
+	"fmt"
+
+	"github.com/bitebait/otz/internal/enums"
+	"github.com/bitebait/otz/internal/position"
+)
 
 type teleportEdge struct {
 	tile     *Tile
@@ -26,6 +31,8 @@ func (g *Game) tileRedirect(actor *Creature, tile *Tile, creature *Creature, ite
 		}
 		edge := teleportEdge{tile, teleport, dest}
 		if _, seen := active[edge]; seen {
+			// The portal was already used in this move. Stop before the next hop.
+			g.warnTeleportLoop(tile.pos)
 			return
 		}
 		if active == nil {
@@ -93,4 +100,91 @@ func (t *Tile) redirectItem(kind itemKind) *Item {
 		}
 	}
 	return nil
+}
+
+// maxTeleportDepth is the number of nested teleports one creature or item may take.
+// The next call fails instead of growing the stack.
+const maxTeleportDepth = 64
+
+// One warning per minute. The first one is immediate. A clock step backward warns again.
+const teleportLoopWarnGap = int64(60_000)
+
+// teleportDepthFrame counts nested teleports of one creature or one item.
+// The frame lives on Game, so Creature, Item and Tile keep their size.
+type teleportDepthFrame struct {
+	creature *Creature
+	item     *Item
+	depth    uint8
+}
+
+func teleportLoopWarning(at position.Position) string {
+	return fmt.Sprintf("[Warning - Teleport] Loop detected at %s.", at)
+}
+
+func (g *Game) warnTeleportLoop(at position.Position) {
+	now := g.now()
+	if g.teleportLoopLogged && now >= g.teleportLoopAt && now-g.teleportLoopAt < teleportLoopWarnGap {
+		return
+	}
+	g.teleportLoopLogged = true
+	g.teleportLoopAt = now
+	g.warn(teleportLoopWarning(at))
+}
+
+func teleportSubjectAt(c *Creature, it *Item) position.Position {
+	if c != nil {
+		return c.Position()
+	}
+	if it != nil {
+		return it.Position()
+	}
+	return position.Position{}
+}
+
+// beginTeleport records one nested teleport of this creature or item.
+// A different creature or item on the same call stack has its own count.
+// The fixed buffer never allocates. When it is full, the call fails.
+func (g *Game) beginTeleport(c *Creature, it *Item) bool {
+	if c == nil && it == nil {
+		return true
+	}
+	for i := range g.teleportDepthN {
+		frame := &g.teleportDepth[i]
+		if frame.creature != c || frame.item != it {
+			continue
+		}
+		if frame.depth >= maxTeleportDepth {
+			g.warnTeleportLoop(teleportSubjectAt(c, it))
+			return false
+		}
+		frame.depth++
+		return true
+	}
+	if g.teleportDepthN >= len(g.teleportDepth) {
+		g.warnTeleportLoop(teleportSubjectAt(c, it))
+		return false
+	}
+	g.teleportDepth[g.teleportDepthN] = teleportDepthFrame{creature: c, item: it, depth: 1}
+	g.teleportDepthN++
+	return true
+}
+
+func (g *Game) endTeleport(c *Creature, it *Item) {
+	if c == nil && it == nil {
+		return
+	}
+	for i := g.teleportDepthN - 1; i >= 0; i-- {
+		frame := &g.teleportDepth[i]
+		if frame.creature != c || frame.item != it {
+			continue
+		}
+		frame.depth--
+		if frame.depth == 0 {
+			last := g.teleportDepthN - 1
+			g.teleportDepth[i] = g.teleportDepth[last]
+			g.teleportDepth[last] = teleportDepthFrame{}
+			g.teleportDepthN = last
+		}
+		return
+	}
 }

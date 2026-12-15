@@ -147,6 +147,12 @@ type Game struct {
 	highscoreTime    int64
 	highscores       [9][]persist.HighscoreEntry
 
+	// Nested teleport counts stay here so creatures, items and tiles do not grow.
+	teleportDepth      [maxTeleportDepth]teleportDepthFrame
+	teleportDepthN     int
+	teleportLoopLogged bool
+	teleportLoopAt     int64
+
 	stateData
 	saves worldSaveState
 }

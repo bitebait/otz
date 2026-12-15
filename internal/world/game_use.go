@@ -629,6 +629,12 @@ func (g *Game) CheckSpell(pid uint32, r SpellRules) bool {
 // TeleportThing moves an item or creature without taking intermediate steps.
 func (g *Game) TeleportThing(c *Creature, it *Item, to position.Position, pushMove, fullTeleport bool) enums.ReturnValue {
 	g.assertOnQueue("TeleportThing")
+	// doTeleportThing enters here and does not call internalTeleport.
+	// Both entries share one nested-teleport count.
+	if !g.beginTeleport(c, it) {
+		return enums.RET_NOTPOSSIBLE
+	}
+	defer g.endTeleport(c, it)
 	force := !pushMove
 	switch {
 	case c != nil:

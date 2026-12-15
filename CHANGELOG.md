@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A portal that sends a creature or item through a teleport already used in that move is stopped. The server logs `[Warning - Teleport]` with the portal position at most once a minute, so a broken portal does not fill the log. A script that calls `doTeleportThing` again for the same creature or item during the move stops after 64 nested teleports and that call fails. Other creatures and items keep moving, and a chain of different portals still arrives.
 - Opening a private conversation with a player who is online no longer queries the database or waits for a world save.
 - On Linux, the opt-in `--admission-control-socket=/absolute/path` flag serves a Unix control socket in a `0700` directory, limited to the server's own user, with both admissions closed before the server accepts traffic. Without the flag nothing changes. Windows and macOS refuse the flag at startup, as does `--check`. See [Operate](docs/en/OPERATIONS.md#connection-limits-and-admission).
 - `otz-loadgen queue-profile` checks a loopback fixture for a slow client, a partial write, or a burst of large map frames and prints one JSON result on stdout. `queue-profile -h` prints usage on stderr and exits 0 with empty stdout. Invalid input exits 2 with the reason on stderr and empty stdout.
