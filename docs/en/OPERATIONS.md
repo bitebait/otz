@@ -6,7 +6,7 @@ This guide covers running OTZ on a VPS with Docker Compose or systemd. Find the 
 
 ## Production profile
 
-The production settings in `deploy/config.production.lua` do not change your map, database, or advertised IP. Docker Compose applies them after `config.lua`; outside Docker, copy what you need to the end of `config.lua`. See the full [`config.lua` reference (318 keys)](https://otzengine.dev/en/docs/configuration/) for every option and default.
+The production settings in `deploy/config.production.lua` do not change your map, database, or advertised IP. Docker Compose applies them after `config.lua`; outside Docker, copy what you need to the end of `config.lua`. See the full [`config.lua` reference (318 keys)](CONFIG.md) for every option and default.
 
 | Area | Options | Purpose |
 |---|---|---|
@@ -56,7 +56,16 @@ Configure these optional controls in `config.lua` or in the production profile. 
 
 ## Try Docker Compose locally
 
-From the repository root, run `bash deploy/docker-local.sh` with Bash, OpenSSL, Docker Compose, and Docker Buildx (`docker-buildx-plugin` on Linux, or Docker Desktop). On Windows, enable WSL 2 in Docker Desktop and clone the repository under `~/` inside WSL (not `/mnt/c`) so hard links work. Connect your 8.60 client to `127.0.0.1:7171`. Run `bash deploy/docker-local.sh stop` to stop the stack and keep the database. Keep the generated `.env.otz-local` with the local volumes.
+Copy `.env.example` to `.env`, set `OTZ_DB_PASSWORD`, and run from the repository root on Linux, macOS, or Windows (connect your 8.60 client to `127.0.0.1:7171`):
+
+```bash
+docker compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml logs --tail=100
+docker compose -f docker-compose.local.yml stop
+docker compose -f docker-compose.local.yml down
+```
+
+To use a published image without building, set `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` in `.env`, run `docker compose -f docker-compose.local.yml pull otz`, then run `docker compose -f docker-compose.local.yml up -d --no-build`. On Unix hosts, `bash deploy/docker-local.sh` stays available as an optional shortcut (keeps `.env.otz-local` with its local volumes).
 
 ## Docker Compose (VPS)
 
@@ -64,12 +73,7 @@ From the repository root, run `bash deploy/docker-local.sh` with Bash, OpenSSL, 
 
 Use Docker Compose and a loopback copy of the Compose file to check the VPS configuration before taking it public. Keep both TCP ports (login and game) bound to loopback (`127.0.0.1`) or blocked at the network firewall until you change the password for the [initial account](#initial-account-and-player-accounts) or block or remove that account.
 
-```bash
-umask 077
-cp .env.example .env
-```
-
-For this local test, set `OTZ_PUBLIC_IP=127.0.0.1` and `OTZ_DB_PASSWORD` in `.env`. Connect your client to `127.0.0.1`. Copy `docker-compose.yml` to `docker-compose.loopback.yml` and prefix both `otz` port mappings with `127.0.0.1:`:
+Copy `.env.example` to `.env` (restrict permissions on Linux/macOS with `chmod 600 .env`) and set `OTZ_PUBLIC_IP=127.0.0.1` and `OTZ_DB_PASSWORD` for this local test. Connect your client to `127.0.0.1`. Copy `docker-compose.yml` to `docker-compose.loopback.yml` and prefix both `otz` port mappings with `127.0.0.1:`:
 
 ```yaml
     ports:
@@ -77,17 +81,16 @@ For this local test, set `OTZ_PUBLIC_IP=127.0.0.1` and `OTZ_DB_PASSWORD` in `.en
       - "127.0.0.1:${OTZ_GAME_PORT:-7172}:${OTZ_GAME_PORT:-7172}/tcp"
 ```
 
-Verify with `docker compose config` that both ports show `host_ip: 127.0.0.1` before starting:
+Verify with `docker compose -f docker-compose.loopback.yml config` that both ports show `host_ip: 127.0.0.1` before starting:
 
 ```bash
-export COMPOSE_FILE=docker-compose.loopback.yml
-docker compose config | grep -E "host_ip|published"
-docker compose up -d --build
-docker compose ps
-docker compose logs --tail=100
+docker compose -f docker-compose.loopback.yml config
+docker compose -f docker-compose.loopback.yml up -d --build
+docker compose -f docker-compose.loopback.yml ps
+docker compose -f docker-compose.loopback.yml logs --tail=100
 ```
 
-Keep `COMPOSE_FILE` set while testing. Once the initial account is secured, set `OTZ_PUBLIC_IP` to your public IP in `.env`, apply the firewall rules for `OTZ_LOGIN_PORT` and `OTZ_GAME_PORT`, then run `unset COMPOSE_FILE` and `docker compose up -d` to apply the change with the original file.
+Once the initial account is secured, set `OTZ_PUBLIC_IP` to your public IP in `.env`, apply the firewall rules for `OTZ_LOGIN_PORT` and `OTZ_GAME_PORT`, and run `docker compose up -d` to apply the production configuration with `docker-compose.yml`.
 
 In `.env`:
 
@@ -108,7 +111,7 @@ Custom configuration and datapack files must be readable by the container's UID 
 Each release publishes an attested `linux/amd64` and `linux/arm64` image at `ghcr.io/bitebait/otz`, tagged `vX.Y.Z` and `X.Y.Z` (`latest` moves automatically on stable releases, and version tags are never rewritten).
 
 - **Local build (default):** `docker compose up -d --build` builds `otz:local` from this checkout. Do not run `--build` when using a published `OTZ_IMAGE`, or Docker will build locally over that tag.
-- **Published GHCR image:** set `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (or a digest `ghcr.io/bitebait/otz@sha256:...`) in `.env`, then run `docker compose pull otz && docker compose up -d --no-build`. Pin a version or digest in production instead of `latest`.
+- **Published GHCR image:** set `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (or a digest `ghcr.io/bitebait/otz@sha256:...`) in `.env`, run `docker compose pull otz`, then run `docker compose up -d --no-build`. Pin a version or digest in production instead of `latest`.
 
 ### What the compose file already does
 
@@ -160,8 +163,9 @@ With neither native variable set, OTZ adjusts `GOGC` once after startup when the
 |---|---|
 | Check status | `docker compose ps` |
 | Read logs | `docker compose logs --tail=100` |
+| Validate config | `docker compose run --rm otz --check --config=/etc/otz/config.lua` |
 | Stop with a complete save | Run `docker compose stop`, wait for it to finish (up to 5 minutes), and confirm the save in the log before copying state or replacing the container. |
-| Update | Verify a backup first (see [Upgrading OTZ](https://otzengine.dev/en/docs/upgrading/)) and keep the database volume. Run `docker compose up -d --build` for a local build, or `docker compose pull otz && docker compose up -d --no-build` for a published `OTZ_IMAGE`. |
+| Update | Verify a backup first (see [Upgrading OTZ](UPGRADING.md)) and keep the database volume. Run `docker compose up -d --build` for a local build, or run `docker compose pull otz` followed by `docker compose up -d --no-build` for a published `OTZ_IMAGE`. |
 
 ## Linux without Docker (systemd)
 
@@ -184,7 +188,7 @@ For a native deployment, run OTZ as a dedicated unprivileged user. Do not start 
 
 ## Backups
 
-The online backup script requires Bash, GNU coreutils, and a writable destination directory, plus `sqlite3` for SQLite (`deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite`) or `mariadb` and `mariadb-dump` for MariaDB InnoDB (`deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql`, using `BACKUP STAGE` and requiring `RELOAD` and dump access). For **MySQL**, run `mysqldump --single-transaction --routines --triggers`. Repeating the examples below on the same day overwrites that day's file.
+On Linux and macOS hosts with Bash, `deploy/backup-safe.sh` requires GNU coreutils and a writable destination directory, plus `sqlite3` for SQLite (`deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite`) or `mariadb` and `mariadb-dump` for MariaDB InnoDB (`deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql`, using `BACKUP STAGE` and requiring `RELOAD` and dump access). For **MySQL**, run `mysqldump --single-transaction --routines --triggers`. For Docker Compose on Linux, macOS, or Windows, stop the stack (`docker compose stop`) and back up the database volume, or dump MariaDB with `docker compose exec -T mariadb mariadb-dump --single-transaction --routines --triggers -u otz -p forgottenserver`. Repeating the Bash examples below on the same day overwrites that day's file.
 
 ```bash
 deploy/backup-safe.sh sqlite  /var/lib/otz/theforgottenserver.s3db   /backups/otz-$(date +%F).s3db
@@ -200,7 +204,6 @@ Set `metricsListen = "127.0.0.1:9090"` to turn on the internal HTTP server:
 - `GET /healthz`: a simple health response, useful for local monitors.
 - `GET /metrics`: metrics in Prometheus format.
 - `pprof` (CPU and memory diagnostics) exists only with `enablePprof = true`, on a loopback address. Leave it off except for specific investigations.
-
 - `tfs_world_save_total` counts completed world saves by `type` (`full`, `shallow`) and `outcome` (`committed`, `rolled_back`, `indeterminate`).
 - `tfs_world_save_phase_runs_total` counts runs and `tfs_world_save_phase_seconds_total` sums the seconds spent, both by the same `type` and `outcome`, plus `phase`.
 
@@ -212,12 +215,10 @@ With `metricsListen` set, three gauges describe the output frames that wait for 
 
 - For a native install, read the metrics on the host with `curl -fsS http://127.0.0.1:9090/metrics`. Compare `tfs_go_memory_managed_bytes` and `tfs_go_gc_heap_live_bytes` with the effective `tfs_go_gc_memory_limit_bytes`. Use the rate of `tfs_go_gc_cycles_total` to compare GC frequency. `tfs_go_gc_pause_seconds` exposes cumulative buckets and a count for estimating percentiles. The Go runtime supplies no pause sum for this histogram. With Compose, use a scraper that shares the OTZ container’s network namespace to reach the loopback listener.
 - The rate of `tfs_go_cpu_gc_seconds_total` estimates CPU time spent on garbage collection. Divide the rate of `tfs_go_cpu_gc_mark_assist_seconds_total` by that rate to estimate the share of GC CPU time that goroutines spend assisting the mark phase.
-
 - `tfs_go_gc_scan_bytes` is the total memory subject to GC scanning. Each scrape reports four scan gauges in bytes. Zero is valid, and unavailable gauges are omitted.
 - `tfs_go_gc_scan_heap_bytes` is the heap memory subject to scanning.
 - `tfs_go_gc_scan_stack_bytes` is the stack memory scanned during the previous GC cycle.
 - `tfs_go_gc_scan_globals_bytes` is the global variable memory subject to scanning.
-
 - `tfs_go_sched_latencies_seconds` measures how long runnable goroutines wait before running. Go exposes cumulative buckets and a count for estimating percentiles.
 - `tfs_dispatch_task_duration_seconds` measures dispatcher tasks and their end-of-task callbacks, excluding time waiting in the queue. Its cumulative buckets start at 0.1 ms and can be used to estimate percentiles below 1 ms. The histogram is collected whenever `metricsListen` is set, even with `slowTickThresholdMs = 0`.
 

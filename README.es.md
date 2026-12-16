@@ -7,7 +7,7 @@
 
 [English](README.md) · **Español** · [Português](README.pt-BR.md)
 
-[Sitio web y docs](https://otzengine.dev/es/) · [Versiones](https://github.com/bitebait/otz/releases/latest) · [Cambios](https://otzengine.dev/es/changelog/) · [Actualización](https://otzengine.dev/es/docs/upgrading/) · [config.lua](https://otzengine.dev/es/docs/configuration/) · [Compatibilidad](docs/es/COMPATIBILITY.md) · [Benchmarks](https://otzengine.dev/es/compare/) · [Servidor de pruebas (Brasil)](https://test.otzengine.dev) · [Discussions](https://github.com/bitebait/otz/discussions)
+[Sitio web y docs](https://otzengine.dev/es/) · [Versiones](https://github.com/bitebait/otz/releases/latest) · [Cambios](https://otzengine.dev/es/changelog/) · [Actualización](docs/es/UPGRADING.md) · [config.lua](docs/es/CONFIG.md) · [Compatibilidad](docs/es/COMPATIBILITY.md) · [Benchmarks](https://otzengine.dev/es/compare/) · [Servidor de pruebas (Brasil)](https://test.otzengine.dev) · [Discussions](https://github.com/bitebait/otz/discussions)
 
 OTZ es un motor open-source para servidores OpenTibia 8.60 escrito en Go, basado en TFS 0.4. Ejecuta tu datapack, tu base SQL y tu sitio AAC en un único ejecutable independiente (Windows con icono de OTZ, Linux, macOS, Docker) o compila directo desde el código fuente con `go build ./cmd/otz` (sin CMake, Boost ni autotools).
 
@@ -29,7 +29,7 @@ Necesitas un cliente 8.60. Para compilar desde el código fuente, instala Git y 
 2. Apunta `config.lua` a esa base y ejecuta `.\otz.exe --check` (PowerShell) o `./otz --check` (Linux/macOS) para revisar claves de configuración, rutas, tablas SQL usadas por los scripts, sintaxis de Lua y codificación 8.60 sin abrir puertos ni modificar archivos. En Linux, `./otz --check --fix-case` muestra ajustes de mayúsculas en nombres de archivo y pide confirmación antes de renombrar cada uno.
 3. Corrige los errores reportados e inicia con `.\otz.exe` o `./otz` para comprobar acceso, guardado y reinicio.
 
-Para levantar OTZ y MariaDB en local con Docker Compose, ejecuta `bash deploy/docker-local.sh` desde la raíz del repositorio ([prueba local](docs/es/OPERATIONS.md#probar-docker-compose-en-local) · [guía para VPS](docs/es/OPERATIONS.md#docker-compose-vps)). Las imágenes multiarquitectura (`linux/amd64`, `linux/arm64`) se publican en `ghcr.io/bitebait/otz` ([elegir la imagen](docs/es/OPERATIONS.md#elegir-la-imagen-de-otz)). Con MySQL o MariaDB y un sitio web de cuentas, [Instalación](docs/es/INSTALL.md#usar-con-un-sitio-web-de-cuentas-externo-aac) detalla MyAAC + Gesior Shop System, junto con flujos comprobados para Gesior2012 y Znote AAC.
+Para levantar OTZ y MariaDB en local con Docker Compose en Linux, macOS o Windows, copia `.env.example` a `.env`, define `OTZ_DB_PASSWORD` y ejecuta `docker compose -f docker-compose.local.yml up -d --build` desde la raíz del repositorio ([prueba local](docs/es/OPERATIONS.md#probar-docker-compose-en-local) · [guía para VPS](docs/es/OPERATIONS.md#docker-compose-vps)). Las imágenes multiarquitectura (`linux/amd64`, `linux/arm64`) se publican en `ghcr.io/bitebait/otz` ([elegir la imagen](docs/es/OPERATIONS.md#elegir-la-imagen-de-otz)). Con MySQL o MariaDB y un sitio web de cuentas, [Instalación](docs/es/INSTALL.md#usar-con-un-sitio-web-de-cuentas-externo-aac) detalla MyAAC + Gesior Shop System, junto con flujos comprobados para Gesior2012 y Znote AAC.
 
 ¿Probaste tu datapack TFS 0.4 con `--check`? Comparte un resumen de 3 líneas (revisión del datapack, sistema/base de datos y resultado de `--check`) en [Discussion #1](https://github.com/bitebait/otz/discussions/1). Si levantas un servidor con OTZ, también puedes listarlo gratis en [otzengine.dev/es/servers/submit/](https://otzengine.dev/es/servers/submit/) únicamente para ayudar al desarrollo con pruebas reales y reportes.
 
@@ -75,7 +75,7 @@ Consulta la tabla completa de [correcciones heredadas de TFS 0.4](docs/es/COMPAT
 - [Migración](docs/es/MIGRATION.md): pruebas de una copia TFS 0.4 u OTX2, claves de texto en storage, funciones opcionales y sitios AAC.
 - [Operación](docs/es/OPERATIONS.md): Docker Compose, systemd, límites de conexión, `antiPushDelay`, logs, copias de seguridad, monitoreo y el [guardado global diario](docs/es/OPERATIONS.md#guardado-global-diario).
 - [Compatibilidad](docs/es/COMPATIBILITY.md): revisiones probadas, correcciones heredadas de TFS 0.4, AAC, codificación de texto y límites actuales.
-- Guías en línea: [Actualización](https://otzengine.dev/es/docs/upgrading/) y [referencia de `config.lua` (318 claves)](https://otzengine.dev/es/docs/configuration/).
+- [Actualización](docs/es/UPGRADING.md) y [referencia de `config.lua` (318 claves)](docs/es/CONFIG.md): pasos de actualización entre versiones, rollback y todas las claves de configuración.
 - [Contribuir](CONTRIBUTING.md): arquitectura, pruebas, mediciones locales y pull requests. Fallos de seguridad: [SECURITY.md](SECURITY.md).
 
 [Todas las guías e idiomas](docs/README.md)
@@ -86,7 +86,7 @@ Los agentes de código pueden leer [AGENTS.md](AGENTS.md) (importado también po
 
 ## Créditos y licencia
 
-OTZ se basa en el trabajo de OpenTibia, The Forgotten Server 0.4 (`r3777`), Fir3element y las comunidades OTX y TFS. Consulta [NOTICE](NOTICE) para ver las dependencias y atribuciones completas.
+OTZ se basa en OpenTibia, TFS 0.4 r3777 (Fir3element) y las comunidades OTX/TFS. Consulta [NOTICE](NOTICE) para ver las dependencias y atribuciones completas.
 
 Distribuido bajo la licencia [GPL-3.0-or-later](LICENSE).
 

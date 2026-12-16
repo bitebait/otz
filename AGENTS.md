@@ -32,8 +32,8 @@ go test -tags=tfsassert -count=1 ./internal/<pkg>
 # Race tests require CGO and a C compiler. CI enables CGO for these tests.
 go test -race -count=20 ./internal/<pkg>
 
-# Local Compose stack and Linux Docker persistence smoke
-bash deploy/docker-local.sh
+# Local Compose stack (Linux/macOS/Windows, with OTZ_DB_PASSWORD in .env) and Linux Docker smoke
+docker compose -f docker-compose.local.yml up -d --build
 bash deploy/docker-smoke.sh
 
 # Full Makefile check (lint, unit/package tests, and boot suite)
@@ -75,6 +75,6 @@ Tests that require a live MySQL or MariaDB server (`TFS3777_MYSQL_TEST`) use a d
 ## Documentation, PRs, and issues
 
 - Follow [Comments, messages, and commits](CONTRIBUTING.md#comments-messages-and-commits) and [Documentation](CONTRIBUTING.md#documentation). Write identifiers in clear English and keep C++ file names and macros out of Go comments.
-- Keep READMEs at a target of 120 lines, with no fixed OTZ version or link to `MATRIX.md`. Keep at most four guides per language in `docs/{en,es,pt-BR}/` (`INSTALL`, `MIGRATION`, `OPERATIONS`, `COMPATIBILITY`), up to 250 lines each, with natural wording, no fixed OTZ version, and no C++ comparisons.
+- Keep READMEs at a target of 120 lines, with no fixed OTZ version or link to `MATRIX.md`. Keep the four core guides per language in `docs/{en,es,pt-BR}/` (`INSTALL`, `MIGRATION`, `OPERATIONS`, `COMPATIBILITY`) up to 250 lines each, alongside `CONFIG.md` and `UPGRADING.md` synced across all three languages, with natural wording, no fixed OTZ version, and no C++ comparisons.
 - Use the [pull request template](https://github.com/bitebait/otz/blob/main/.github/PULL_REQUEST_TEMPLATE.md) and include the exact verification commands and results, including failures. Open an issue before large changes. Report vulnerabilities privately via [SECURITY.md](SECURITY.md).
 - Follow [Secrets and local testing](CONTRIBUTING.md#secrets-and-local-testing). The only binary exceptions are the Windows icon resources `cmd/otz/rsrc_windows_amd64.syso` and `cmd/otz/rsrc_windows_arm64.syso`, regenerated with `make icon`.

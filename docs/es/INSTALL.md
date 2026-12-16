@@ -36,9 +36,9 @@ cd otz
 | Linux o macOS | `go build ./cmd/otz`, `./build.sh` o `make build` | `./otz` |
 | Windows | `go build ./cmd/otz` o `.\build.bat` | `.\otz.exe` |
 
-`go build ./cmd/otz` genera directamente un ejecutable independiente (con el icono de OTZ incrustado automáticamente en Windows). `./build.sh` y `.\build.bat` compilan con CGO desactivado, muestran el avance y aceptan `VERSION` (por ejemplo `VERSION=0.2.0 ./build.sh`; por defecto `dev`). Al hacer doble clic en `build.bat`, la ventana queda abierta hasta que pulses una tecla; si Windows bloquea esa comprobación, ejecútalo desde una terminal. Los paquetes de Linux y macOS incluyen el logo en `docs/assets/otz-mark.svg`.
+`go build ./cmd/otz` genera directamente un ejecutable independiente (con el icono de OTZ incrustado automáticamente en Windows). `./build.sh` y `.\build.bat` compilan con CGO desactivado, muestran el avance y aceptan `VERSION` (por ejemplo `VERSION=X.Y.Z ./build.sh`; por defecto `dev`). Al hacer doble clic en `build.bat`, la ventana queda abierta hasta que pulses una tecla; si Windows bloquea esa comprobación, ejecútalo desde una terminal. Los paquetes de Linux y macOS incluyen el logo en `docs/assets/otz-mark.svg`.
 
-Para la pila local de Docker Compose (`bash deploy/docker-local.sh`), instala Bash, OpenSSL, Docker Compose y Docker Buildx (`docker-buildx-plugin` en Linux, o Docker Desktop; en Windows, usa WSL 2 y clona bajo `~/`). Consulta [Probar Docker Compose en local](OPERATIONS.md#probar-docker-compose-en-local).
+Para la pila local de Docker Compose en Linux, macOS o Windows, instala Docker Compose (Docker Engine con los complementos Compose y Buildx en Linux, o Docker Desktop en Windows y macOS), copia `.env.example` a `.env`, define `OTZ_DB_PASSWORD` y ejecuta `docker compose -f docker-compose.local.yml up -d --build`. Consulta [Probar Docker Compose en local](OPERATIONS.md#probar-docker-compose-en-local).
 
 ## Iniciar con SQLite
 

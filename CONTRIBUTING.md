@@ -29,15 +29,21 @@ or their subpackages. This check includes platform-specific files.
 
 ## Local Docker checks
 
-Run `bash deploy/docker-local.sh` from the repository root with Bash, OpenSSL,
-Docker Compose 2.24.1 or later, and Docker Buildx. On Windows, use Docker Desktop with the
-WSL 2 backend and run the command in WSL. Connect an 8.60 client to `127.0.0.1:7171` and use
-account number `1` and password `1` to open Account Manager.
+From the repository root on Linux, macOS, or Windows (with Docker Compose and
+Docker Buildx, or Docker Desktop), copy `.env.example` to `.env`, set
+`OTZ_DB_PASSWORD`, and start the loopback stack:
 
-Use `bash deploy/docker-local.sh stop` to stop the stack and rerun the start
-command to resume with the same database. Keep the generated
-`.env.otz-local` file with the local volumes. It contains the project name and
-database credentials.
+```sh
+docker compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml logs --tail=100
+```
+
+Connect an 8.60 client to `127.0.0.1:7171` and use account number `1` and
+password `1` to open Account Manager. Stop the stack and keep the database with
+`docker compose -f docker-compose.local.yml stop`, or remove the containers
+with `docker compose -f docker-compose.local.yml down`. On Linux or macOS,
+`bash deploy/docker-local.sh` remains available as an optional shortcut (keep
+the generated `.env.otz-local` file with its local volumes).
 
 Run `bash deploy/docker-smoke.sh` with Go, Bash, OpenSSL, and a local Linux
 Docker daemon to reproduce the CI check. It creates a disposable database,

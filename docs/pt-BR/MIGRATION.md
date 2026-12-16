@@ -14,12 +14,12 @@ Se você vem do OTX2, separe uma cópia do schema original e do datapack. Confir
 
 > **Importe `schemas/mysql.sql` e `schemas/sqlite.sql` só num banco novo e vazio.** Eles criam as tabelas e a conta inicial `1`.
 
-Já roda OTZ e vai atualizar para uma versão nova? Siga [Atualizar o OTZ](https://otzengine.dev/pt-br/docs/upgrading/) para o passo a passo de atualização e volta atrás.
+Já roda OTZ e vai atualizar para uma versão nova? Siga [Atualizar o OTZ](UPGRADING.md) para o passo a passo de atualização e volta atrás.
 
 ## Preparar e validar uma cópia
 
-1. Com o jogo parado e as gravações do site pausadas, faça backup do banco, da configuração, do datapack e dos mods. Use `deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql` para MariaDB InnoDB, `mysqldump --single-transaction --routines --triggers` para MySQL, ou `deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite` para SQLite (após concluir qualquer checkpoint pendente do WAL).
-2. Restaure o backup num ambiente de teste. Trabalhe na pasta do servidor, com `config.lua`, `data/` e `mods/` nos caminhos esperados pelo OTZ. Mantenha o mapa junto dos arquivos de casas e spawns. Crie uma pasta `mods/` vazia se você não usa mods. Compare a sua configuração com o `config.lua.dist` e confira as extensões Lua de que seu datapack precisa.
+1. Com o jogo parado e as gravações do site pausadas, faça backup do banco, da configuração, do datapack e dos mods. No Linux/macOS com Bash, use `deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql` para MariaDB InnoDB ou `deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite` para SQLite (após concluir qualquer checkpoint pendente do WAL). Para MySQL, use `mysqldump --single-transaction --routines --triggers`; no Docker Compose no Linux, macOS ou Windows, pare a pilha (`docker compose stop`) e faça backup do volume ou rode `docker compose exec -T mariadb mariadb-dump --single-transaction --routines --triggers -u otz -p forgottenserver`.
+2. Restaure o backup num ambiente de teste. Trabalhe na pasta do servidor, com `config.lua`, `data/` e `mods/` nos caminhos esperados pelo OTZ. Mantenha o mapa junto dos arquivos de casas e spawns. Crie uma pasta `mods/` vazia se você não usa mods. Compare a sua configuração com o `config.lua.dist` (veja a [referência do config.lua](CONFIG.md)) e confira as extensões Lua de que seu datapack precisa.
 3. Prepare o banco de teste com os ajustes abaixo. Na pasta de teste, rode `./otz --check --config config.lua` (`.\otz.exe --check --config config.lua` no PowerShell) para conferir a cópia antes de subir o servidor. Leia os avisos mesmo se a checagem passar. Uma tabela que falta pode ser de um recurso Lua opcional ou de um complemento do site. O relatório informa o arquivo e a linha quando consegue encontrá-los.
 
    O Linux distingue maiúsculas de minúsculas nos caminhos, por isso, ao migrar um datapack do Windows, confira se as referências nos XMLs e scripts têm a mesma grafia dos caminhos no disco, como no TFS 0.4. Antes de subir o servidor, rode `./otz --check` e corrija na cópia os caminhos que o relatório indicar como ausentes.

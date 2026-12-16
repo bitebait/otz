@@ -14,12 +14,12 @@ For OTX2, bring a copy of the original database schema and the datapack. Review 
 
 > **Import `schemas/mysql.sql` and `schemas/sqlite.sql` only into a new, empty database.** They create the tables and the initial account `1`.
 
-Already running OTZ and moving to a newer release? Follow [Upgrading OTZ](https://otzengine.dev/en/docs/upgrading/) for version-to-version upgrade and rollback steps.
+Already running OTZ and moving to a newer release? Follow [Upgrading OTZ](UPGRADING.md) for version-to-version upgrade and rollback steps.
 
 ## Prepare and validate a copy
 
-1. Stop game and website writes and take a consistent backup of the database, configuration, datapack, and mods. Use `deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql` for MariaDB InnoDB, `mysqldump --single-transaction --routines --triggers` for MySQL, or `deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite` for SQLite (after completing any pending WAL checkpoint).
-2. Restore that backup into staging. Use the staging folder as the working directory and keep `config.lua`, `data/`, and `mods/` where OTZ expects them. Keep the map together with its house and spawn files. Use an empty `mods/` directory if your server uses no mods. Start from your existing configuration and compare it with `config.lua.dist`. Review any local Lua extensions your datapack relies on.
+1. Stop game and website writes and take a consistent backup of the database, configuration, datapack, and mods. On Linux/macOS with Bash, use `deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql` for MariaDB InnoDB or `deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite` for SQLite (after completing any pending WAL checkpoint). For MySQL, use `mysqldump --single-transaction --routines --triggers`; for Docker Compose on Linux, macOS, or Windows, stop the stack (`docker compose stop`) and back up the volume or run `docker compose exec -T mariadb mariadb-dump --single-transaction --routines --triggers -u otz -p forgottenserver`.
+2. Restore that backup into staging. Use the staging folder as the working directory and keep `config.lua`, `data/`, and `mods/` where OTZ expects them. Keep the map together with its house and spawn files. Use an empty `mods/` directory if your server uses no mods. Start from your existing configuration and compare it with `config.lua.dist` (see [config.lua reference](CONFIG.md)). Review any local Lua extensions your datapack relies on.
 3. Set up the test database using the settings below. From the test directory, run `./otz --check --config config.lua` (`.\otz.exe --check --config config.lua` in PowerShell) to check the copy before starting it. Review the warnings, even if the check passes. A missing table can belong to an optional Lua feature or website add-on. The report gives the file and line when available.
 
    Linux file paths are case-sensitive, so when moving a datapack from Windows, match the capitalization in XML and script references to the files on disk, just as with TFS 0.4. Run `./otz --check` before starting and correct any paths it reports as missing in the copy.
