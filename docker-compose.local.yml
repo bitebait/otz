@@ -1,3 +1,5 @@
+name: otz-local
+
 services:
   otz:
     image: ${OTZ_IMAGE:-otz:local}

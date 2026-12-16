@@ -188,11 +188,19 @@ For a native deployment, run OTZ as a dedicated unprivileged user. Do not start 
 
 ## Backups
 
-On Linux and macOS hosts with Bash, `deploy/backup-safe.sh` requires GNU coreutils and a writable destination directory, plus `sqlite3` for SQLite (`deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite`) or `mariadb` and `mariadb-dump` for MariaDB InnoDB (`deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql`, using `BACKUP STAGE` and requiring `RELOAD` and dump access). For **MySQL**, run `mysqldump --single-transaction --routines --triggers`. For Docker Compose on Linux, macOS, or Windows, stop the stack (`docker compose stop`) and back up the database volume, or dump MariaDB with `docker compose exec -T mariadb mariadb-dump --single-transaction --routines --triggers -u otz -p forgottenserver`. Repeating the Bash examples below on the same day overwrites that day's file.
+On Linux and macOS hosts with Bash, `deploy/backup-safe.sh` requires GNU coreutils and a writable destination directory, plus `sqlite3` for SQLite (`deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite`) or `mariadb` and `mariadb-dump` for MariaDB InnoDB (`deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql`, using `BACKUP STAGE` and requiring `RELOAD` and dump access). For **MySQL**, run `mysqldump --single-transaction --routines --triggers`. Repeating the Bash examples below on the same day overwrites that day's file.
 
 ```bash
 deploy/backup-safe.sh sqlite  /var/lib/otz/theforgottenserver.s3db   /backups/otz-$(date +%F).s3db
 deploy/backup-safe.sh mariadb /etc/otz/backup.cnf forgottenserver /backups/otz-$(date +%F).sql
+```
+
+For Docker Compose on Linux, macOS, or Windows, stop the stack (`docker compose stop`) for an offline volume backup, or export a UTF-8 dump while `mariadb` is running (one command per line, without `>`):
+
+```bash
+docker compose exec mariadb mariadb-dump --single-transaction --routines --triggers --result-file=/tmp/otz.sql -u otz -p forgottenserver
+docker compose cp mariadb:/tmp/otz.sql ./otz.sql
+docker compose exec mariadb rm -f /tmp/otz.sql
 ```
 
 Pass the client options file (`.cnf`) immediately after `mariadb` to keep the password off the command line. Schedule the routine (cron or a systemd timer), keep copies off the VPS, and test restores from time to time. Also back up the configuration, map, datapack, and mods, and verify login, inventory, depot, and house state after each restore test.

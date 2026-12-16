@@ -9,11 +9,17 @@ Use this guide whenever you move an OTZ server to a newer release. It covers the
 Follow this sequence for every OTZ release (native binary or Docker Compose):
 
 1. **Read the release notes.** Check the [Changelog](../../CHANGELOG.md) and the version section below before touching a live server.
-2. **Stop the server cleanly.** Send `SIGTERM` or press `Ctrl+C` (or run `docker compose down` with Docker Compose) and wait for the world save to finish and the process to exit. Never stop OTZ with `kill -9`.
+2. **Stop the server cleanly.** Send `SIGTERM` or press `Ctrl+C` (or run `docker compose stop otz` with Docker Compose to keep `mariadb` running for the SQL dump, or `docker compose stop` for an offline volume backup) and wait for the world save to finish and the process to exit. Never stop OTZ with `kill -9`.
 3. **Take a full backup.**
    - **SQLite:** copy your `.s3db` database only after OTZ has stopped and any `-wal` journal is closed (on Linux/macOS with Bash, you can also run `deploy/backup-safe.sh sqlite <source.s3db> <backup.s3db>`).
    - **MySQL:** run `mysqldump --single-transaction --routines --triggers <database> > backup.sql` (with a `.cnf` file so credentials stay off the command line).
-   - **MariaDB (InnoDB):** on Linux/macOS with Bash, run `deploy/backup-safe.sh mariadb <client.cnf> <database> <backup.sql>` (or `mysqldump --single-transaction --routines --triggers <database> > backup.sql` with a `.cnf` file). With Docker Compose on Linux, macOS, or Windows, stop the stack (`docker compose stop`) and back up the database volume, or run `docker compose exec -T mariadb mariadb-dump --single-transaction --routines --triggers -u otz -p forgottenserver`.
+   - **MariaDB (InnoDB):** on Linux/macOS with Bash, run `deploy/backup-safe.sh mariadb <client.cnf> <database> <backup.sql>` (or `mysqldump --single-transaction --routines --triggers <database> > backup.sql` with a `.cnf` file). With Docker Compose on Linux, macOS, or Windows, stop the stack (`docker compose stop`) for an offline volume backup, or export a UTF-8 dump while `mariadb` is running (one command per line, without `>`):
+
+     ```bash
+     docker compose exec mariadb mariadb-dump --single-transaction --routines --triggers --result-file=/tmp/otz.sql -u otz -p forgottenserver
+     docker compose cp mariadb:/tmp/otz.sql ./otz.sql
+     docker compose exec mariadb rm -f /tmp/otz.sql
+     ```
    - Keep a copy of the previous OTZ executable and your `config.lua`.
 4. **Replace the executable or image tag.** Download the release archive, verify `SHA256SUMS.txt`, and swap the binary. With Docker Compose, pin `OTZ_IMAGE` in `.env` to the exact release tag (for example `ghcr.io/bitebait/otz:v0.2.0`) instead of `:latest` and run `docker compose pull otz`, or rebuild locally.
 5. **Validate with `--check`.** Run a read-only check before opening ports to players:

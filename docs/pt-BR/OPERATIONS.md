@@ -188,11 +188,19 @@ O `TimeoutStopSec=300s` dá tempo ao salvamento. Nunca encerre o servidor com `k
 
 ## Backup
 
-Em hosts Linux e macOS com Bash, `deploy/backup-safe.sh` precisa de GNU coreutils e uma pasta de destino com permissão de escrita, além de `sqlite3` para SQLite (`deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite`) ou `mariadb` e `mariadb-dump` para MariaDB InnoDB (`deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql`, usando `BACKUP STAGE` e exigindo `RELOAD` e acesso de dump). Para **MySQL**, use `mysqldump --single-transaction --routines --triggers`. No Docker Compose no Linux, macOS ou Windows, pare a pilha (`docker compose stop`) e faça backup do volume do banco, ou exporte o MariaDB com `docker compose exec -T mariadb mariadb-dump --single-transaction --routines --triggers -u otz -p forgottenserver`. Repetir os exemplos de Bash abaixo no mesmo dia sobrescreve o arquivo daquele dia.
+Em hosts Linux e macOS com Bash, `deploy/backup-safe.sh` precisa de GNU coreutils e uma pasta de destino com permissão de escrita, além de `sqlite3` para SQLite (`deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite`) ou `mariadb` e `mariadb-dump` para MariaDB InnoDB (`deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql`, usando `BACKUP STAGE` e exigindo `RELOAD` e acesso de dump). Para **MySQL**, use `mysqldump --single-transaction --routines --triggers`. Repetir os exemplos de Bash abaixo no mesmo dia sobrescreve o arquivo daquele dia.
 
 ```bash
 deploy/backup-safe.sh sqlite  /var/lib/otz/theforgottenserver.s3db   /backups/otz-$(date +%F).s3db
 deploy/backup-safe.sh mariadb /etc/otz/backup.cnf forgottenserver /backups/otz-$(date +%F).sql
+```
+
+No Docker Compose no Linux, macOS ou Windows, pare a pilha (`docker compose stop`) para backup offline do volume, ou exporte um dump UTF-8 com o `mariadb` ativo (um comando por linha, sem `>`):
+
+```bash
+docker compose exec mariadb mariadb-dump --single-transaction --routines --triggers --result-file=/tmp/otz.sql -u otz -p forgottenserver
+docker compose cp mariadb:/tmp/otz.sql ./otz.sql
+docker compose exec mariadb rm -f /tmp/otz.sql
 ```
 
 Passe o arquivo de opções do cliente (`.cnf`) logo após `mariadb` para manter a senha fora da linha de comando. Agende a rotina (cron ou timer do systemd), guarde cópias fora da VPS e teste a restauração de tempos em tempos. Faça backup também da configuração, do mapa, do datapack e dos mods. Após cada teste de restauração, confira o login, o inventário, o depot e o estado das casas.

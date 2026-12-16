@@ -188,11 +188,19 @@ Si instalas OTZ sin Docker, usa una cuenta normal dedicada al servidor (sin root
 
 ## Copias de seguridad
 
-En equipos Linux y macOS con Bash, `deploy/backup-safe.sh` requiere GNU coreutils y un directorio de destino con permiso de escritura, además de `sqlite3` para SQLite (`deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite`) o `mariadb` y `mariadb-dump` para MariaDB InnoDB (`deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql`, mediante `BACKUP STAGE`, requiriendo `RELOAD` y acceso de volcado). Para **MySQL**, usa `mysqldump --single-transaction --routines --triggers`. En Docker Compose en Linux, macOS o Windows, detén la pila (`docker compose stop`) y respalda el volumen de la base de datos, o vuelca MariaDB con `docker compose exec -T mariadb mariadb-dump --single-transaction --routines --triggers -u otz -p forgottenserver`. Repetir los ejemplos de Bash siguientes el mismo día sobrescribe el archivo de ese día.
+En equipos Linux y macOS con Bash, `deploy/backup-safe.sh` requiere GNU coreutils y un directorio de destino con permiso de escritura, además de `sqlite3` para SQLite (`deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite`) o `mariadb` y `mariadb-dump` para MariaDB InnoDB (`deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql`, mediante `BACKUP STAGE`, requiriendo `RELOAD` y acceso de volcado). Para **MySQL**, usa `mysqldump --single-transaction --routines --triggers`. Repetir los ejemplos de Bash siguientes el mismo día sobrescribe el archivo de ese día.
 
 ```bash
 deploy/backup-safe.sh sqlite  /var/lib/otz/theforgottenserver.s3db   /backups/otz-$(date +%F).s3db
 deploy/backup-safe.sh mariadb /etc/otz/backup.cnf forgottenserver /backups/otz-$(date +%F).sql
+```
+
+En Docker Compose en Linux, macOS o Windows, detén la pila (`docker compose stop`) para respaldar el volumen sin conexión, o exporta un volcado UTF-8 con `mariadb` activo (un comando por línea, sin `>`):
+
+```bash
+docker compose exec mariadb mariadb-dump --single-transaction --routines --triggers --result-file=/tmp/otz.sql -u otz -p forgottenserver
+docker compose cp mariadb:/tmp/otz.sql ./otz.sql
+docker compose exec mariadb rm -f /tmp/otz.sql
 ```
 
 Pasa el archivo de opciones del cliente (`.cnf`) justo después de `mariadb` para que la contraseña quede fuera de la línea de comandos. Programa la rutina (cron o timer de systemd), guarda copias fuera de la VPS y prueba la restauración de vez en cuando. Haz también una copia de seguridad de la configuración, el mapa, el datapack y los mods, y comprueba el login, el inventario, el depot y el estado de las casas después de cada prueba de restauración.

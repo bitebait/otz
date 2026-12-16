@@ -18,7 +18,13 @@ Si vienes de OTX2, prepara una copia de su schema original y del datapack. Revis
 
 ## Preparar y validar una copia
 
-1. Con el juego detenido y los cambios de la web en pausa, haz una copia de seguridad de la base, la configuración, el datapack y los mods. En Linux/macOS con Bash, usa `deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql` para MariaDB InnoDB o `deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite` para SQLite (tras completar cualquier checkpoint WAL pendiente). Para MySQL, usa `mysqldump --single-transaction --routines --triggers`; en Docker Compose en Linux, macOS o Windows, detén la pila (`docker compose stop`) y respalda el volumen o ejecuta `docker compose exec -T mariadb mariadb-dump --single-transaction --routines --triggers -u otz -p forgottenserver`.
+1. Con el juego detenido y los cambios de la web en pausa, haz una copia de seguridad de la base, la configuración, el datapack y los mods. En Linux/macOS con Bash, usa `deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql` para MariaDB InnoDB o `deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite` para SQLite (tras completar cualquier checkpoint WAL pendiente). Para MySQL, usa `mysqldump --single-transaction --routines --triggers`; en Docker Compose en Linux, macOS o Windows, detén la pila (`docker compose stop`) para respaldar el volumen sin conexión, o exporta un volcado UTF-8 con `mariadb` activo (un comando por línea, sin `>`):
+
+   ```bash
+   docker compose exec mariadb mariadb-dump --single-transaction --routines --triggers --result-file=/tmp/otz.sql -u otz -p forgottenserver
+   docker compose cp mariadb:/tmp/otz.sql ./otz.sql
+   docker compose exec mariadb rm -f /tmp/otz.sql
+   ```
 2. Restaura la copia en un entorno de pruebas. Usa la carpeta del servidor como directorio de trabajo y mantén `config.lua`, `data/` y `mods/` donde corresponde. Copia el mapa con sus archivos de casas y spawns. Crea una carpeta `mods/` vacía si no usas mods. Parte de tu configuración actual y compárala con `config.lua.dist` (consulta [referencia de config.lua](CONFIG.md)). Revisa las extensiones Lua locales de las que depende tu datapack.
 3. Configura la base de pruebas con los ajustes de abajo. Desde la carpeta de pruebas, ejecuta `./otz --check --config config.lua` (`.\otz.exe --check --config config.lua` en PowerShell) para revisar la copia antes de iniciarla. Lee los avisos aunque la revisión pase. Una tabla que falte puede corresponder a una función Lua opcional o a un complemento de la web. El informe indica el archivo y la línea cuando puede localizarlos.
 

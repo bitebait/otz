@@ -1,6 +1,6 @@
 # Starter datapack
 
-This starter world includes one town, a protected spawn area, and the in-game Account Manager — enough to boot OTZ and verify an 8.60 login out of the box. Creature, quest, raid, and script catalogs start empty.
+This starter world includes one town, a protected spawn area, and the in-game Account Manager, enough to boot OTZ and verify an 8.60 login out of the box. Creature, quest, raid, and script catalogs start empty.
 
 ## Start on localhost
 

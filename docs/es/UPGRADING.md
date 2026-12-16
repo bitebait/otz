@@ -9,11 +9,17 @@ Usa esta guía cada vez que actualices tu servidor OTZ a una nueva versión. Re�
 Sigue este orden en cada actualización de OTZ (ejecutable nativo o Docker Compose):
 
 1. **Revisa las notas de la versión.** Lee el [Changelog](../../CHANGELOG.md) y la sección correspondiente más abajo antes de cambiar un servidor activo.
-2. **Detén el servidor de forma limpia.** Envía `SIGTERM` o pulsa `Ctrl+C` (o ejecuta `docker compose down` en Docker Compose) y espera a que termine el guardado del mundo y se cierre el proceso. Nunca detengas OTZ con `kill -9`.
+2. **Detén el servidor de forma limpia.** Envía `SIGTERM` o pulsa `Ctrl+C` (o ejecuta `docker compose stop otz` en Docker Compose para mantener `mariadb` en marcha durante el volcado SQL, o `docker compose stop` para respaldar el volumen sin conexión) y espera a que termine el guardado del mundo y se cierre el proceso. Nunca detengas OTZ con `kill -9`.
 3. **Haz una copia de seguridad completa.**
    - **SQLite:** copia tu archivo `.s3db` solo después de detener OTZ y cerrar cualquier archivo `-wal` pendiente (en Linux/macOS con Bash también puedes ejecutar `deploy/backup-safe.sh sqlite <origen.s3db> <backup.s3db>`).
    - **MySQL:** ejecuta `mysqldump --single-transaction --routines --triggers <base> > backup.sql` (con archivo `.cnf` para no exponer contraseñas en la línea de comandos).
-   - **MariaDB (InnoDB):** en Linux/macOS con Bash, ejecuta `deploy/backup-safe.sh mariadb <cliente.cnf> <base> <backup.sql>` (o `mysqldump --single-transaction --routines --triggers <base> > backup.sql` con archivo `.cnf`). Con Docker Compose en Linux, macOS o Windows, detén la pila (`docker compose stop`) y respalda el volumen de la base de datos, o ejecuta `docker compose exec -T mariadb mariadb-dump --single-transaction --routines --triggers -u otz -p forgottenserver`.
+   - **MariaDB (InnoDB):** en Linux/macOS con Bash, ejecuta `deploy/backup-safe.sh mariadb <cliente.cnf> <base> <backup.sql>` (o `mysqldump --single-transaction --routines --triggers <base> > backup.sql` con archivo `.cnf`). Con Docker Compose en Linux, macOS o Windows, detén la pila (`docker compose stop`) para respaldar el volumen sin conexión, o exporta un volcado UTF-8 con `mariadb` activo (un comando por línea, sin `>`):
+
+     ```bash
+     docker compose exec mariadb mariadb-dump --single-transaction --routines --triggers --result-file=/tmp/otz.sql -u otz -p forgottenserver
+     docker compose cp mariadb:/tmp/otz.sql ./otz.sql
+     docker compose exec mariadb rm -f /tmp/otz.sql
+     ```
    - Guarda también una copia del ejecutable anterior y de tu `config.lua`.
 4. **Cambia el ejecutable o la etiqueta Docker.** Descarga el paquete de la nueva versión, verifica `SHA256SUMS.txt` y sustituye el binario. En Docker Compose, fija `OTZ_IMAGE` en `.env` con la etiqueta exacta (por ejemplo `ghcr.io/bitebait/otz:v0.2.0`) en lugar de `:latest` y ejecuta `docker compose pull otz`, o recompila en local.
 5. **Valida con `--check`.** Ejecuta una comprobación de solo lectura antes de reabrir al público:

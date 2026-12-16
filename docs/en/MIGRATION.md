@@ -18,7 +18,13 @@ Already running OTZ and moving to a newer release? Follow [Upgrading OTZ](UPGRAD
 
 ## Prepare and validate a copy
 
-1. Stop game and website writes and take a consistent backup of the database, configuration, datapack, and mods. On Linux/macOS with Bash, use `deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql` for MariaDB InnoDB or `deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite` for SQLite (after completing any pending WAL checkpoint). For MySQL, use `mysqldump --single-transaction --routines --triggers`; for Docker Compose on Linux, macOS, or Windows, stop the stack (`docker compose stop`) and back up the volume or run `docker compose exec -T mariadb mariadb-dump --single-transaction --routines --triggers -u otz -p forgottenserver`.
+1. Stop game and website writes and take a consistent backup of the database, configuration, datapack, and mods. On Linux/macOS with Bash, use `deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql` for MariaDB InnoDB or `deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite` for SQLite (after completing any pending WAL checkpoint). For MySQL, use `mysqldump --single-transaction --routines --triggers`; for Docker Compose on Linux, macOS, or Windows, stop the stack (`docker compose stop`) for an offline volume backup, or export a UTF-8 dump while `mariadb` is running (one command per line, without `>`):
+
+   ```bash
+   docker compose exec mariadb mariadb-dump --single-transaction --routines --triggers --result-file=/tmp/otz.sql -u otz -p forgottenserver
+   docker compose cp mariadb:/tmp/otz.sql ./otz.sql
+   docker compose exec mariadb rm -f /tmp/otz.sql
+   ```
 2. Restore that backup into staging. Use the staging folder as the working directory and keep `config.lua`, `data/`, and `mods/` where OTZ expects them. Keep the map together with its house and spawn files. Use an empty `mods/` directory if your server uses no mods. Start from your existing configuration and compare it with `config.lua.dist` (see [config.lua reference](CONFIG.md)). Review any local Lua extensions your datapack relies on.
 3. Set up the test database using the settings below. From the test directory, run `./otz --check --config config.lua` (`.\otz.exe --check --config config.lua` in PowerShell) to check the copy before starting it. Review the warnings, even if the check passes. A missing table can belong to an optional Lua feature or website add-on. The report gives the file and line when available.
 
