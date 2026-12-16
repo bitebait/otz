@@ -25,6 +25,8 @@ Si vienes de OTX2, prepara una copia de su schema original y del datapack. Revis
    docker compose cp mariadb:/tmp/otz.sql ./otz.sql
    docker compose exec mariadb rm -f /tmp/otz.sql
    ```
+
+   En Linux/macOS, ejecuta `chmod 600 ./otz.sql` justo después de la copia para que el volcado (incluida la tabla `accounts`) no quede legible por otros usuarios (`0644`).
 2. Restaura la copia en un entorno de pruebas. Usa la carpeta del servidor como directorio de trabajo y mantén `config.lua`, `data/` y `mods/` donde corresponde. Copia el mapa con sus archivos de casas y spawns. Crea una carpeta `mods/` vacía si no usas mods. Parte de tu configuración actual y compárala con `config.lua.dist` (consulta [referencia de config.lua](CONFIG.md)). Revisa las extensiones Lua locales de las que depende tu datapack.
 3. Configura la base de pruebas con los ajustes de abajo. Desde la carpeta de pruebas, ejecuta `./otz --check --config config.lua` (`.\otz.exe --check --config config.lua` en PowerShell) para revisar la copia antes de iniciarla. Lee los avisos aunque la revisión pase. Una tabla que falte puede corresponder a una función Lua opcional o a un complemento de la web. El informe indica el archivo y la línea cuando puede localizarlos.
 

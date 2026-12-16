@@ -30,8 +30,9 @@ or their subpackages. This check includes platform-specific files.
 ## Local Docker checks
 
 From the repository root on Linux, macOS, or Windows (with Docker Compose and
-Docker Buildx, or Docker Desktop), copy `.env.example` to `.env`, set
-`OTZ_DB_PASSWORD`, and start the loopback stack:
+Docker Buildx, or Docker Desktop), copy `.env.example` to `.env`
+(`chmod 600 .env` on Linux/macOS), set `OTZ_DB_PASSWORD`, and start the
+loopback stack:
 
 ```sh
 docker compose -f docker-compose.local.yml up -d --build

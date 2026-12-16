@@ -20,6 +20,8 @@ Sigue este orden en cada actualización de OTZ (ejecutable nativo o Docker Compo
      docker compose cp mariadb:/tmp/otz.sql ./otz.sql
      docker compose exec mariadb rm -f /tmp/otz.sql
      ```
+
+     En Linux/macOS, ejecuta `chmod 600 ./otz.sql` justo después de la copia para que el volcado (incluida la tabla `accounts`) no quede legible por otros usuarios (`0644`).
    - Guarda también una copia del ejecutable anterior y de tu `config.lua`.
 4. **Cambia el ejecutable o la etiqueta Docker.** Descarga el paquete de la nueva versión, verifica `SHA256SUMS.txt` y sustituye el binario. En Docker Compose, fija `OTZ_IMAGE` en `.env` con la etiqueta exacta (por ejemplo `ghcr.io/bitebait/otz:v0.2.0`) en lugar de `:latest` y ejecuta `docker compose pull otz`, o recompila en local.
 5. **Valida con `--check`.** Ejecuta una comprobación de solo lectura antes de reabrir al público:

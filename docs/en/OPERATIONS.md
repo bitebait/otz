@@ -56,7 +56,7 @@ Configure these optional controls in `config.lua` or in the production profile. 
 
 ## Try Docker Compose locally
 
-Copy `.env.example` to `.env`, set `OTZ_DB_PASSWORD`, and run from the repository root on Linux, macOS, or Windows (connect your 8.60 client to `127.0.0.1:7171`):
+Copy `.env.example` to `.env` (`chmod 600 .env` on Linux/macOS), set `OTZ_DB_PASSWORD`, and run from the repository root on Linux, macOS, or Windows (connect your 8.60 client to `127.0.0.1:7171`):
 
 ```bash
 docker compose -f docker-compose.local.yml up -d --build
@@ -65,7 +65,7 @@ docker compose -f docker-compose.local.yml stop
 docker compose -f docker-compose.local.yml down
 ```
 
-To use a published image without building, set `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` in `.env`, run `docker compose -f docker-compose.local.yml pull otz`, then run `docker compose -f docker-compose.local.yml up -d --no-build`. On Unix hosts, `bash deploy/docker-local.sh` stays available as an optional shortcut (keeps `.env.otz-local` with its local volumes).
+To use a published image without building, set `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` in `.env`, run `docker compose -f docker-compose.local.yml pull otz`, then run `docker compose -f docker-compose.local.yml up -d --no-build`. If `.env` already sets `OTZ_IMAGE`, comment it out before running `up -d --build` so Docker does not locally re-tag the published image. On Unix hosts, `bash deploy/docker-local.sh` stays available as an optional shortcut (keeps `.env.otz-local` with its local volumes).
 
 ## Docker Compose (VPS)
 
@@ -81,10 +81,10 @@ Copy `.env.example` to `.env` (restrict permissions on Linux/macOS with `chmod 6
       - "127.0.0.1:${OTZ_GAME_PORT:-7172}:${OTZ_GAME_PORT:-7172}/tcp"
 ```
 
-Verify with `docker compose -f docker-compose.loopback.yml config` that both ports show `host_ip: 127.0.0.1` before starting:
+Verify with `docker compose -f docker-compose.loopback.yml config --no-interpolate` that both ports keep the literal `127.0.0.1:` prefix (without interpolating secrets from `.env`) before starting:
 
 ```bash
-docker compose -f docker-compose.loopback.yml config
+docker compose -f docker-compose.loopback.yml config --no-interpolate
 docker compose -f docker-compose.loopback.yml up -d --build
 docker compose -f docker-compose.loopback.yml ps
 docker compose -f docker-compose.loopback.yml logs --tail=100
@@ -202,6 +202,8 @@ docker compose exec mariadb mariadb-dump --single-transaction --routines --trigg
 docker compose cp mariadb:/tmp/otz.sql ./otz.sql
 docker compose exec mariadb rm -f /tmp/otz.sql
 ```
+
+On Linux/macOS, run `chmod 600 ./otz.sql` right after the copy so the dump (including `accounts`) is not left world-readable (`0644`).
 
 Pass the client options file (`.cnf`) immediately after `mariadb` to keep the password off the command line. Schedule the routine (cron or a systemd timer), keep copies off the VPS, and test restores from time to time. Also back up the configuration, map, datapack, and mods, and verify login, inventory, depot, and house state after each restore test.
 

@@ -38,7 +38,7 @@ cd otz
 
 `go build ./cmd/otz` gera direto um executável independente (com o ícone do OTZ embutido automaticamente no Windows). `./build.sh` e `.\build.bat` compilam com CGO desativado, mostram o progresso e aceitam `VERSION` (por exemplo `VERSION=X.Y.Z ./build.sh`; padrão `dev`). Ao abrir `build.bat` com duplo clique, a janela fica aberta até você apertar uma tecla; se o Windows bloquear essa verificação, rode `.\build.bat` num terminal. Os pacotes de Linux e macOS incluem o logo em `docs/assets/otz-mark.svg`.
 
-Para a pilha local com Docker Compose no Linux, macOS ou Windows, instale o Docker Compose (Docker Engine com os plugins Compose e Buildx no Linux, ou Docker Desktop no Windows e macOS), copie `.env.example` para `.env`, defina `OTZ_DB_PASSWORD` e rode `docker compose -f docker-compose.local.yml up -d --build`. Veja [Teste local com Docker Compose](OPERATIONS.md#teste-local-com-docker-compose).
+Para a pilha local com Docker Compose no Linux, macOS ou Windows, instale o Docker Compose (Docker Engine com os plugins Compose e Buildx no Linux, ou Docker Desktop no Windows e macOS), copie `.env.example` para `.env` (`chmod 600 .env` no Linux/macOS), defina `OTZ_DB_PASSWORD` e rode `docker compose -f docker-compose.local.yml up -d --build`. Veja [Teste local com Docker Compose](OPERATIONS.md#teste-local-com-docker-compose).
 
 ## Iniciar com SQLite
 

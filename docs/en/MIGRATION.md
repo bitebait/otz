@@ -25,6 +25,8 @@ Already running OTZ and moving to a newer release? Follow [Upgrading OTZ](UPGRAD
    docker compose cp mariadb:/tmp/otz.sql ./otz.sql
    docker compose exec mariadb rm -f /tmp/otz.sql
    ```
+
+   On Linux/macOS, run `chmod 600 ./otz.sql` right after the copy so the dump (including `accounts`) is not left world-readable (`0644`).
 2. Restore that backup into staging. Use the staging folder as the working directory and keep `config.lua`, `data/`, and `mods/` where OTZ expects them. Keep the map together with its house and spawn files. Use an empty `mods/` directory if your server uses no mods. Start from your existing configuration and compare it with `config.lua.dist` (see [config.lua reference](CONFIG.md)). Review any local Lua extensions your datapack relies on.
 3. Set up the test database using the settings below. From the test directory, run `./otz --check --config config.lua` (`.\otz.exe --check --config config.lua` in PowerShell) to check the copy before starting it. Review the warnings, even if the check passes. A missing table can belong to an optional Lua feature or website add-on. The report gives the file and line when available.
 

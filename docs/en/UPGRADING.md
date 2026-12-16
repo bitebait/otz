@@ -20,6 +20,8 @@ Follow this sequence for every OTZ release (native binary or Docker Compose):
      docker compose cp mariadb:/tmp/otz.sql ./otz.sql
      docker compose exec mariadb rm -f /tmp/otz.sql
      ```
+
+     On Linux/macOS, run `chmod 600 ./otz.sql` right after the copy so the dump (including `accounts`) is not left world-readable (`0644`).
    - Keep a copy of the previous OTZ executable and your `config.lua`.
 4. **Replace the executable or image tag.** Download the release archive, verify `SHA256SUMS.txt`, and swap the binary. With Docker Compose, pin `OTZ_IMAGE` in `.env` to the exact release tag (for example `ghcr.io/bitebait/otz:v0.2.0`) instead of `:latest` and run `docker compose pull otz`, or rebuild locally.
 5. **Validate with `--check`.** Run a read-only check before opening ports to players:

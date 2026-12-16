@@ -25,6 +25,8 @@ Já roda OTZ e vai atualizar para uma versão nova? Siga [Atualizar o OTZ](UPGRA
    docker compose cp mariadb:/tmp/otz.sql ./otz.sql
    docker compose exec mariadb rm -f /tmp/otz.sql
    ```
+
+   No Linux/macOS, rode `chmod 600 ./otz.sql` logo após a cópia para que o dump (incluindo a tabela `accounts`) não fique legível por outros usuários (`0644`).
 2. Restaure o backup num ambiente de teste. Trabalhe na pasta do servidor, com `config.lua`, `data/` e `mods/` nos caminhos esperados pelo OTZ. Mantenha o mapa junto dos arquivos de casas e spawns. Crie uma pasta `mods/` vazia se você não usa mods. Compare a sua configuração com o `config.lua.dist` (veja a [referência do config.lua](CONFIG.md)) e confira as extensões Lua de que seu datapack precisa.
 3. Prepare o banco de teste com os ajustes abaixo. Na pasta de teste, rode `./otz --check --config config.lua` (`.\otz.exe --check --config config.lua` no PowerShell) para conferir a cópia antes de subir o servidor. Leia os avisos mesmo se a checagem passar. Uma tabela que falta pode ser de um recurso Lua opcional ou de um complemento do site. O relatório informa o arquivo e a linha quando consegue encontrá-los.
 
