@@ -1,10 +1,11 @@
 services:
   otz:
+    image: ${OTZ_IMAGE:-otz:local}
     build: .
     command: ["--config=/etc/otz/config.lua"]
     stop_grace_period: 5m
     environment:
-      OTZ_DB_PASSWORD: ${OTZ_LOCAL_DB_PASSWORD:?Run bash deploy/docker-local.sh}
+      OTZ_DB_PASSWORD: ${OTZ_LOCAL_DB_PASSWORD:-${OTZ_DB_PASSWORD:?Set OTZ_DB_PASSWORD in .env}}
       TFS_FORCE_LOOPBACK: "0"
     depends_on:
       mariadb:
@@ -25,8 +26,8 @@ services:
     environment:
       MARIADB_DATABASE: forgottenserver
       MARIADB_USER: otz
-      MARIADB_PASSWORD: ${OTZ_LOCAL_DB_PASSWORD:?Run bash deploy/docker-local.sh}
-      MARIADB_ROOT_PASSWORD: ${OTZ_LOCAL_DB_ROOT_PASSWORD:?Run bash deploy/docker-local.sh}
+      MARIADB_PASSWORD: ${OTZ_LOCAL_DB_PASSWORD:-${OTZ_DB_PASSWORD:?Set OTZ_DB_PASSWORD in .env}}
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
     networks: [backend]
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
