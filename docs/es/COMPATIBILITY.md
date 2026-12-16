@@ -10,16 +10,16 @@ OTZ implementa `1.499` de los `1.500` elementos registrados de `r3777`. Entre el
 
 Las pruebas de extremo a extremo en 8.60 validaron los datapacks y mods originales de cuatro revisiones. Se comprobó la configuración, el arranque, el acceso, el movimiento, el chat, el combate, los hechizos, el diálogo con NPC, los comandos, el registro de muertes y la persistencia tras un reinicio limpio. Los archivos del datapack se usaron tal cual, salvo el ajuste de `r3749` descrito más abajo.
 
-| Revisión | SQLite | MySQL 8 Strict / MariaDB 11 | Notas |
+| Revisión | SQLite | MySQL (estricto) / MariaDB | Notas |
 |---|---|---|---|
-| `r3777` | Aprobado | MariaDB 11 aprobado | Revisión de referencia para API y comportamiento. |
+| `r3777` | Aprobado | MariaDB aprobado | Revisión de referencia para API y comportamiento. |
 | `r3884` | Aprobado | Ambos aprobados | OTZ lee `pickupable`, `text` y `date` de `items.xml` y aplica el texto y la fecha del tipo si el objeto no tiene valores propios. Si borras el texto de un objeto editable, seguirá vacío al guardar y volver a cargar. Las fechas del XML se expresan en segundos desde la época Unix, en un entero de 32 bits sin signo. Consulta las notas sobre Lua más abajo. |
 | `r3973` | Aprobado | — | Datapack original validado en 8.60. |
 | `r3749` | Aprobado, con nota del proyecto original | — | El `data/lib/000-constant.lua` original tiene una coma sobrante que impide cargar la biblioteca Lua hasta quitarla en una copia; el acceso, el combate, el registro de muertes y el guardado funcionan directamente. |
 
 Ejecuta `./otz --check` para localizar errores de sintaxis Lua por archivo y línea antes de arrancar.
 
-En `macos-latest`, la CI ejecuta las pruebas de paquetes y `build.sh`, con un trabajo separado para `internal/boot`. Los binarios distribuidos aún tienen pendiente la prueba de extremo a extremo en macOS.
+En macOS, la CI ejecuta las pruebas de paquetes y `build.sh`, con un trabajo separado para `internal/boot`. Los binarios distribuidos aún tienen pendiente la prueba de extremo a extremo en macOS.
 
 ### Lua en scripts personalizados de r3884
 

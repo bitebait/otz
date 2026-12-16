@@ -33,20 +33,18 @@ cd otz
 
 | Sistema | Na raiz do repositório | Resultado |
 |---|---|---|
-| Linux ou macOS | `./build.sh` ou `make build` com o Make instalado | `./otz` |
-| Windows | `.\build.bat` | `.\otz.exe` |
+| Linux ou macOS | `go build ./cmd/otz`, `./build.sh` ou `make build` | `./otz` |
+| Windows | `go build ./cmd/otz` ou `.\build.bat` | `.\otz.exe` |
 
-Os dois scripts mostram o progresso da compilação e usam o Go com CGO desativado. Se você abrir `build.bat` com duplo clique, a janela fica aberta até você pressionar uma tecla. Se o Windows bloquear a verificação de PowerShell/CIM que mantém a janela aberta, rode `.\build.bat` em um terminal para ver o resultado. Defina `VERSION` (por exemplo `VERSION=0.2.0 ./build.sh`, ou `set VERSION=0.2.0` antes de `.\build.bat`) para incluir uma versão de lançamento em `--version`. Por padrão as compilações usam `dev`.
+`go build ./cmd/otz` gera direto um executável independente (com o ícone do OTZ embutido automaticamente no Windows). `./build.sh` e `.\build.bat` compilam com CGO desativado, mostram o progresso e aceitam `VERSION` (por exemplo `VERSION=0.2.0 ./build.sh`; padrão `dev`). Ao abrir `build.bat` com duplo clique, a janela fica aberta até você apertar uma tecla; se o Windows bloquear essa verificação, rode `.\build.bat` num terminal. Os pacotes de Linux e macOS incluem o logo em `docs/assets/otz-mark.svg`.
 
-Os executáveis para Windows incluem o ícone do OTZ, mesmo com `go build ./cmd/otz` direto na raiz do repositório. Os pacotes para Linux e macOS incluem o logo em `docs/assets/otz-mark.svg`.
-
-Para compilar e rodar a pilha local com Docker Compose (`bash deploy/docker-local.sh`), instale Bash, OpenSSL, Docker Compose 2.24.1 ou mais recente e Docker Buildx (`docker-buildx-plugin` no Linux, ou Docker Desktop). Veja [Teste local com Docker Compose](OPERATIONS.md#teste-local-com-docker-compose).
+Para a pilha local com Docker Compose (`bash deploy/docker-local.sh`), instale Bash, OpenSSL, Docker Compose e Docker Buildx (`docker-buildx-plugin` no Linux, ou Docker Desktop; no Windows, use WSL 2 e clone sob `~/`). Veja [Teste local com Docker Compose](OPERATIONS.md#teste-local-com-docker-compose).
 
 ## Iniciar com SQLite
 
 Antes de iniciar, bloqueie o acesso às portas TCP `7171` e `7172` no firewall ou use os comandos abaixo para testar só na sua máquina. A configuração anuncia `127.0.0.1`, escuta em `0.0.0.0` (todas as interfaces IPv4) e habilita o Account Manager com conta `1` e senha `1`.
 
-Rode estes comandos na pasta do pacote ou na raiz do repositório com um usuário comum.
+Rode estes comandos na pasta do pacote extraído (que traz `config.lua.dist`, `data/`, `mods/` e `schemas/sqlite.sql`) ou na raiz do repositório com um usuário comum.
 
 **Linux ou macOS (Bash)**
 
@@ -73,7 +71,7 @@ Se o servidor for novo, importe `schemas/mysql.sql` num banco vazio. Se ainda n�
 
 ## Usar com um site de contas externo (AAC)
 
-O OTZ entrega apenas a engine do servidor. Ele funciona com [sites de contas externos já testados](MIGRATION.md#sites-de-contas-aac) que compartilham seu banco MySQL 8 ou MariaDB 11 (`schemas/mysql.sql`).
+O OTZ entrega apenas a engine do servidor. Ele funciona com [sites de contas externos já testados](MIGRATION.md#sites-de-contas-aac) que compartilham seu banco MySQL ou MariaDB (`schemas/mysql.sql`).
 
 ### Exemplo (OTZ + MyAAC na mesma máquina)
 
@@ -113,7 +111,7 @@ Para conectar o site ao Docker Compose, veja o [guia de operação](OPERATIONS.m
 
 Ao iniciar, o OTZ confere as chaves do `config.lua`, as pastas do datapack e dos mods, os arquivos de itens, o mapa e o arquivo SQLite. No MySQL ou MariaDB, também avisa se o `max_allowed_packet` estiver baixo com o armazenamento de casas ligado. As mensagens da inicialização mostram o que ajustar.
 
-Para conferir uma migração ou automatizar a checagem no CI, use o comando opcional `./otz --check` (`.\otz.exe --check`). Ele confere a sintaxe das bibliotecas Lua em `data/lib/` e dos scripts registrados nos XMLs sem executá-los. Também aponta tabelas SQL ausentes e problemas de codificação de texto. A checagem é somente de leitura: não abre portas, não cria a configuração nem o banco e não altera o banco existente. Rode `./otz --help` para ver todas as opções.
+Numa cópia de um servidor existente (já com `config.lua` e banco de dados), rode `./otz --check` (`.\otz.exe --check`) em modo somente leitura para validar sintaxe Lua, tabelas SQL ausentes e codificação 8.60 sem abrir portas nem alterar arquivos. Veja `./otz --help` para todas as opções, a [referência do `config.lua` (318 chaves)](https://otzengine.dev/pt-br/docs/configuration/) ou o [guia de atualização](https://otzengine.dev/pt-br/docs/upgrading/).
 
 Se o login local falhar, confira se o servidor está online e se o cliente aponta para a porta `7171`. Se testar de outra máquina, confira o endereço anunciado em `ip` e libere no firewall só os clientes do teste para as portas de login e jogo (`7171` e `7172` por padrão).
 

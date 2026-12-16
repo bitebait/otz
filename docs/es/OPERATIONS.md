@@ -6,7 +6,7 @@ Aquí puedes ver cómo montar OTZ en una VPS con Docker Compose o systemd. Los a
 
 ## Perfil de producción
 
-Los ajustes de `deploy/config.production.lua` no cambian tu mapa, tu base de datos ni la IP anunciada a los jugadores. Docker Compose los carga después de `config.lua`. Si no usas Docker, copia al final de `config.lua` los ajustes que te interesen. Los comentarios del archivo explican cuándo conviene usar cada uno.
+Los ajustes de `deploy/config.production.lua` no cambian tu mapa, tu base de datos ni la IP anunciada. Docker Compose los carga después de `config.lua`; fuera de Docker, copia al final de `config.lua` lo que necesites. Consulta la [referencia completa de `config.lua` (318 claves)](https://otzengine.dev/es/docs/configuration/) para ver cada opción y su valor por defecto.
 
 | Área | Opciones | Para qué sirve |
 |---|---|---|
@@ -56,13 +56,13 @@ Configura estos controles opcionales en `config.lua` o en el perfil de producci�
 
 ## Probar Docker Compose en local
 
-Desde la raíz del repositorio, ejecuta `bash deploy/docker-local.sh` con Bash, OpenSSL, Docker Compose 2.24.1 o posterior y Docker Buildx (`docker-buildx-plugin` en Linux, o Docker Desktop). En Windows, activa WSL 2 en Docker Desktop, clona el repositorio en tu directorio personal de WSL y ejecuta allí el comando. Conecta tu cliente 8.60 a `127.0.0.1:7171`. Para detener los contenedores y conservar la base de datos, ejecuta `bash deploy/docker-local.sh stop`. Guarda el archivo generado `.env.otz-local` junto con los volúmenes locales.
+Desde la raíz del repositorio, ejecuta `bash deploy/docker-local.sh` con Bash, OpenSSL, Docker Compose y Docker Buildx (`docker-buildx-plugin` en Linux, o Docker Desktop). En Windows, activa WSL 2 en Docker Desktop y clona el repositorio bajo `~/` dentro de WSL (no en `/mnt/c`) para que funcionen los enlaces duros. Conecta tu cliente 8.60 a `127.0.0.1:7171`. Para detener los contenedores y conservar la base de datos, ejecuta `bash deploy/docker-local.sh stop`. Guarda el archivo generado `.env.otz-local` junto con los volúmenes locales.
 
 ## Docker Compose (VPS)
 
 ### Paso a paso
 
-Usa Docker Compose 2.24.1 o posterior y una copia del archivo Compose con los puertos en loopback para comprobar la configuración de la VPS antes de hacerla pública. Mantén los dos puertos TCP (inicio de sesión y juego) en loopback (`127.0.0.1`) o bloquéalos en el firewall de red hasta que cambies la contraseña de la [cuenta inicial](#cuenta-inicial-y-cuentas-de-jugadores) o bloquees o elimines esa cuenta.
+Usa Docker Compose y una copia del archivo Compose con los puertos en loopback para comprobar la configuración de la VPS antes de hacerla pública. Mantén los dos puertos TCP (inicio de sesión y juego) en loopback (`127.0.0.1`) o bloquéalos en el firewall de red hasta que cambies la contraseña de la [cuenta inicial](#cuenta-inicial-y-cuentas-de-jugadores) o bloquees o elimines esa cuenta.
 
 ```bash
 umask 077
@@ -105,18 +105,18 @@ Los archivos de configuración y el datapack personalizados deben ser legibles p
 
 ### Elegir la imagen de OTZ
 
-Cada versión publica una imagen atestada para `linux/amd64` y `linux/arm64` en `ghcr.io/bitebait/otz`, con las etiquetas `vX.Y.Z` y `X.Y.Z` (las betas y los candidatos a versión conservan su sufijo). Después de que se publique la versión estable más reciente, el workflow de release verifica el digest atestado de ambas etiquetas de versión y promueve `latest` automáticamente. Las etiquetas de versión nunca se reescriben: una ejecución para una etiqueta que ya tiene release falla. Una ejecución interrumpida continúa solo si las dos etiquetas de versión apuntan al mismo digest y las dos arquitecturas se construyeron desde el commit de esa ejecución.
+Cada versión publica una imagen atestada para `linux/amd64` y `linux/arm64` en `ghcr.io/bitebait/otz`, con etiquetas `vX.Y.Z` y `X.Y.Z` (`latest` avanza automáticamente en versiones estables y las etiquetas de versión nunca se reescriben).
 
-- **Por defecto:** `docker compose build otz` construye `otz:local` desde este repositorio y `docker compose up -d` lo inicia. Si `OTZ_IMAGE` está definida, la imagen local toma ese nombre.
-- **Imagen publicada:** define `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (o un digest, `ghcr.io/bitebait/otz@sha256:...`) en `.env`, ejecuta `docker compose pull otz` y luego `docker compose up -d --no-build`. En producción fija una versión o un digest en lugar de `latest`.
+- **Compilación local (por defecto):** `docker compose up -d --build` construye `otz:local` desde este repositorio. No ejecutes `--build` al usar una imagen publicada en `OTZ_IMAGE`, o Docker compilará en local sobre esa etiqueta.
+- **Imagen publicada en GHCR:** define `OTZ_IMAGE=ghcr.io/bitebait/otz:vX.Y.Z` (o un digest `ghcr.io/bitebait/otz@sha256:...`) en `.env` y ejecuta `docker compose pull otz && docker compose up -d --no-build`. En producción fija una versión o un digest en lugar de `latest`.
 
 ### Qué configura Compose
 
 - **OTZ** carga la configuración base y luego el perfil indicado por `${OTZ_PRODUCTION_CONFIG:-./deploy/config.production.lua}`. Fija la IP pública, los puertos y la base de datos (`mariadb:3306`) en `/etc/otz/config.lua`, monta `./data` y `./mods` en modo de solo lectura y guarda el estado del servidor en el volumen `otz_state`.
 - **OTZ** se ejecuta en una imagen mínima con el UID `65532` y un límite de `65535` archivos abiertos. Se reinicia salvo parada manual (`restart: unless-stopped`) y tiene hasta 5 minutos para apagarse (`stop_grace_period: 5m`).
 - **OTZ** rota los logs (`max-size: 20m`, `max-file: 5`) y solo publica los puertos de login y juego. Las métricas quedan en la red privada del contenedor.
-- **MariaDB 11** usa una red interna aislada, sin publicar el puerto `3306`. Importa `schemas/mysql.sql` al inicializar un volumen `mariadb_data` vacío. OTZ espera a que la base de datos pase su `healthcheck`.
-- **MariaDB 11** escribe en disco las transacciones confirmadas de inmediato con `innodb_flush_log_at_trx_commit=1`. OTZ guarda los cambios del mundo que siguen en memoria según su propio ciclo. Ajusta la memoria y el límite de conexiones de la base en `.env`.
+- **MariaDB** usa una red interna aislada, sin publicar el puerto `3306`. Importa `schemas/mysql.sql` al inicializar un volumen `mariadb_data` vacío. OTZ espera a que la base de datos pase su `healthcheck`.
+- **MariaDB** escribe en disco las transacciones confirmadas de inmediato con `innodb_flush_log_at_trx_commit=1`. OTZ guarda los cambios del mundo que siguen en memoria según su propio ciclo. Ajusta la memoria y el límite de conexiones de la base en `.env`.
 
 ### Comprobación opcional antes de abrir los puertos
 
@@ -161,7 +161,7 @@ Sin las dos variables nativas, OTZ ajusta `GOGC` una sola vez después de arranc
 | Ver el estado | `docker compose ps` |
 | Ver los logs | `docker compose logs --tail=100` |
 | Detener con guardado completo | Ejecuta `docker compose stop`, espera a que termine (hasta 5 minutos) y comprueba el guardado en el log antes de copiar el estado o sustituir el contenedor. |
-| Actualizar | Verifica una copia de seguridad y conserva el volumen de la base de datos. Descarga los cambios y vuelve a generar el archivo de loopback si lo usas. Ejecuta `docker compose up -d --build` para una imagen local, o `docker compose pull otz` y `docker compose up -d --no-build` para una imagen publicada. |
+| Actualizar | Verifica primero una copia de seguridad (consulta [Actualizar OTZ](https://otzengine.dev/es/docs/upgrading/)) y conserva el volumen de la base de datos. Ejecuta `docker compose up -d --build` para una compilación local, o `docker compose pull otz && docker compose up -d --no-build` para una imagen publicada en `OTZ_IMAGE`. |
 
 ## Linux sin Docker (systemd)
 
@@ -184,7 +184,7 @@ Si instalas OTZ sin Docker, usa una cuenta normal dedicada al servidor (sin root
 
 ## Copias de seguridad
 
-`deploy/backup-safe.sh` requiere Bash, GNU coreutils y un directorio de destino que ya exista y permita escribir. Instala `sqlite3` para las copias de SQLite, o `mariadb` y `mariadb-dump` (o `mysqldump`) para MariaDB. La cuenta de MariaDB que configures en el archivo de opciones necesita el privilegio `RELOAD` para tomar el bloqueo y acceso a las tablas, vistas, eventos, triggers SQL y rutinas incluidos en la copia. La copia en línea requiere tablas InnoDB. Si repites los comandos de abajo el mismo día, se sustituye la copia anterior de la misma base de datos.
+El script de copia en línea requiere Bash, GNU coreutils y un directorio de destino con permiso de escritura, además de `sqlite3` para SQLite (`deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite`) o `mariadb` y `mariadb-dump` para MariaDB InnoDB (`deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql`, mediante `BACKUP STAGE`, requiriendo `RELOAD` y acceso de volcado). Para **MySQL**, usa `mysqldump --single-transaction --routines --triggers`. Repetir los ejemplos siguientes el mismo día sobrescribe el archivo de ese día.
 
 ```bash
 deploy/backup-safe.sh sqlite  /var/lib/otz/theforgottenserver.s3db   /backups/otz-$(date +%F).s3db

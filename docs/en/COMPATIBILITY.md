@@ -10,16 +10,16 @@ OTZ implements `1,499` of the `1,500` tracked `r3777` items, including `77` inco
 
 Automated 8.60 end-to-end tests validated original datapacks and mods across four revisions. They covered configuration checks, startup, login, movement, chat, combat, spells, NPC dialogue, chat commands, monster death records, and persistence across clean restarts. The tests used unchanged datapack files except for the `r3749` fix below.
 
-| Revision | SQLite | MySQL 8 Strict / MariaDB 11 | Notes |
+| Revision | SQLite | MySQL (strict) / MariaDB | Notes |
 |---|---|---|---|
-| `r3777` | Passed | MariaDB 11 passed | API and behavior reference revision. |
+| `r3777` | Passed | MariaDB passed | API and behavior reference revision. |
 | `r3884` | Passed | Both passed | OTZ reads `pickupable`, `text`, and `date` from `items.xml` and uses the type's text and date when the item has no value of its own. Text cleared on an editable item stays blank after saving and reloading. Dates in the XML use unsigned 32-bit Unix seconds. See the Lua notes below. |
 | `r3973` | Passed | — | Original datapack validated on 8.60. |
 | `r3749` | Passed, with upstream note | — | Upstream `data/lib/000-constant.lua` has a trailing comma that stops Lua lib loading until removed on a copy; login, combat, death records, and saves work out of the box. |
 
 Run `./otz --check` to locate Lua syntax errors by file and line before starting the server.
 
-On `macos-latest`, CI runs package tests and `build.sh`, with a separate job for `internal/boot`. The packaged binaries still need end-to-end testing on macOS.
+On macOS, CI runs package tests and `build.sh`, with a separate job for `internal/boot`. The packaged binaries still need end-to-end testing on macOS.
 
 ### Lua in custom r3884 scripts
 

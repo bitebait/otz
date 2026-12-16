@@ -10,16 +10,16 @@ O OTZ implementa `1.499` dos `1.500` itens mapeados do `r3777`. A lista inclui `
 
 O OTZ foi testado de ponta a ponta em 8.60 com datapacks e mods originais de quatro revisões. A validação incluiu checagem de configuração, inicialização, login, movimentação, chat, combate, magias, diálogos com NPCs, comandos, registro de mortes e persistência após reinício limpo. Os arquivos do datapack foram usados sem alterações, com exceção do ajuste do `r3749` descrito abaixo.
 
-| Revisão | SQLite | MySQL 8 Strict / MariaDB 11 | Notas |
+| Revisão | SQLite | MySQL (estrito) / MariaDB | Notas |
 |---|---|---|---|
-| `r3777` | Aprovado | MariaDB 11 aprovado | Revisão de referência para API e comportamento. |
+| `r3777` | Aprovado | MariaDB aprovado | Revisão de referência para API e comportamento. |
 | `r3884` | Aprovado | Ambos aprovados | O OTZ lê `pickupable`, `text` e `date` de `items.xml` e usa o texto e a data do tipo quando o item não tem valores próprios. Apagar o texto de um item editável mantém o texto vazio depois de salvar e recarregar. No XML, a data usa segundos desde a época Unix, num inteiro de 32 bits sem sinal. Veja as notas sobre Lua abaixo. |
 | `r3973` | Aprovado | — | Datapack original validado em 8.60. |
 | `r3749` | Aprovado, com observação do projeto original | — | O `data/lib/000-constant.lua` original tem uma vírgula sobrando que impede carregar a biblioteca Lua até ser removida numa cópia; login, combate, registro de mortes e salvamento funcionam direto. |
 
 Rode `./otz --check` para apontar erros de sintaxe Lua por arquivo e linha antes de subir o servidor.
 
-No `macos-latest`, a CI roda os testes de pacote e o `build.sh`, com um job separado para `internal/boot`. Os binários distribuídos ainda precisam de teste ponta a ponta no macOS.
+No macOS, a CI roda os testes de pacote e o `build.sh`, com um job separado para `internal/boot`. Os binários distribuídos ainda precisam de teste ponta a ponta no macOS.
 
 ### Lua em scripts customizados do r3884
 

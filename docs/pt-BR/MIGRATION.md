@@ -14,9 +14,11 @@ Se você vem do OTX2, separe uma cópia do schema original e do datapack. Confir
 
 > **Importe `schemas/mysql.sql` e `schemas/sqlite.sql` só num banco novo e vazio.** Eles criam as tabelas e a conta inicial `1`.
 
+Já roda OTZ e vai atualizar para uma versão nova? Siga [Atualizar o OTZ](https://otzengine.dev/pt-br/docs/upgrading/) para o passo a passo de atualização e volta atrás.
+
 ## Preparar e validar uma cópia
 
-1. Com o jogo parado e as gravações do site pausadas, faça backup do banco, da configuração, do datapack e dos mods. No SQLite, conclua qualquer recuperação ou checkpoint pendente do WAL no banco original antes de copiar o arquivo.
+1. Com o jogo parado e as gravações do site pausadas, faça backup do banco, da configuração, do datapack e dos mods. Use `deploy/backup-safe.sh mariadb CLIENT.cnf DATABASE DEST.sql` para MariaDB InnoDB, `mysqldump --single-transaction --routines --triggers` para MySQL, ou `deploy/backup-safe.sh sqlite SOURCE.sqlite DEST.sqlite` para SQLite (após concluir qualquer checkpoint pendente do WAL).
 2. Restaure o backup num ambiente de teste. Trabalhe na pasta do servidor, com `config.lua`, `data/` e `mods/` nos caminhos esperados pelo OTZ. Mantenha o mapa junto dos arquivos de casas e spawns. Crie uma pasta `mods/` vazia se você não usa mods. Compare a sua configuração com o `config.lua.dist` e confira as extensões Lua de que seu datapack precisa.
 3. Prepare o banco de teste com os ajustes abaixo. Na pasta de teste, rode `./otz --check --config config.lua` (`.\otz.exe --check --config config.lua` no PowerShell) para conferir a cópia antes de subir o servidor. Leia os avisos mesmo se a checagem passar. Uma tabela que falta pode ser de um recurso Lua opcional ou de um complemento do site. O relatório informa o arquivo e a linha quando consegue encontrá-los.
 
@@ -34,7 +36,7 @@ Na migração definitiva, pare o servidor e pause de novo as gravações do site
 ## Ajustes do banco
 
 - **SQLite.** Defina `sqlType = "sqlite"` e aponte `sqlFile` para o banco copiado. O serviço precisa de escrita no arquivo e na pasta dele, inclusive para o journal. Crie um banco novo com `./otz --init-sqlite` só quando você começa do zero.
-- **MySQL 8 ou MariaDB 11.** Defina `sqlType = "mysql"` e preencha `sqlHost`, `sqlPort`, `sqlDatabase`, `sqlUser` e `sqlPass`. Mantenha o modo SQL estrito ativo. Os schemas originais do TFS estão em [Fir3element/3777](https://github.com/Fir3element/3777/tree/29eb7a67e6994950687967f5afb69c39b04dd622/schemas).
+- **MySQL ou MariaDB.** Defina `sqlType = "mysql"` e preencha `sqlHost`, `sqlPort`, `sqlDatabase`, `sqlUser` e `sqlPass`. Mantenha o modo SQL estrito ativo. Os schemas originais do TFS estão em [Fir3element/3777](https://github.com/Fir3element/3777/tree/29eb7a67e6994950687967f5afb69c39b04dd622/schemas).
 
 No Linux, `sqlHost = "localhost"` (ou vazio) usa o socket de `MYSQL_UNIX_PORT`, quando definido, ou o que existir entre `/run/mysqld/mysqld.sock`, `/var/run/mysqld/mysqld.sock` e `/tmp/mysql.sock`, nessa ordem. Para TCP, informe `sqlHost = "127.0.0.1"` ou o endereço do banco. No Windows, `localhost` e valor vazio usam TCP em `127.0.0.1`. No Docker, use o nome do serviço do banco. Em TCP, a porta vem de `sqlPort`, de `MYSQL_TCP_PORT` (quando `sqlPort` é `0`) ou do padrão `3306`.
 
@@ -66,13 +68,13 @@ Recursos do TFS 0.3.7 e do OTX2 e os controles próprios do OTZ ficam desligados
 | Monstros andando sobre fields | `monsterWalkFields` | Desligado. Ative só se o seu datapack espera esse comportamento. |
 | Monstros cruzando fields (estilo OTX2) | `monstersCanWalkInFields` | Desligado por padrão. Permite pisar no field num passo que ignora o dano dele (se o monstro permitir aquele tipo de field ou fugir após um golpe); o OTX2 usa `true`. |
 | Atraso ao mover itens | `antiPushDelay` | Desligado (`0`). Um valor positivo, em milissegundos, limita a frequência com que cada jogador pode mover itens entre tiles distintos ou entre um slot do inventário e o tile em que está. |
-| Formato de senha | `encryptionType`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | `plain` no `config.lua.dist`. Mude só depois que o seu site suportar o formato. |
+| Formato de senha | `encryptionType`, `bcryptUpgradeOnLogin`, `bcryptLegacyType` | Padrão da engine: `"sha1"` (`"plain"` no `config.lua.dist`; `"bcrypt"` em `deploy/config.production.lua`). Mude só depois que o seu site suportar o formato. |
 | Account Manager e proteções | `accountManager`, `accountManagerMaxAccountsPerIP`, `accountManagerWindowSeconds`, `maxPacketsPerSecond`, `maxConnectionsPerIP`, `proxyProtocol` | O Account Manager vem ligado em `config.lua.dist` e `deploy/config.production.lua`. Os limites de cadastro e os controles de rede são configurações separadas (veja [Operação](OPERATIONS.md#perfil-de-produção)). |
 | Tabelas extras | Tabelas que os seus scripts ou o seu site consultam | O `--check` procura tabelas ausentes no SQL literal das chamadas Lua `db` que reconhece. Nomes de tabelas montados em tempo de execução podem passar despercebidos. Adicione as tabelas necessárias a partir do schema do seu datapack. |
 
 Num banco SQLite existente, importe só o SQL complementar do seu datapack, por exemplo `sqlite3 yourdatabase.s3db < schemas/extra.sqlite.sql`. Não reaplique `schemas/sqlite.sql` num banco que já contém dados.
 
-Veja exemplos no `config.lua.dist`. Rode `./otz --check --config config.lua` para conferir as mudanças antes de reiniciar.
+Consulte `config.lua.dist` e a [referência completa do `config.lua` (318 chaves)](https://otzengine.dev/pt-br/docs/configuration/), e rode `./otz --check --config config.lua` antes de reiniciar.
 
 ## Codificação de texto para clientes
 
@@ -81,11 +83,11 @@ O `config.lua.dist` vem com `clientEncoding = "latin1"` para clientes oficiais 8
 
 ## Sites de contas (AAC)
 
-Os sites de contas (AAC, *automatic account creators*) gerenciam contas e funções relacionadas. Os testes de compatibilidade cobriram fluxos SQL selecionados e o servidor 8.60 em MySQL 8.0.46 e MariaDB 11.8.10 com `STRICT_TRANS_TABLES`. Valide páginas PHP, sessões HTTP e formulários no seu ambiente.
+Os sites de contas (AAC, *automatic account creators*) gerenciam contas e funções relacionadas. Os testes de compatibilidade cobriram fluxos SQL selecionados e o servidor 8.60 em MySQL e MariaDB com `STRICT_TRANS_TABLES`. Valide páginas PHP, sessões HTTP e formulários no seu ambiente.
 
 | AAC | Resultado e o que validar |
 |---|---|
-| MyAAC 1.9.7 e Gesior Shop System 8.1 | Cadastro, login, loja, ranking por experiência e banimento passaram. A leitura de casas pelo AAC e a transferência de posse pelo leilão nativo do servidor passaram em verificações separadas. Teste os lances pelo site e as rotas de guerra de guilda no seu ambiente. |
+| MyAAC e Gesior Shop System | Cadastro, login, loja, ranking por experiência e banimento passaram. A leitura de casas pelo AAC e a transferência de posse pelo leilão nativo do servidor passaram em verificações separadas. Teste os lances pelo site e as rotas de guerra de guilda no seu ambiente. |
 | Gesior2012 para TFS 0.4 rev. 3703+ | Os schemas fornecidos para MySQL e SQLite incluem `accounts.salt`. O login funcionou com SHA-1 do salt seguido da senha. No cadastro de contas, confira se o Gesior envia um inteiro para `accounts.email_new_time`, coluna criada pelo instalador. Uma string vazia causou o erro `1366` em modo estrito. A página de personagens exige a extensão `bcmath` do PHP para usar `bcdiv()`. Um personagem clonado com `players.save=0` recebeu o item da loja online, mas o item só foi gravado depois de habilitar o salvamento na cópia. |
 | Znote AAC, `TFS_03`, com salt desativado | Cadastro, login, ranking e banimentos funcionaram. A loja entregou na zona de proteção, conforme o Lua do AAC. A lista de guerras consulta `guild_wars` por `guild_id`, `enemy_id`, `begin` e `end`. A lista de casas filtra por `houses.town`. Ajuste os IDs das cidades e as posições iniciais do Znote ao mapa antes de criar personagens. |
 

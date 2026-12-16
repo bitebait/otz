@@ -33,20 +33,18 @@ cd otz
 
 | System | From the source root | Output |
 |---|---|---|
-| Linux or macOS | `./build.sh` or `make build` with Make installed | `./otz` |
-| Windows | `.\build.bat` | `.\otz.exe` |
+| Linux or macOS | `go build ./cmd/otz`, `./build.sh`, or `make build` | `./otz` |
+| Windows | `go build ./cmd/otz` or `.\build.bat` | `.\otz.exe` |
 
-Both scripts show build progress and compile with CGO disabled. Double-clicking `build.bat` keeps the window open until you press a key. If Windows policy blocks the PowerShell/CIM check that keeps the window open, run `.\build.bat` from a terminal to see the build result. Set `VERSION` (for example `VERSION=0.2.0 ./build.sh`, or `set VERSION=0.2.0` before `.\build.bat`) to embed a release version in `--version`. Builds default to `dev`.
+Direct `go build ./cmd/otz` produces a standalone executable (with the OTZ icon automatically embedded on Windows). `./build.sh` and `.\build.bat` compile with CGO disabled, show build progress, and accept `VERSION` (for example `VERSION=0.2.0 ./build.sh`, defaulting to `dev`). Double-clicking `build.bat` keeps the window open until you press a key; if Windows policy blocks that check, run `.\build.bat` from a terminal. Linux and macOS packages include the logo at `docs/assets/otz-mark.svg`.
 
-Windows builds include the OTZ icon, even with a direct `go build ./cmd/otz` from the source root. The Linux and macOS packages include the logo at `docs/assets/otz-mark.svg`.
-
-To build and run the local Docker Compose stack (`bash deploy/docker-local.sh`), install Bash, OpenSSL, Docker Compose 2.24.1 or later, and Docker Buildx (`docker-buildx-plugin` on Linux, or Docker Desktop). See [Try Docker Compose locally](OPERATIONS.md#try-docker-compose-locally).
+For the local Docker Compose stack (`bash deploy/docker-local.sh`), install Bash, OpenSSL, Docker Compose, and Docker Buildx (`docker-buildx-plugin` on Linux, or Docker Desktop; on Windows, use WSL 2 and clone under `~/`). See [Try Docker Compose locally](OPERATIONS.md#try-docker-compose-locally).
 
 ## Start with SQLite
 
 Before starting, block access to TCP ports `7171` and `7172` at the firewall or use the local-only commands below. The template advertises `127.0.0.1`, listens on `0.0.0.0` (all IPv4 interfaces), and enables Account Manager with account `1` and password `1`.
 
-Run these commands from the extracted folder or source root as a regular user.
+Run these commands from the extracted package folder (which includes `config.lua.dist`, `data/`, `mods/`, and `schemas/sqlite.sql`) or source root as a regular user.
 
 **Linux or macOS (Bash)**
 
@@ -73,7 +71,7 @@ For a fresh server, import `schemas/mysql.sql` into an empty database. If you do
 
 ## Use with an external account website (AAC)
 
-OTZ ships only the server engine. It works with [tested external account websites](MIGRATION.md#account-websites) that share its MySQL 8 or MariaDB 11 database (`schemas/mysql.sql`).
+OTZ ships only the server engine. It works with [tested external account websites](MIGRATION.md#account-websites) that share its MySQL or MariaDB database (`schemas/mysql.sql`).
 
 ### Example (OTZ + MyAAC on the same host)
 
@@ -113,7 +111,7 @@ For Docker Compose setup, see the [operations guide](OPERATIONS.md#use-an-extern
 
 At startup, OTZ checks the `config.lua` keys, datapack and mods folders, item files, the map and the SQLite file. For MySQL or MariaDB, it also warns about a low `max_allowed_packet` when house storage is enabled. Startup messages tell you what to fix.
 
-For a read-only migration or CI check, use the optional `./otz --check` (`.\otz.exe --check`). It checks the syntax of Lua libraries in `data/lib/` and scripts registered in XML without running them. It also detects missing SQL tables and text encoding problems without opening ports, creating a configuration or database, or changing the database. Use `./otz --help` to see all options.
+On an existing server copy (with `config.lua` and a database already in place), run the read-only `./otz --check` (`.\otz.exe --check`) to validate Lua syntax, missing SQL tables, and 8.60 text encoding without opening ports or changing files. Use `./otz --help` for all CLI flags, and see the [`config.lua` reference (318 keys)](https://otzengine.dev/en/docs/configuration/) or the [Upgrading guide](https://otzengine.dev/en/docs/upgrading/).
 
 If local login fails, verify that the server is online and the client targets port `7171`. If you are testing from another machine, check the advertised `ip` and allow only the required clients through your firewall on the login and game ports (`7171` and `7172` by default).
 
