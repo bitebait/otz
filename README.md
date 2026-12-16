@@ -84,6 +84,10 @@ See the full summary table of [inherited TFS 0.4 fixes](docs/en/COMPATIBILITY.md
 
 Coding agents can read [AGENTS.md](AGENTS.md) (also imported by [CLAUDE.md](CLAUDE.md)) together with [CONTRIBUTING.md](CONTRIBUTING.md) for the repository layout, clean-clone build and test commands, architecture invariants, and compatibility rules. Review all generated code and run the checks locally before opening a pull request.
 
+## Project status
+
+OTZ is under active development with AI assistance, backed by automated tests (including `-race`) and real runs with TFS 0.4 datapacks and AAC sites. I am constantly reviewing the engine and server behavior, tracking down bugs, and preparing fixes for upcoming releases; since this is a one-person project, updates can sometimes take a bit longer, but I am doing my best to maintain and improve it.
+
 ## Credits and license
 
 OTZ builds on OpenTibia, TFS 0.4 r3777 (Fir3element), and the OTX/TFS communities. See [NOTICE](NOTICE) for dependencies and full attributions.

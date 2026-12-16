@@ -84,6 +84,10 @@ Veja a tabela completa de [correções herdadas do TFS 0.4](docs/pt-BR/COMPATIBI
 
 Agentes de código podem ler [AGENTS.md](AGENTS.md) (também importado por [CLAUDE.md](CLAUDE.md)) junto com [CONTRIBUTING.md](CONTRIBUTING.md) para consultar a estrutura do repositório, os comandos de compilação e teste num clone limpo, as regras de arquitetura e os critérios de compatibilidade. Revise todo o código gerado e execute as verificações localmente antes de abrir um pull request.
 
+## Estado do projeto
+
+O OTZ está em desenvolvimento ativo com apoio de IA, validado por testes automatizados (incluindo `-race`) e uso real com datapacks TFS 0.4 e sites AAC. Estou constantemente revisando o código e o comportamento do servidor, caçando bugs e preparando correções para as próximas versões; por ser um projeto de uma pessoa só, pode haver atrasos de vez em quando, mas estou dando o meu melhor para manter e evoluir a engine.
+
 ## Créditos e licença
 
 O OTZ é baseado em OpenTibia, TFS 0.4 r3777 (Fir3element) e nas comunidades OTX/TFS. Veja [NOTICE](NOTICE) para dependências e atribuições completas.
