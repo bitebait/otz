@@ -628,3 +628,72 @@ jobs:
             echo "$IMAGE_NAME:latest does not point to the attested digest." >&2
             exit 1
           fi
+
+  index-go-module:
+    # Once a release is published, make sure the Go module proxy and pkg.go.dev list it.
+    if: >-
+      github.event_name == 'release' &&
+      github.event.repository.private == false &&
+      !github.event.release.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: List the release on proxy.golang.org and pkg.go.dev
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(beta|rc)\.[1-9][0-9]*)?$ ]]; then
+            echo "$RELEASE_TAG is not a module version. Nothing to index."
+            exit 0
+          fi
+
+          if ! gomod=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/go.mod?ref=$RELEASE_TAG"); then
+            echo "Unable to read go.mod at $RELEASE_TAG." >&2
+            exit 1
+          fi
+          module=$(awk '$1 == "module" { print $2; exit }' <<<"$gomod")
+          if [[ ! "$module" =~ ^[A-Za-z0-9._~/-]+$ ]]; then
+            echo "Invalid module path in go.mod at $RELEASE_TAG: '$module'." >&2
+            exit 1
+          fi
+          # The proxy expects upper-case letters as "!" plus the lower-case letter.
+          escaped=$(python3 -I -c 'import re, sys; print(re.sub("[A-Z]", lambda m: "!" + m.group(0).lower(), sys.argv[1]))' "$module")
+
+          proxy_ok=false
+          for attempt in $(seq 1 20); do
+            if info=$(curl --silent --show-error --fail --max-time 30 "https://proxy.golang.org/$escaped/@v/$RELEASE_TAG.info") &&
+              [[ "$(python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("Version", ""))' <<<"$info")" == "$RELEASE_TAG" ]]; then
+              proxy_ok=true
+              break
+            fi
+            echo "proxy.golang.org does not serve $module@$RELEASE_TAG yet (attempt $attempt/20)."
+            sleep 30
+          done
+          if [[ "$proxy_ok" != true ]]; then
+            echo "proxy.golang.org did not serve $module@$RELEASE_TAG within 10 minutes." >&2
+            exit 1
+          fi
+          echo "proxy.golang.org serves $module@$RELEASE_TAG."
+
+          # Same request as the "Request" button on pkg.go.dev.
+          if ! curl --silent --show-error --fail --max-time 60 --retry 3 --retry-delay 10 \
+            --request POST --output /dev/null "https://pkg.go.dev/fetch/$module@$RELEASE_TAG"; then
+            echo "The fetch request to pkg.go.dev failed. Waiting for its own indexer instead."
+          fi
+
+          for attempt in $(seq 1 20); do
+            code=$(curl --silent --location --max-time 30 --output /dev/null --write-out '%{http_code}' \
+              "https://pkg.go.dev/$module@$RELEASE_TAG") || code=000
+            if [[ "$code" == 200 ]]; then
+              echo "pkg.go.dev lists $module@$RELEASE_TAG: https://pkg.go.dev/$module@$RELEASE_TAG"
+              exit 0
+            fi
+            echo "pkg.go.dev answered $code for $module@$RELEASE_TAG (attempt $attempt/20)."
+            sleep 30
+          done
+          echo "pkg.go.dev did not list $module@$RELEASE_TAG within 10 minutes. Re-run this job." >&2
+          exit 1
