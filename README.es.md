@@ -41,17 +41,17 @@ OTZ toma TFS 0.4 `r3777` como referencia de comportamiento y API. Las pruebas de
 
 Los datapacks OTX2 completos todavía no están validados; prueba tus scripts, base de datos y sitio web juntos en una copia antes de cambiar un servidor activo. Algunas opciones de TFS 0.3.7 y OTX2 (como AutoLoot y reglas de fields para monstruos) quedan opcionales en `config.lua`. Consulta [Compatibilidad](docs/es/COMPATIBILITY.md) o la [guía de compatibilidad en línea](https://otzengine.dev/es/docs/compatibility/) para detalles y límites.
 
-## Principales correcciones sobre TFS 0.4
+## Protecciones integradas
 
-Junto con las reglas de juego de TFS 0.4, OTZ corrige fallos clásicos heredados del servidor de referencia:
+OTZ mantiene las reglas de juego de TFS 0.4 y suma estas protecciones:
 
-1. **Seguridad:** cierra inyección de código Lua, fallos de escape SQL, desbordamientos de búfer y lecturas de paquetes o mapas malformados.
-2. **Objetos y economía:** comercios, compras de casas, transferencias bancarias, correo sin conexión y guerras de gremios se guardan de forma atómica; el cobro de monedas y las compras en NPC validan el pago antes de entregar; los objetos dentro de contenedores eliminados del mapa se rescatan a la casa o al depot al arrancar.
-3. **Estabilidad:** recargar vocaciones, `config.lua`, mods o eventos mantiene el servidor estable, con protección ante bucles de NPC o teletransporte y divisiones por cero.
+1. **Seguridad:** trata la entrada del jugador como texto, nunca como código Lua; usa SQL parametrizado en las escrituras del motor, con escape seguro; valida con rigor la longitud de paquetes y mapas.
+2. **Objetos y economía:** comercios, compras de casas, transferencias bancarias, correo sin conexión y guerras de gremios se guardan de forma atómica, sin duplicar objetos ni oro; el cobro de monedas y las compras en NPC validan el pago antes de entregar; los objetos dentro de contenedores eliminados del mapa se rescatan a la casa o al depot al arrancar.
+3. **Estabilidad:** recargar vocaciones, `config.lua`, mods o eventos mantiene el servidor estable, con protección ante bucles de NPC o teletransporte y valores inválidos.
 4. **Sanciones, casas y GM:** los baneos verifican el personaje guardado, las listas y camas de casas revalidan permisos al editarse o usarse, los objetivos invisibles y los GM en modo fantasma siguen ocultos, y Admin exige cifrado y acceso local.
-5. **Base de datos, comandos y acentos 8.60:** escribe lotes completos en MySQL, corrige ventanas de 24 horas de frags, `/attr`, `/reload mods`/`all`, crea `logs/talkactions/` automáticamente y muestra acentos limpios en clientes 8.60 oficiales (`clientEncoding = "latin1"`).
+5. **Base de datos, comandos y acentos 8.60:** escribe lotes completos en MySQL, usa ventanas de 24 horas de frags, valida `/attr` y `/reload mods`/`all`, crea `logs/talkactions/` automáticamente y muestra acentos limpios en clientes 8.60 oficiales (`clientEncoding = "latin1"`).
 
-Consulta la tabla completa de [correcciones heredadas de TFS 0.4](docs/es/COMPATIBILITY.md#correcciones-heredadas-de-tfs-04).
+Consulta la tabla completa en [Compatibilidad](docs/es/COMPATIBILITY.md#estabilidad-y-protecciones-integradas).
 
 ## Por qué Go
 
@@ -74,19 +74,15 @@ Consulta la tabla completa de [correcciones heredadas de TFS 0.4](docs/es/COMPAT
 - [Instalación](docs/es/INSTALL.md): paquetes listos, `go build ./cmd/otz`, MySQL/MariaDB y ejemplo con sitio web de cuentas (AAC).
 - [Migración](docs/es/MIGRATION.md): pruebas de una copia TFS 0.4 u OTX2, claves de texto en storage, funciones opcionales y sitios AAC.
 - [Operación](docs/es/OPERATIONS.md): Docker Compose, systemd, límites de conexión, `antiPushDelay`, logs, copias de seguridad, monitoreo y el [guardado global diario](docs/es/OPERATIONS.md#guardado-global-diario).
-- [Compatibilidad](docs/es/COMPATIBILITY.md): revisiones probadas, correcciones heredadas de TFS 0.4, AAC, codificación de texto y límites actuales.
+- [Compatibilidad](docs/es/COMPATIBILITY.md): revisiones probadas, protecciones integradas, AAC, codificación de texto y límites actuales.
 - [Actualización](docs/es/UPGRADING.md) y [referencia de `config.lua` (318 claves)](docs/es/CONFIG.md): pasos de actualización entre versiones, rollback y todas las claves de configuración.
 - [Contribuir](CONTRIBUTING.md): arquitectura, pruebas, mediciones locales y pull requests. Fallos de seguridad: [SECURITY.md](SECURITY.md).
 
 [Todas las guías e idiomas](docs/README.md)
 
-## Desarrollo con agentes de IA
-
-Los agentes de código pueden leer [AGENTS.md](AGENTS.md) (importado también por [CLAUDE.md](CLAUDE.md)) junto con [CONTRIBUTING.md](CONTRIBUTING.md) para consultar la estructura del repositorio, los comandos de compilación y prueba desde un clon limpio, las reglas de arquitectura y los criterios de compatibilidad. Revisa todo el código generado y ejecuta las verificaciones en local antes de abrir un pull request.
-
 ## Estado del proyecto
 
-OTZ está en desarrollo activo con apoyo de IA, validado con pruebas automáticas (incluido `-race`) y uso real con datapacks TFS 0.4 y sitios AAC. Reviso de forma constante el motor y el comportamiento del servidor para encontrar fallos y preparar correcciones para las próximas versiones; al ser un proyecto de una sola persona, a veces puede haber retrasos, pero hago todo lo posible por mantenerlo y mejorarlo.
+OTZ está en desarrollo activo con apoyo de IA, validado con pruebas automáticas (incluido `-race`) y uso real con datapacks TFS 0.4 y sitios AAC. Los reportes y las contribuciones son bienvenidos.
 
 ## Créditos y licencia
 

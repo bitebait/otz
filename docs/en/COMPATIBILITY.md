@@ -2,13 +2,13 @@
 
 **English** · [Español](../es/COMPATIBILITY.md) · [Português](../pt-BR/COMPATIBILITY.md)
 
-OTZ implements the 8.60 protocol and the TFS 0.4 server model, using `r3777` as the reference codebase for datapacks, `config.lua`, SQL schemas, and the Lua API. For line-by-line coverage and references to the original code, see the [technical compatibility matrix](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md).
+OTZ implements the 8.60 protocol and the TFS 0.4 server model, using `r3777` as the reference codebase for datapacks, `config.lua`, SQL schemas, and the Lua API. For line-by-line coverage, see the [technical compatibility matrix](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md).
 
 OTZ implements `1,499` of the `1,500` tracked `r3777` items, including `77` incoming and `139` outgoing 8.60 opcodes, `54` Admin and Manager protocol messages and commands, `399` engine Lua API functions, `130` `data/lib` helpers, `93` constant prefixes, `234` engine `config.lua` keys, `234` XML records, and `31` SQL tables. The only missing entry is legacy `ProtocolHTTP`, which was disabled in the default `r3777` build. There are no pending or partial entries.
 
 ## TFS 0.4 datapacks
 
-Automated 8.60 end-to-end tests validated original datapacks and mods across four revisions. They covered configuration checks, startup, login, movement, chat, combat, spells, NPC dialogue, chat commands, monster death records, and persistence across clean restarts. The tests used unchanged datapack files except for the `r3749` fix below.
+Automated 8.60 end-to-end tests validated original datapacks and mods across four revisions. They covered configuration checks, startup, login, movement, chat, combat, spells, NPC dialogue, chat commands, monster death records, and persistence across clean restarts. The tests used unchanged datapack files except for the `r3749` adjustment below.
 
 | Revision | SQLite | MySQL (strict) / MariaDB | Notes |
 |---|---|---|---|
@@ -28,27 +28,24 @@ On macOS, CI runs package tests and `build.sh`, with a separate job for `interna
 - `dodirectory` loads Lua files relative to the configured data directory. Pass `true` as the second argument to include subdirectories. The configured root can be a symbolic link, and links or Windows junctions below it are rejected.
 - `--check` checks Lua scripts referenced by XML files in `data/npc` whose root is `<npc>`. During logout, an NPC keeps its focus on the player until the disappearance callback releases it. In NPC sales, `doPlayerRemoveItem` respects the client's *ignore equipped* option when `ignoreEquipped` is omitted.
 
-## Inherited TFS 0.4 fixes
+## Built-in stability and safeguards
 
-While preserving expected TFS 0.4 gameplay, OTZ fixes defects inherited from the reference server across security, persistence, stability, and game rules. The table below summarizes each group by its visible effect; individual entries with file and line numbers are listed in the [technical compatibility matrix](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md).
+OTZ preserves 8.60 gameplay while focusing on security, atomic persistence, and runtime stability.
 
-| Area | What was broken in TFS 0.4 | How OTZ handles it |
-|---|---|---|
-| **Lua code injection** | Player text from books, bug reports, extended opcodes, talkactions, and NPC scripts was inserted directly as Lua code. | Treats player input as data (text), never as executable code. |
-| **SQL injection & escaping** | String-concatenated queries, truncated SQLite escaping, and unescaped `LIKE` wildcards (`%`/`_`) in account, player, and guild lookups. | Uses parameterized writes, bounds-safe escaping, invalid-byte rejection, and literal wildcard matching in SQLite. |
-| **Buffer overflows & malformed packets** | Fixed stack buffers in MOTD and saves, packet reads past message end (such as autowalk), and unbounded OTBM map/container recursion. | Checks packet lengths and map/container depth limits strictly, closing sessions on truncated packets. |
-| **Trade, house, bank & mail dupes** | Separate non-atomic saves allowed duplicating items or gold in trades, house sales, bank transfers, offline mail, and guild wars; `save = 0` characters could still move items. | Commits all sides in one atomic transaction, guards against balance overflow, rolls back on error, and blocks transfers for frozen (`save = 0`) characters. |
-| **House item rescue on boot** | Movable items stored inside fixed containers removed from the map disappeared silently on startup. | Moves those items to the house tile or owner's depot; if no destination is valid or data is corrupted, quarantines the house without deleting database rows. |
-| **Reload crashes** | Reloading vocations, a broken `config.lua`, mods, or events could crash the server or leave stale script references behind. | Applies reloads safely and keeps the previous active configuration intact if a reload fails. |
-| **Divide-by-zero & infinite loops** | Items with `worth <= 0`, zero NPC or summon intervals, cyclic NPC `include` files, teleport loops, and SQLite `NULL` values crashed the server. | Validates bounds before dividing, breaks `include` and teleport cycles, logs a teleport loop at most once a minute, stops the same creature or item after 64 nested teleports, and handles SQLite `NULL` columns safely. |
-| **Bans, house lists & beds** | Character bans checked runtime IDs instead of persisted records; house access lists and beds did not recheck permission when confirmed. | Revalidates IP, account, character (by persisted record), and namelock bans before world entry, and checks ownership/permission when updating lists or using beds. |
-| **GM privacy & invisible monsters** | Players could attack, follow, or target invisible monsters from the battle list; party, trade, and private-channel invites leaked GMs in ghost mode. | Enforces visibility checks across combat, trade, party, and channel actions so invisible targets and hidden GMs stay unseen. |
-| **Admin, Manager & IP limits** | Without an RSA key, Admin silently fell back to plaintext; Admin/Manager accepted remote peers; old IP connection entries never expired. | Refuses Admin sessions without a valid key, restricts Admin and Manager to local access (`127.0.0.1`), and clears idle IP entries after one hour. |
-| **Database integrity** | MySQL batch saves could drop the last row; `encryptionType` conversion stopped after one account; house save errors were ignored; SQLite missed `guilds.balance` and had broken triggers. | Writes complete batches, converts all accounts in one transaction, fails safely on SQL errors, supports `guilds.balance`, and fixes SQLite triggers. |
-| **Combat, frags, skulls & loot** | Daily frag windows lasted `84600 s` instead of `86400 s`; with `useBlackSkull = false`, clean players could get a red skull; loot chances lost precision; sight checks ignored floor differences. | Uses `86400 s` days, leaves clean players without red skull, preserves loot precision, and checks floor visibility and PvP mana rules accurately. |
-| **Inventory, shops, NPCs & raids** | Removing items failed on nested identical backpacks; shop fluids, small stacks, and NPC payment steps could misbehave; `refreshMap` skipped the first tile item; raids leaked references. | Counts nested stock innermost-first, validates coins and collects NPC payment before delivery (with safe refunds), validates fluids and stacks, refreshes all tile items, and cleans up raid references. |
-| **Admin commands (`/attr`, `/reload`)** | On GCC builds, `/attr destination x y z` saved `z, y, x`, `rates` and `execute` were reversed, `uid` accepted invalid ranges, and negative `balance` wrapped around; `/reload mods` and `/reload all` failed. | Uses expected argument order in `/attr`, validates `uid` in `1000..65535`, clamps negative balance to `0`, and supports `/reload mods` and `/reload all`. |
-| **Logs & 8.60 accents** | Talkaction logs failed silently when `logs/talkactions/` did not exist; UTF-8 text broke accents on official 8.60 clients. | Creates `logs/talkactions/` automatically and converts display text and names to Latin-1 with `clientEncoding = "latin1"` without corrupting legacy bytes. |
+| Area | How OTZ handles it |
+|---|---|
+| Lua input isolation | Treats player input in books, reports, opcodes, talkactions, and NPCs strictly as text, never executable code. |
+| SQL queries and escaping | Uses parameterized engine writes and safe escaping, including SQLite and LIKE wildcards. |
+| Packet and map validation | Enforces strict length, item math, and container depth checks, dropping malformed sessions cleanly. |
+| Atomic economy saves | Commits trades, house sales, bank transfers, offline mail, and guild wars in a single SQL transaction with rollback on error, so items and gold cannot be duplicated. |
+| Database integrity | Writes complete MySQL batches, converts `encryptionType` for all accounts in one transaction, and stops safely on SQL errors. |
+| Shops and NPC payments | Validates coins and collects NPC payment before delivery, with safe refunds. |
+| House item preservation | Recovers movable items from removed fixed containers to the house tile or depot, or isolates the house safely. |
+| Safe reloads and loops | Keeps the previous configuration if a reload fails and breaks teleport or NPC loops safely. |
+| Bans and visibility | Revalidates persisted bans against the database and enforces visibility checks for invisible creatures and Ghost Mode. |
+| Admin and IP limits | Restricts Admin and Manager protocols to `127.0.0.1` by default and bounds per-IP tracking tables. |
+| Combat, frags, and sight | Applies 86400 s frag days, consistent skull rules, and multi-floor visibility checks. |
+| Commands, logs, and encoding | Validates `/attr` and `/reload mods`, creates `logs/talkactions/` automatically, and converts Latin-1 accents safely. |
 
 Item movement keeps the original rules by default. The optional [item movement cooldown](OPERATIONS.md) applies only to player item moves on the ground or between a slot and the tile under them. Moving items into or out of a container is exempt. Moving the container itself between ground tiles starts the cooldown. Moves involving houses or active trades, moves by staff with item-movement privileges, and moves by NPCs or scripts are also exempt.
 

@@ -41,17 +41,17 @@ OTZ uses TFS 0.4 `r3777` as its API and behavior reference. End-to-end tests cov
 
 Full OTX2 datapacks are not validated yet; test your scripts, database, and account website together on a copy before switching a live server. Selected TFS 0.3.7 and OTX2 options (such as AutoLoot and monster field rules) stay opt-in in `config.lua`. See [Compatibility](docs/en/COMPATIBILITY.md) or the [online compatibility guide](https://otzengine.dev/en/docs/compatibility/) for details and limits.
 
-## Key fixes over TFS 0.4
+## Built-in safeguards
 
-Alongside TFS 0.4 gameplay rules, OTZ fixes classic defects inherited from the reference server:
+OTZ keeps TFS 0.4 gameplay rules and adds these protections:
 
-1. **Security:** closes Lua code injection, SQL escaping flaws, buffer overflows, and malformed packet or map reads.
-2. **Items and economy:** trades, house sales, bank transfers, offline mail, and guild wars save atomically; coin removals and NPC purchases validate payment before delivery; items inside removed map containers are rescued to the house or depot on startup.
-3. **Stability:** reloading vocations, `config.lua`, mods, or events stays safe, with guards against NPC or teleport loops and divide-by-zero crashes.
+1. **Security:** treats player input as text, never as Lua code; uses parameterized SQL for engine writes, with safe escaping; checks packet and map lengths strictly.
+2. **Items and economy:** trades, house sales, bank transfers, offline mail, and guild wars save atomically, so items and gold cannot be duplicated; coin removals and NPC purchases validate payment before delivery; items inside removed map containers are rescued to the house or depot on startup.
+3. **Stability:** reloading vocations, `config.lua`, mods, or events stays safe, with guards against NPC or teleport loops and invalid values.
 4. **Bans, houses, and GMs:** bans verify the persisted character record, house lists and beds recheck permissions when edited or used, invisible targets and ghost-mode GMs stay hidden, and Admin requires encryption and local access.
-5. **Database, commands, and 8.60 accents:** writes complete MySQL batches, fixes 24-hour frag windows, `/attr`, `/reload mods`/`all`, creates `logs/talkactions/` automatically, and renders clean accents on official 8.60 clients (`clientEncoding = "latin1"`).
+5. **Database, commands, and 8.60 accents:** writes complete MySQL batches, uses 24-hour frag windows, validates `/attr` and `/reload mods`/`all`, creates `logs/talkactions/` automatically, and renders clean accents on official 8.60 clients (`clientEncoding = "latin1"`).
 
-See the full summary table of [inherited TFS 0.4 fixes](docs/en/COMPATIBILITY.md#inherited-tfs-04-fixes).
+See the full table in [Compatibility](docs/en/COMPATIBILITY.md#built-in-stability-and-safeguards).
 
 ## Why Go
 
@@ -74,19 +74,15 @@ See the full summary table of [inherited TFS 0.4 fixes](docs/en/COMPATIBILITY.md
 - [Install](docs/en/INSTALL.md): release packages, `go build ./cmd/otz`, MySQL/MariaDB, and external AAC example.
 - [Migrate](docs/en/MIGRATION.md): testing a TFS 0.4 or OTX2 copy, text storage keys, opt-in features, and AAC setup.
 - [Operate](docs/en/OPERATIONS.md): Docker Compose, systemd, connection limits, `antiPushDelay`, logs, backups, monitoring, and the [daily global save](docs/en/OPERATIONS.md#daily-global-save).
-- [Compatibility](docs/en/COMPATIBILITY.md): tested revisions, inherited TFS 0.4 fixes, AACs, text encoding, and known limits.
+- [Compatibility](docs/en/COMPATIBILITY.md): tested revisions, built-in safeguards, AACs, text encoding, and known limits.
 - [Upgrading](docs/en/UPGRADING.md) and [`config.lua` reference (318 keys)](docs/en/CONFIG.md): release upgrades, rollback steps, and every configuration key.
 - [Contribute](CONTRIBUTING.md): architecture, tests, local benchmarks, and pull requests. Security issues: [SECURITY.md](SECURITY.md).
 
 [All guides and languages](docs/README.md)
 
-## Developing with AI agents
-
-Coding agents can read [AGENTS.md](AGENTS.md) (also imported by [CLAUDE.md](CLAUDE.md)) together with [CONTRIBUTING.md](CONTRIBUTING.md) for the repository layout, clean-clone build and test commands, architecture invariants, and compatibility rules. Review all generated code and run the checks locally before opening a pull request.
-
 ## Project status
 
-OTZ is under active development with AI assistance, backed by automated tests (including `-race`) and real runs with TFS 0.4 datapacks and AAC sites. I am constantly reviewing the engine and server behavior, tracking down bugs, and preparing fixes for upcoming releases; since this is a one-person project, updates can sometimes take a bit longer, but I am doing my best to maintain and improve it.
+OTZ is under active development with AI assistance, backed by automated tests (including `-race`) and real runs with TFS 0.4 datapacks and AAC sites. Reports and contributions are welcome.
 
 ## Credits and license
 

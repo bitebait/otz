@@ -1,6 +1,6 @@
 # Contributing to OTZ
 
-Follow the [code of conduct](CODE_OF_CONDUCT.md) when participating in the project. Coding agents should also read [AGENTS.md](AGENTS.md) (also imported by [CLAUDE.md](CLAUDE.md)); the same engineering, testing, and compatibility standards apply to AI-assisted contributions.
+Follow the [code of conduct](CODE_OF_CONDUCT.md) when participating in the project.
 
 For a broad change, open an issue to discuss the scope before implementation. Build from source using the [installation guide](docs/en/INSTALL.md).
 
@@ -104,7 +104,7 @@ Use the same load and scrape interval in both runs. Record the revision, datapac
 ## Compatibility
 
 - OTZ is an independent Go port. Use OTZ's name and version in server output. Preserve protocol 8.60, datapack and `config.lua` support, SQL schemas, and the Lua API.
-- For a behavior change, identify the reference revision and describe what players or operators will observe. Include the datapack revision and database engine when they affect the result. Record intentional differences, including fixes for defects in the reference behavior, in [the compatibility reasons](scripts/compat/motivos.tsv), regenerate the [compatibility matrix](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md) with `go run ./scripts/compat` when a `reference/3777` checkout is available, and verify it with `make compat`.
+- For a behavior change, identify the reference revision and describe what players or operators will observe. Include the datapack revision and database engine when they affect the result. Record intentional differences in [the compatibility reasons](scripts/compat/motivos.tsv), regenerate the [compatibility matrix](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md) with `go run ./scripts/compat` when a `reference/3777` checkout is available, and verify it with `make compat`.
 - Put changes to network behavior, CLI, configuration, schemas, or the Lua API in a dedicated commit. Add a test that captures the observable behavior and an entry in the [changelog](CHANGELOG.md), and request a compatibility review.
 
 ## Secrets and local testing

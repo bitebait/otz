@@ -85,7 +85,7 @@ func TestLuaItemSlotIndexesMatchInventory(t *testing.T) {
 	}
 }
 
-// Fir3element/3777#7: two /i calls crashed via doCreateItemEx, doPlayerAddItemEx and
+// Two /i calls must not fail via doCreateItemEx, doPlayerAddItemEx and
 // doDecayItem. Run original createitem.lua over 8.60 with no backpack. Hands and
 // ammo fill, then canDropOnMap places remaining items on the tile.
 func TestLuaCreateItemTwicePlacesItemsAndKeepsSessionResponsive860(t *testing.T) {
