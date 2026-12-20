@@ -80,6 +80,10 @@ Veja a tabela completa em [Compatibilidade](docs/pt-BR/COMPATIBILITY.md#estabili
 
 [Todos os guias e idiomas](docs/README.md)
 
+## Desenvolvendo com agentes de IA
+
+Agentes de código podem ler [AGENTS.md](AGENTS.md) (também importado por [CLAUDE.md](CLAUDE.md)) junto com [CONTRIBUTING.md](CONTRIBUTING.md) para consultar a estrutura do repositório, os comandos de compilação e teste num clone limpo, as regras de arquitetura e os critérios de compatibilidade. Revise todo o código gerado e execute as verificações localmente antes de abrir um pull request.
+
 ## Estado do projeto
 
 O OTZ está em desenvolvimento ativo com apoio de IA, validado por testes automatizados (incluindo `-race`) e uso real com datapacks TFS 0.4 e sites AAC. Relatos e contribuições são bem-vindos.

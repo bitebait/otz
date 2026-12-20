@@ -80,6 +80,10 @@ See the full table in [Compatibility](docs/en/COMPATIBILITY.md#built-in-stabilit
 
 [All guides and languages](docs/README.md)
 
+## Developing with AI agents
+
+Coding agents can read [AGENTS.md](AGENTS.md) (also imported by [CLAUDE.md](CLAUDE.md)) together with [CONTRIBUTING.md](CONTRIBUTING.md) for the repository layout, clean-clone build and test commands, architecture invariants, and compatibility rules. Review all generated code and run the checks locally before opening a pull request.
+
 ## Project status
 
 OTZ is under active development with AI assistance, backed by automated tests (including `-race`) and real runs with TFS 0.4 datapacks and AAC sites. Reports and contributions are welcome.
