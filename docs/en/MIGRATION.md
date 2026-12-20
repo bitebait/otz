@@ -2,7 +2,7 @@
 
 **English** · [Español](../es/MIGRATION.md) · [Português](../pt-BR/MIGRATION.md)
 
-OTZ follows TFS 0.4 (`r3777` as API reference, with four tested revisions in [Compatibility](COMPATIBILITY.md#tfs-04-datapacks)). Test your datapack and database on a **copy** before switching a live server, and review [inherited fixes](COMPATIBILITY.md#inherited-tfs-04-fixes).
+OTZ follows TFS 0.4 (`r3777` as API reference, with four tested revisions in [Compatibility](COMPATIBILITY.md#tfs-04-datapacks)). Test your datapack and database on a **copy** before switching a live server, and review the [built-in safeguards](COMPATIBILITY.md#built-in-stability-and-safeguards).
 
 For OTX2, bring a copy of the original database schema and the datapack. Review [what has been tested](COMPATIBILITY.md#otx2-and-tfs-037) before moving live data.
 

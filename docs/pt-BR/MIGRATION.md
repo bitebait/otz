@@ -2,7 +2,7 @@
 
 [English](../en/MIGRATION.md) · [Español](../es/MIGRATION.md) · **Português**
 
-O OTZ segue o TFS 0.4 (`r3777` como referência de API, com quatro revisões testadas em [Compatibilidade](COMPATIBILITY.md#datapacks-do-tfs-04)). Teste seu datapack e o banco numa **cópia** antes de migrar um servidor em produção e consulte as [correções herdadas](COMPATIBILITY.md#correções-herdadas-do-tfs-04).
+O OTZ segue o TFS 0.4 (`r3777` como referência de API, com quatro revisões testadas em [Compatibilidade](COMPATIBILITY.md#datapacks-do-tfs-04)). Teste seu datapack e o banco numa **cópia** antes de migrar um servidor em produção e consulte as [proteções integradas](COMPATIBILITY.md#estabilidade-e-proteções-integradas).
 
 Se você vem do OTX2, separe uma cópia do schema original e do datapack. Confira [o que já foi testado](COMPATIBILITY.md#otx2-e-tfs-037) antes de migrar o banco em produção.
 

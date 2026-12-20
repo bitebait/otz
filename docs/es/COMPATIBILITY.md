@@ -2,7 +2,7 @@
 
 [English](../en/COMPATIBILITY.md) · **Español** · [Português](../pt-BR/COMPATIBILITY.md)
 
-OTZ implementa el protocolo 8.60 y el modelo de servidor de TFS 0.4, tomando `r3777` como código de referencia para datapacks, `config.lua`, schemas SQL y la API Lua. Para consultar la cobertura línea por línea y las referencias al código original, abre la [matriz técnica de compatibilidad](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md).
+OTZ implementa el protocolo 8.60 y el modelo de servidor de TFS 0.4, tomando `r3777` como código de referencia para datapacks, `config.lua`, schemas SQL y la API Lua. Para la cobertura línea por línea, consulta la [matriz técnica de compatibilidad](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md).
 
 OTZ implementa `1.499` de los `1.500` elementos registrados de `r3777`. Entre ellos hay `77` opcodes 8.60 de entrada y `139` de salida, `54` mensajes y comandos de Admin y Manager, `399` funciones de la API Lua del motor, `130` funciones de `data/lib`, `93` prefijos de constantes, `234` claves de `config.lua`, `234` registros XML y `31` tablas SQL. Solo falta el antiguo `ProtocolHTTP`, que ya venía desactivado en la compilación estándar de `r3777`. No hay elementos pendientes ni parciales.
 
@@ -28,27 +28,24 @@ En macOS, la CI ejecuta las pruebas de paquetes y `build.sh`, con un trabajo sep
 - `dodirectory` carga archivos Lua a partir del directorio de datos configurado. Pasa `true` como segundo argumento para incluir los subdirectorios. El directorio de datos puede ser un enlace simbólico, pero dentro de él se rechazan los enlaces y las uniones de directorios de Windows.
 - `--check` valida los scripts Lua que aparecen en archivos XML de `data/npc` con raíz `<npc>`. Cuando un jugador está cerrando sesión, el NPC mantiene su atención en él hasta recibir el evento de desaparición. En ventas a NPC, `doPlayerRemoveItem` respeta la opción del cliente de ignorar el equipo puesto si se omite `ignoreEquipped`.
 
-## Correcciones heredadas de TFS 0.4
+## Estabilidad y protecciones integradas
 
-Conservando las reglas de juego esperadas de TFS 0.4, OTZ corrige fallos heredados del código de referencia en seguridad, persistencia, estabilidad y mecánicas. La siguiente tabla resume cada grupo por su efecto visible; el detalle elemento por elemento está en la [matriz técnica de compatibilidad](https://github.com/bitebait/otz/blob/main/scripts/compat/MATRIX.md).
+OTZ mantiene fiel la jugabilidad 8.60 con foco en seguridad, persistencia atómica y estabilidad en ejecución.
 
-| Área | Qué fallaba en TFS 0.4 | Cómo lo resuelve OTZ |
-|---|---|---|
-| **Inyección de código Lua** | El texto escrito por jugadores en libros, informes de errores, opcodes extendidos, talkactions y scripts de NPC entraba directo como código Lua. | Trata la entrada del jugador como dato (texto), nunca como código ejecutable. |
-| **Inyección SQL y escape** | Consultas concatenadas como texto, escape truncado en SQLite y comodines `LIKE` (`%`/`_`) sin escapar en búsquedas de cuentas, personajes y gremios. | Usa escrituras parametrizadas, escape seguro, rechazo de bytes inválidos y comparación literal de comodines en SQLite. |
-| **Desbordamientos y paquetes malformados** | Búferes fijos en MOTD y guardados, lecturas más allá del fin del paquete (como en autowalk) y recursión sin límite en mapas OTBM y mochilas. | Valida el tamaño de cada paquete y los límites de lectura en mapas y contenedores, cerrando sesiones con paquetes truncados. |
-| **Dupes en trade, casas, banco y correo** | Guardados separados permitían duplicar objetos u oro en intercambios, venta de casas, transferencias bancarias, correo offline y guerras; personajes con `save = 0` aún podían mover objetos. | Confirma todas las partes en una transacción atómica, evita desbordamientos de saldo, revierte ante fallos y bloquea transferencias de personajes congelados (`save = 0`). |
-| **Rescate de objetos en casas al arrancar** | Los objetos móviles dentro de contenedores fijos retirados del mapa desaparecían en silencio al iniciar. | Mueve esos objetos a la casilla de la casa o al depot del dueño; si no hay destino válido o hay datos corruptos, pone la casa en cuarentena sin borrar filas de la base. |
-| **Caídas en recargas** | Recargar vocaciones, `config.lua` con errores, mods o eventos podía tumbar el servidor o dejar referencias inválidas en scripts. | Aplica recargas con seguridad y mantiene intacta la configuración previa si el archivo nuevo tiene errores. |
-| **Divisiones por cero y bucles infinitos** | Objetos con `worth <= 0`, intervalos en cero de NPC o invocaciones, `include` cíclicos en NPC, bucles de teletransporte y valores `NULL` en SQLite tumbaban el servidor. | Valida límites antes de dividir, corta ciclos de `include` y teletransporte, registra un bucle de teletransporte como máximo una vez por minuto, detiene a la misma criatura u objeto tras 64 teletransportes anidados y maneja columnas `NULL` de SQLite con seguridad. |
-| **Baneos, listas de casa y camas** | Los baneos de personaje consultaban el ID temporal en vez del registro en la base; listas de casa y camas no revalidaban permisos al confirmar. | Revalida baneos de IP, cuenta, personaje (por registro persistido) y namelock antes de entrar al mundo, y comprueba propiedad/permisos al editar listas o usar camas. |
-| **Privacidad de GM y monstruos invisibles** | Se podía atacar, seguir o seleccionar monstruos invisibles en la lista de batalla; invitaciones de party, trade y canales privados delataban GMs en *ghost mode*. | Exige comprobación real de visibilidad en combate, intercambios, party y canales para mantener ocultos a monstruos invisibles y GMs. |
-| **Admin, Manager y límites por IP** | Sin clave RSA, Admin caía en silencio a texto plano; Admin/Manager aceptaban conexiones externas; los registros antiguos de IP nunca expiraban. | Rechaza sesiones Admin sin clave válida, restringe Admin y Manager al acceso local (`127.0.0.1`) y limpia registros inactivos de IP tras una hora. |
-| **Integridad de la base de datos** | Los lotes de escritura en MySQL perdían la última fila; cambiar `encryptionType` convertía solo 1 cuenta; los errores al guardar casas se ignoraban; SQLite carecía de `guilds.balance` y tenía triggers rotos. | Escribe lotes completos, convierte todas las cuentas en una transacción, falla de forma segura ante errores SQL, soporta `guilds.balance` y corrige los triggers de SQLite. |
-| **Combate, frags, skulls y loot** | La ventana diaria de frags duraba `84600 s` en vez de `86400 s`; con `useBlackSkull = false`, jugadores limpios podían recibir red skull; el loot perdía precisión; la línea de visión ignoraba el piso. | Usa días de `86400 s`, mantiene sin red skull a jugadores limpios, conserva la precisión del loot y valida visión entre pisos y maná en PvP. |
-| **Inventario, tiendas, NPC y raids** | Quitar objetos fallaba con mochilas anidadas del mismo ID; fluidos, pilas pequeñas y cobros de NPC podían fallar; `refreshMap` omitía el primer objeto de la casilla; las raids dejaban referencias sueltas. | Cuenta el stock anidado de dentro hacia afuera, valida monedas y cobra pagos de NPC antes de entregar (con reembolso seguro), valida fluidos y pilas, refresca todos los objetos de la casilla y limpia referencias de raid. |
-| **Comandos `/attr` y `/reload`** | En compilaciones GCC, `/attr destination x y z` guardaba `z, y, x`, `rates` y `execute` salían invertidos, `uid` aceptaba rangos inválidos y `balance` negativo desbordaba; `/reload mods` y `/reload all` fallaban. | Usa el orden natural en `/attr`, valida `uid` en `1000..65535`, limita `balance` negativo a `0` y admite `/reload mods` y `/reload all`. |
-| **Logs y acentos en clientes 8.60** | Los logs de talkactions fallaban en silencio si faltaba `logs/talkactions/`; los textos en UTF-8 rompían acentos en clientes oficiales 8.60. | Crea `logs/talkactions/` automáticamente y convierte textos y nombres a Latin-1 con `clientEncoding = "latin1"` sin dañar bytes heredados. |
+| Área | Cómo lo gestiona OTZ |
+|---|---|
+| Aislamiento de entrada Lua | Trata la entrada del jugador en libros, reportes, opcodes, talkactions y NPCs solo como texto, nunca como código. |
+| Consultas SQL y escape | Usa escrituras parametrizadas y escape seguro, incluido SQLite y comodines LIKE. |
+| Validación de paquetes y mapas | Aplica controles estrictos de longitud, cálculos y profundidad de contenedores, cerrando sesiones malformadas. |
+| Guardados económicos atómicos | Graba comercios, casas, banco, correo y guerras de gremio en una única transacción SQL con reversión ante error, sin duplicar objetos ni oro. |
+| Integridad de la base de datos | Escribe lotes completos en MySQL, convierte `encryptionType` de todas las cuentas en una sola transacción y se detiene con seguridad ante errores SQL. |
+| Tiendas y pagos a NPC | Valida las monedas y cobra el pago del NPC antes de entregar, con reembolso seguro. |
+| Resguardo de objetos en casas | Rescata objetos movibles de contenedores fijos retirados al piso de la casa o al Depot, o aísla la casa con seguridad. |
+| Recargas y bucles seguros | Conserva la configuración previa si falla una recarga y corta bucles de teletransporte o NPC con seguridad. |
+| Baneos y visibilidad | Revalida baneos guardados en la base de datos y aplica controles de visibilidad para criaturas invisibles y Ghost Mode. |
+| Admin y límites por IP | Restringe Admin y Manager a `127.0.0.1` por defecto y acota las tablas de seguimiento por IP. |
+| Combate, frags y visión | Aplica días de frag de 86400 s, reglas consistentes de skull y control de visión por piso. |
+| Comandos, logs y codificación | Valida `/attr` y `/reload mods`, crea `logs/talkactions/` automáticamente y convierte acentos Latin-1 con seguridad. |
 
 Por defecto, el movimiento de ítems conserva las reglas originales. El [intervalo opcional entre movimientos](OPERATIONS.md) solo afecta a los ítems que mueve un jugador en el suelo o entre una ranura y la casilla que ocupa. Sacar o meter ítems en un contenedor queda exento. Mover el propio contenedor entre casillas del suelo inicia el intervalo. También quedan exentos los movimientos en casas o durante intercambios activos y los que realizan el personal con permisos de movimiento, los NPC o los scripts.
 

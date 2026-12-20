@@ -341,10 +341,9 @@ jobs:
             name="otz-$RELEASE_TAG-$platform-$arch"
             mkdir "$release_dir/$name"
             git archive HEAD config.lua.dist data mods schemas LICENSE NOTICE \
-              README.md README.es.md README.pt-BR.md AGENTS.md CLAUDE.md docs \
+              README.md README.es.md README.pt-BR.md docs \
               go.mod CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md CHANGELOG.md \
-              third_party/gopher-lua/LICENSE third_party/gopher-lua/PATCHES.md \
-              scripts/compat/motivos.tsv |
+              third_party/gopher-lua/LICENSE third_party/gopher-lua/PATCHES.md |
               tar -x -C "$release_dir/$name"
             GOOS=$os GOARCH=$arch go build -trimpath \
               -ldflags="-s -w -X github.com/bitebait/otz/internal/enums.SoftwareVersion=${RELEASE_TAG#v}" \
