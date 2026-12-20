@@ -1,6 +1,6 @@
 # Contributing to OTZ
 
-Follow the [code of conduct](CODE_OF_CONDUCT.md) when participating in the project.
+Follow the [code of conduct](CODE_OF_CONDUCT.md) when participating in the project. Coding agents should also read [AGENTS.md](AGENTS.md) (also imported by [CLAUDE.md](CLAUDE.md)); the same engineering, testing, and compatibility standards apply to AI-assisted contributions.
 
 For a broad change, open an issue to discuss the scope before implementation. Build from source using the [installation guide](docs/en/INSTALL.md).
 
