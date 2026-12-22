@@ -7,7 +7,7 @@
 
 **English** · [Español](README.es.md) · [Português](README.pt-BR.md)
 
-[Website & Docs](https://otzengine.dev/en/) · [Releases](https://github.com/bitebait/otz/releases/latest) · [Changelog](https://otzengine.dev/en/changelog/) · [Upgrading](docs/en/UPGRADING.md) · [config.lua](docs/en/CONFIG.md) · [Compatibility](docs/en/COMPATIBILITY.md) · [Benchmarks](https://otzengine.dev/en/compare/) · [Public Test Server (Brazil)](https://test.otzengine.dev) · [Discussions](https://github.com/bitebait/otz/discussions)
+[Website & Docs](https://otzengine.dev/en/) · [Releases](https://github.com/bitebait/otz/releases/latest) · [Changelog](https://otzengine.dev/en/changelog/) · [Upgrading](docs/en/UPGRADING.md) · [config.lua](docs/en/CONFIG.md) · [Compatibility](docs/en/COMPATIBILITY.md) · [Benchmarks](https://otzengine.dev/en/compare/) · [Discussions](https://github.com/bitebait/otz/discussions)
 
 OTZ is an open-source OpenTibia 8.60 server engine written in Go, based on TFS 0.4. Run your datapack, SQL database, and AAC website in a single standalone executable (Windows with the OTZ icon, Linux, macOS, Docker) or compile straight from source with `go build ./cmd/otz` (no CMake, Boost, or autotools).
 
